@@ -5,7 +5,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
 require_once dirname(__DIR__, 3) . '/core/SecurityGate.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApAccess'] as $c) {
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApAccess', 'ApSettings', 'ApErpxClient', 'ApInvoices'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 
@@ -132,5 +132,19 @@ final class ApAccessTest extends TestCase
         }
         $cfg = (string)file_get_contents(dirname(__DIR__, 3) . '/config.php');
         $this->assertStringNotContainsString('allpest', strtolower((string)preg_replace('/\/\/.*$/m', '', explode('csrfExemptScripts', $cfg)[1] ?? '')));
+    }
+
+    public function testTechniciansMayViewAndSendInvoicesOfTheirOwnJobsButNotEditOrPostThem(): void
+    {
+        $this->assertTrue(ApAccess::can('u-tech1', 'invoice.view'));
+        $this->assertTrue(ApAccess::can('u-tech1', 'invoice.send'));
+        $this->assertFalse(ApAccess::can('u-tech1', 'admin.invoices'), 'verify, edit and post stay with finance');
+        $this->assertFalse(ApAccess::can('u-other', 'invoice.send'));
+        $this->assertTrue(ApAccess::can('u-admin', 'invoice.send'));
+        $req = $this->db->fetchOne('SELECT request_id FROM ap_treatments WHERE id = ?', [$this->mine])['request_id'];
+        $other = $this->db->fetchOne('SELECT request_id FROM ap_treatments WHERE id = ?', [$this->theirs])['request_id'];
+        $this->assertTrue(ApInvoices::visibleTo('u-tech1', $req));
+        $this->assertFalse(ApInvoices::visibleTo('u-tech1', $other), "a technician does not see other technicians' customers");
+        $this->assertTrue(ApInvoices::visibleTo('u-admin', $other));
     }
 }

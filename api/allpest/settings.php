@@ -13,7 +13,7 @@ ApDb::set($db);
 ApAccess::guard('admin.settings');
 
 const AP_SETTING_KEYS = ['company_name', 'company_address', 'company_phone', 'company_email', 'company_website', 'treatment_provider_id', 'staff_email', 'invoice.mode', 'erpx.base_url', 'erpx.api_key', 'erpx.product.general', 'erpx.product.perishable',
-    'erpx.tax_rate', 'certificate_admin_verify', 'certificate_target', 'certificate_additional_declarations', 'stock.low_threshold_g'];
+    'erpx.tax_rate', 'invoice.company_tin', 'invoice.vat_no', 'invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'certificate_admin_verify', 'certificate_target', 'certificate_additional_declarations', 'stock.low_threshold_g'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['logo'])) {
     $b = ApBranding::load();
@@ -54,6 +54,7 @@ $v = trim((string)($_POST['value'] ?? ''));
 if ($k === 'erpx.api_key' && $v === str_repeat('*', 8)) { echo json_encode(['ok' => true]); exit; }
 if ($k === 'invoice.mode' && !in_array($v, ['auto', 'reviewed'], true)) { http_response_code(422); echo json_encode(['error' => 'Mode must be auto or reviewed']); exit; }
 if (in_array($k, ['staff_email', 'company_email'], true) && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) { http_response_code(422); echo json_encode(['error' => 'Not a valid email address']); exit; }
+if ($k === 'invoice.label_color' && $v !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Colour is like #1e3a8a']); exit; }
 if ($k === 'erpx.tax_rate' && !preg_match('/^\d{1,3}(\.\d{1,2})?$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Tax rate is a percentage like 15 or 12.5']); exit; }
 ApSettings::set($k, $v);
 echo json_encode(['ok' => true]);

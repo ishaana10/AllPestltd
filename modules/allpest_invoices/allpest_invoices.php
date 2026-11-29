@@ -10,7 +10,9 @@ foreach (['ApDb', 'ApSchema'] as $c) { require_once dirname(__DIR__, 2) . "/core
 $db = NuDatabase::getInstance();
 ApSchema::ensure($db);
 ApDb::set($db);
-if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.invoices')) {
+$uid = (string)($_SESSION['nu_user_id'] ?? '');
+$isAdmin = ApAccess::can($uid, 'admin.invoices');   // finance: edit, verify, post. A technician sees, downloads and emails the invoices of their own jobs.
+if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
 }
@@ -24,6 +26,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.invoices')) {
 </div>
 <script>
 (function () {
+  var ADMIN = <?php echo $isAdmin ? 'true' : 'false'; ?>;
   var api = 'api/allpest/invoices.php', msg = document.getElementById('msg'), list = document.getElementById('list'), box = document.getElementById('inv'), cur = null;
   function say(t, bad) { msg.textContent = t || ''; msg.style.color = bad ? '#b91c1c' : ''; }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -36,14 +39,14 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.invoices')) {
   function loadList() {
     fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
       if (!rows.length) { list.innerHTML = '<p class="ap-muted">No invoices yet. One is raised when every ROF of a request is closed.</p>'; return; }
-      list.innerHTML = '<table class="ap-table"><tr><th>Invoice</th><th>Request</th><th>Customer</th><th>Total</th><th>Status</th><th>ERPX</th></tr>' + rows.map(function (r) {
-        return '<tr class="row" data-id="' + esc(r.id) + '" style="cursor:pointer"><td>' + esc(r.invoice_no) + '</td><td>' + esc(r.reference) + '</td><td>' + esc(r.customer_name) + '</td><td>' + money(r.total) + '</td><td>' + esc(LABEL[r.status] || r.status) + '</td><td>' + esc(r.erpx_invoice_no || '') + '</td></tr>';
+      list.innerHTML = '<table class="ap-table"><tr><th>Invoice</th><th>Request</th><th>Customer</th><th>Total</th><th>Status</th><th>Emailed</th><th>ERPX</th></tr>' + rows.map(function (r) {
+        return '<tr class="row" data-id="' + esc(r.id) + '" style="cursor:pointer"><td>' + esc(r.invoice_no) + '</td><td>' + esc(r.reference) + '</td><td>' + esc(r.customer_name) + '</td><td>' + money(r.total) + '</td><td>' + esc(LABEL[r.status] || r.status) + '</td><td>' + esc(r.sent_at ? r.sent_at.slice(0, 10) : '') + '</td><td>' + esc(r.erpx_invoice_no || '') + '</td></tr>';
       }).join('') + '</table>';
     }).catch(function () { say('Could not load invoices.', true); });
   }
   function show(inv) {
     cur = inv;
-    var edit = inv.status === 'draft';
+    var edit = ADMIN && inv.status === 'draft';
     var rows = inv.lines.map(function (l) {
       return '<tr data-line="' + esc(l.id) + '"><td>' + (edit ? '<input class="d" style="width:100%" value="' + esc(l.description) + '">' : esc(l.description)) + '</td><td>' +
         (edit ? '<input class="q" style="width:4em" inputmode="decimal" value="' + esc(l.qty) + '">' : esc(l.qty)) + '</td><td>' +
@@ -60,9 +63,14 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.invoices')) {
       '<label class="ap-field"><span>Notes</span>' + (edit ? '<input id="notes" value="' + esc(inv.notes) + '">' : '<span>' + esc(inv.notes) + '</span>') + '</label>' +
       (inv.status === 'verified' ? '<p class="ap-muted">Verified by finance on ' + esc(inv.verified_at) + '.</p>' : '') +
       (inv.status === 'posted' ? '<p>ERPX invoice <strong>' + esc(inv.erpx_invoice_no) + '</strong> &middot; posted ' + esc(inv.posted_at) + '</p>' : '') +
+      '<div class="ap-card"><h3>Send to the customer</h3><p class="ap-muted">The PDF is made when you download or send it and is not kept on the server. Posting to ERPX is separate and can be done later by finance.</p>' +
+      '<label class="ap-field"><span>Customer email</span><input id="to" type="email" value="' + esc(/@invalid\.example$/.test(inv.customer_email || '') ? '' : (inv.customer_email || '')) + '"></label>' +
+      '<a class="ap-btn alt" style="display:inline-block;text-decoration:none" target="_blank" rel="noopener" href="api/allpest/invoices.php?pdf=' + encodeURIComponent(inv.id) + '&download=1">Download PDF</a> ' +
+      '<button class="ap-btn" id="send">Email to customer</button>' +
+      (inv.sent_at ? '<p class="ap-muted">Last emailed to ' + esc(inv.sent_to) + ' on ' + esc(inv.sent_at) + ' (UTC).</p>' : '') + '</div>' +
       '<p id="inline" class="ap-muted"></p>' +
       (edit ? '<button class="ap-btn alt" id="save">Save changes</button> <button class="ap-btn" id="verify">Verify charges</button>' : '') +
-      (inv.status === 'verified' ? '<button class="ap-btn" id="post">Post to ERPX</button> <button class="ap-btn alt" id="reopen">Reopen for changes</button>' : '') +
+      (ADMIN && inv.status === 'verified' ? '<button class="ap-btn" id="post">Post to ERPX</button> <button class="ap-btn alt" id="reopen">Reopen for changes</button>' : '') +
       (inv.status === 'posting' ? '<p class="ap-muted">Waiting for ERPX. It is retried automatically; nothing more to do.</p>' : '');
   }
   function note(t, bad) { var n = document.getElementById('inline'); if (n) { n.textContent = t; n.style.color = bad ? '#b91c1c' : ''; } say(t, bad); }
@@ -82,6 +90,11 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.invoices')) {
       return;
     }
     if (id === 'back') { ev.preventDefault(); box.hidden = true; say(''); loadList(); }
+    else if (id === 'send') {
+      var to = (document.getElementById('to').value || '').trim();
+      note('Sending...');
+      call({action: 'send', id: cur.id, to: to}).then(function (inv) { show(inv); note('Emailed to ' + inv.sent_to + '.'); loadList(); }).catch(function (e) { note(e.message, true); });
+    }
     else if (id === 'save') { act(Object.assign({action: 'update'}, collect()), 'Saved.'); }
     else if (id === 'verify') { call(Object.assign({action: 'update'}, collect())).then(function () { return call({action: 'verify', id: cur.id}); }).then(function (inv) { show(inv); note('Charges verified. Click Post to ERPX when ready.'); loadList(); }).catch(function (e) { note(e.message, true); }); }
     else if (id === 'post') { act({action: 'post', id: cur.id}, 'Sent. If ERPX is unreachable it is retried automatically.'); }

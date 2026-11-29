@@ -6,6 +6,10 @@ require_once __DIR__ . '/ApSettings.php';
 require_once __DIR__ . '/ApErpxClient.php';
 require_once __DIR__ . '/ApId.php';
 require_once __DIR__ . '/ApAudit.php';
+require_once __DIR__ . '/ApAccess.php';
+require_once __DIR__ . '/ApBranding.php';
+require_once __DIR__ . '/ApUploads.php';
+require_once __DIR__ . '/ApInvoicePdf.php';
 
 /**
  * One local invoice per request (ap_invoices + ap_invoice_lines), laid out like a NuvisERPX invoice. Created as a draft when the last
@@ -20,6 +24,10 @@ final class ApInvoices
 
     public static function setClock(?callable $clock): void { self::$clock = $clock; }
     public static function setClient(?ApErpxClient $c): void { self::$client = $c; }
+
+    /** @var callable|null fn(string $to, string $subject, string $htmlBody, array $attachments): void  (throws on failure) */
+    private static $mailer = null;
+    public static function setMailer(?callable $m): void { self::$mailer = $m; }
 
     private static function now(): DateTimeImmutable
     {
@@ -176,6 +184,74 @@ final class ApInvoices
             if ($c) { $db->update('ap_invoice_lines', $c, 'id = ?', [$line['id']]); }
         }
         self::recalc($invoiceId);
+    }
+
+    /** Admins see every invoice; a technician only those of requests they have a treatment on. */
+    public static function visibleTo(string $userId, string $requestId): bool
+    {
+        if (ApAccess::can($userId, 'admin.invoices')) { return true; }
+        if (!ApAccess::can($userId, 'invoice.view')) { return false; }
+        $db = ApDb::get();
+        $tech = $db->fetchOne("SELECT id FROM ap_technicians WHERE user_id = ? AND status = 'active'", [$userId]);
+        return $tech && $db->fetchOne('SELECT id FROM ap_treatments WHERE request_id = ? AND technician_id = ?', [$requestId, $tech['id']]);
+    }
+
+    /** The invoice as a PDF in the ERPX layout, built in memory (never stored). @return array{name:string,data:string} */
+    public static function pdf(string $invoiceId): array
+    {
+        $db = ApDb::get();
+        $inv = $db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
+        if (!$inv) { throw new InvalidArgumentException('Unknown invoice.'); }
+        $rate = (float)$inv['tax_rate'];
+        $items = [];
+        foreach ($db->fetchAll('SELECT * FROM ap_invoice_lines WHERE invoice_id = ? ORDER BY sort_no', [$invoiceId]) as $l) {
+            $items[] = ['item_name' => $l['description'], 'description' => '', 'qty' => $l['qty'], 'unit_price' => $l['unit_price'],
+                'tax_rate' => (float)$l['tax_amount'] > 0 ? $rate : 0, 'amount' => round((float)$l['amount'] - (float)$l['tax_amount'], 2)];
+        }
+        $b = ApBranding::load();
+        $brand = ['name' => $b['name'], 'address' => $b['address'], 'email' => $b['email'], 'phone' => $b['phone'], 'website' => $b['website'], 'logo_path' => $b['logo_path'],
+            'tin' => (string)ApSettings::get('invoice.company_tin', ''), 'vat_no' => (string)ApSettings::get('invoice.vat_no', ''), 'bank_details' => (string)ApSettings::get('invoice.bank_details', '')];
+        $invoice = ['invoice_no' => $inv['invoice_no'], 'invoice_date' => $inv['invoice_date'], 'due_date' => $inv['due_date'], 'subtotal' => $inv['subtotal'], 'discount' => $inv['discount'],
+            'tax_amount' => $inv['tax_amount'], 'total' => $inv['total'], 'paid_amount' => 0, 'balance' => $inv['total'], 'status' => 'unpaid', 'notes' => $inv['notes']];
+        $customer = ['name' => $inv['customer_name'], 'address' => $inv['customer_address'], 'tin' => $inv['customer_tin']];
+        $tmpl = ['label_color' => (string)ApSettings::get('invoice.label_color', ''), 'footer_notes' => (string)ApSettings::get('invoice.footer_notes', '')];
+        return ['name' => ApInvoicePdf::filename((string)$inv['invoice_no']), 'data' => ApInvoicePdf::render($invoice, $items, $customer, $brand, $tmpl, (string)ApSettings::get('invoice.currency', 'FJD'))];
+    }
+
+    /**
+     * Email the invoice PDF to the customer straight from this portal. Does not verify or post anything. The PDF is generated for the
+     * email and not kept. A failed send throws and is not recorded; a successful one is (sent_at, sent_to, sent_by) and audited.
+     */
+    public static function sendToCustomer(string $invoiceId, string $userId, ?string $to = null): void
+    {
+        $db = ApDb::get();
+        $inv = $db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
+        if (!$inv) { throw new InvalidArgumentException('Unknown invoice.'); }
+        $to = strtolower(trim((string)($to !== null && trim($to) !== '' ? $to : $inv['customer_email'])));
+        if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL) || str_ends_with($to, '@invalid.example')) {
+            throw new InvalidArgumentException('Enter the customer\'s email address first.');
+        }
+        $unpriced = $db->fetchOne('SELECT COUNT(*) AS n FROM ap_invoice_lines WHERE invoice_id = ? AND unit_price <= 0', [$invoiceId]);
+        if ((int)$unpriced['n'] > 0 || self::toCents(self::dec($inv['total'])) <= 0) { throw new InvalidArgumentException('Every line needs a price above 0 before the invoice can be sent.'); }
+
+        $pdf = self::pdf($invoiceId);
+        $e = fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $company = (string)ApSettings::get('company_name', 'All Pest Hygiene Solutions');
+        $cur = (string)ApSettings::get('invoice.currency', 'FJD');
+        $subject = 'Invoice ' . $inv['invoice_no'] . ' from ' . $company;
+        $body = '<p>Dear ' . $e((string)$inv['customer_name']) . ',</p><p>Please find attached invoice <b>' . $e((string)$inv['invoice_no']) . '</b> for ' . $e((string)$inv['notes'])
+            . '. Total ' . $e($cur) . ' ' . number_format((float)$inv['total'], 2) . ($inv['due_date'] ? ', due ' . $e(date('d M Y', strtotime((string)$inv['due_date']))) : '') . '.</p><p>Thank you,<br>' . $e($company) . '</p>';
+        $attachments = [['filename' => $pdf['name'], 'mimetype' => 'application/pdf', 'data' => $pdf['data']]];
+        if (self::$mailer !== null) {
+            (self::$mailer)($to, $subject, $body, $attachments);
+        } else {
+            if (!class_exists('EmailService')) { throw new RuntimeException('Email is not available.'); }
+            $r = (new EmailService())->send($to, $subject, $body, ['attachments' => $attachments, 'source' => 'allpest']);
+            if (empty($r['success'])) { throw new RuntimeException((string)($r['message'] ?? 'send failed')); }
+        }
+        $now = self::now()->format('Y-m-d H:i:s');
+        $db->update('ap_invoices', ['sent_at' => $now, 'sent_to' => $to, 'sent_by' => $userId, 'updated_at' => $now], 'id = ?', [$invoiceId]);
+        ApAudit::request('invoice.sent', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'to' => $to, 'by' => $userId]);
     }
 
     /** Finance drops a charge that should not be billed (draft only). The last remaining line stays: cancel the invoice instead. */
