@@ -11,6 +11,9 @@ final class ApReckoner
 {
     private const DOSES = [32, 40, 48, 56, 64, 72, 80, 88, 128];
 
+    /** Doses above the printed table, up to the methodology's limit (ApStandards::topUpBand stops at 152). Not printed in Table 6: calculated with the table's own rules. */
+    private const EXTENDED = [136, 144, 152];
+
     /** Gas distribution phase. Start Point is reached once ALL readings are at or above A. [label, percent of initial dose, from minute (exclusive), to minute (inclusive), A per dose] */
     private const START_POINT = [
         ['label' => '1/4 - 1/2 hr', 'percent' => 85, 'from' => 15, 'to' => 30, 'standard' => [27.2, 34, 40.8, 47.6, 54.4, 61.2, 68, 74.8, 108.8]],
@@ -35,7 +38,7 @@ final class ApReckoner
     /** The whole table as data. */
     public static function table(): array
     {
-        return ['doses' => self::DOSES, 'startPoint' => self::START_POINT, 'exposure' => self::EXPOSURE];
+        return ['doses' => self::DOSES, 'extended' => self::EXTENDED, 'startPoint' => self::START_POINT, 'exposure' => self::EXPOSURE];
     }
 
     private static function col(float $dose): ?int
@@ -44,13 +47,20 @@ final class ApReckoner
         return null;
     }
 
-    /** Start-point standard (A) for an initial dose and minutes since injection. Null if the dose is not in the table or it is under 15 minutes. */
+    private static function isExtended(float $dose): bool
+    {
+        foreach (self::EXTENDED as $d) { if (abs($d - $dose) < 0.0001) { return true; } }
+        return false;
+    }
+
+    /** Start-point standard (A) for an initial dose and minutes since injection. Null if the dose is not covered or it is under 15 minutes. */
     public static function startPoint(float $dose, float $minutesSinceInjection): ?float
     {
         $i = self::col($dose);
-        if ($i === null || $minutesSinceInjection < 15) { return null; }
+        $ext = $i === null && self::isExtended($dose);
+        if (($i === null && !$ext) || $minutesSinceInjection < 15) { return null; }
         foreach (self::START_POINT as $r) {
-            if ($r['to'] === null || $minutesSinceInjection <= $r['to']) { return (float)$r['standard'][$i]; }
+            if ($r['to'] === null || $minutesSinceInjection <= $r['to']) { return $ext ? round($dose * $r['percent'] / 100, 2) : (float)$r['standard'][$i]; }
         }
         return null;
     }
@@ -59,8 +69,13 @@ final class ApReckoner
     public static function exposure(float $dose, float $hours): ?array
     {
         $i = self::col($dose);
-        if ($i === null) { return null; }
+        $ext = $i === null && self::isExtended($dose);
+        if ($i === null && !$ext) { return null; }
         foreach (self::EXPOSURE as $r) {
+            if ($ext && abs($r['hours'] - $hours) < 0.0001) {
+                $a = round($dose * $r['percent'] / 100, 2);
+                return ['standard' => $a, 'min' => round($a - 8, 2), 'max' => round($a + 8, 2)];   // above 56 g/m3 the table steps by 8
+            }
             if (abs($r['hours'] - $hours) < 0.0001) { return ['standard' => (float)$r['standard'][$i], 'min' => (float)$r['min'][$i], 'max' => (float)$r['max'][$i]]; }
         }
         return null;
@@ -71,30 +86,40 @@ final class ApReckoner
         return rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
     }
 
-    /** The table as an HTML fragment. $highlightDose marks that dose's column (the treatment being monitored). */
+    /** The table as an HTML fragment. $highlightDose marks that dose's column (the treatment being monitored). Calculated columns (above the printed table) are marked. */
     public static function html(?float $highlightDose = null): string
     {
-        $hl = $highlightDose === null ? null : self::col($highlightDose);
-        $cls = static fn (int $i, string $base): string => $i === $hl ? ' class="hl"' : '';
+        $cols = [];
+        foreach (self::DOSES as $d) { $cols[] = [$d, false]; }
+        foreach (self::EXTENDED as $d) { $cols[] = [$d, true]; }
+        $cls = static function (int $d, bool $calc) use ($highlightDose): string {
+            $c = trim(($highlightDose !== null && abs($highlightDose - $d) < 0.0001 ? 'hl' : '') . ($calc ? ' calc' : ''));
+            return $c === '' ? '' : ' class="' . $c . '"';
+        };
         $h = '<div class="ap-reckoner"><h3>Table 6 Methyl bromide monitoring ready reckoner</h3><table class="ap-rr"><thead><tr><th>Phase</th><th>Initial dose</th>';
-        foreach (self::DOSES as $i => $d) { $h .= '<th data-dose="' . $d . '"' . $cls($i, '') . '>' . $d . ' g/m<sup>3</sup></th>'; }
+        foreach ($cols as [$d, $calc]) { $h .= '<th data-dose="' . $d . '"' . $cls($d, $calc) . '>' . $d . ' g/m<sup>3</sup>' . ($calc ? '<br><small>calculated</small>' : '') . '</th>'; }
         $h .= '</tr></thead><tbody>';
         foreach (self::START_POINT as $k => $r) {
             $h .= '<tr class="gd">' . ($k === 0 ? '<th rowspan="3">Gas distribution (Start Point)</th>' : '') . '<th>' . htmlspecialchars($r['label'], ENT_QUOTES) . '<br><small>' . $r['percent'] . '% or more of initial dose</small></th>';
-            foreach (self::DOSES as $i => $d) { $h .= '<td data-dose="' . $d . '"' . $cls($i, '') . '><b>' . self::n($r['standard'][$i]) . '</b></td>'; }
+            foreach ($cols as [$d, $calc]) {
+                $a = $calc ? round($d * $r['percent'] / 100, 2) : $r['standard'][array_search($d, self::DOSES, true)];
+                $h .= '<td data-dose="' . $d . '"' . $cls($d, $calc) . '><b>' . self::n((float)$a) . '</b></td>';
+            }
             $h .= '</tr>';
         }
         foreach (self::EXPOSURE as $k => $r) {
             $h .= '<tr class="fu">' . ($k === 0 ? '<th rowspan="5">Fumigation (after Start Point)</th>' : '') . '<th>' . $r['hours'] . ' hrs<br><small>' . $r['percent'] . '% or more of initial dose</small></th>';
-            foreach (self::DOSES as $i => $d) {
-                $h .= '<td data-dose="' . $d . '"' . $cls($i, '') . '><span class="c">' . self::n($r['max'][$i]) . '</span><b>' . self::n($r['standard'][$i]) . '</b><span class="b">' . self::n($r['min'][$i]) . '</span></td>';
+            foreach ($cols as [$d, $calc]) {
+                $e = self::exposure((float)$d, (float)$r['hours']);
+                $h .= '<td data-dose="' . $d . '"' . $cls($d, $calc) . '><span class="c">' . self::n($e['max']) . '</span><b>' . self::n($e['standard']) . '</b><span class="b">' . self::n($e['min']) . '</span></td>';
             }
             $h .= '</tr>';
         }
         $h .= '</tbody></table><ul class="ap-rr-key"><li>Dosing is complete once ALL the required amount of gas has been applied to the enclosure.</li>'
             . '<li>Start Point is achieved when ALL concentration readings are at or above the Standard.</li>'
             . '<li>The duration of the fumigation is measured from when the Start Point is achieved. A 24 hr fumigation that reaches Start Point 1 1/2 hrs after dosing is completed 25 1/2 hrs after applying the dose, and ALL concentrations must be at or above the standard specified for 24 hrs.</li>'
-            . '<li><b>A</b> = Standard Concentration (large figure) &middot; <span class="b">B</span> = Minimum concentration to allow top-up (bottom right) &middot; <span class="c">C</span> = Maximum top-up concentration (top left). All in g/m<sup>3</sup>.</li></ul></div>';
+            . '<li><b>A</b> = Standard Concentration (large figure) &middot; <span class="b">B</span> = Minimum concentration to allow top-up (bottom right) &middot; <span class="c">C</span> = Maximum top-up concentration (top left). All in g/m<sup>3</sup>.</li>'
+            . '<li>Columns marked <i>calculated</i> (136, 144 and 152 g/m<sup>3</sup>) are not printed in Table 6. They use the same rules as the printed columns: A is the percentage of the initial dose, and B and C are A minus and plus 8.</li></ul></div>';
         return $h;
     }
 }
