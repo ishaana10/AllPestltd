@@ -13,7 +13,7 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
     exit('<div style="padding:24px">Access denied.</div>');
 }
 ?>
-<link rel="stylesheet" href="assets/css/allpest-studio.css">
+<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <style>
 .ap-scope .rof table{width:100%;border-collapse:collapse;margin:0 0 12px}.ap-scope .rof td,.ap-scope .rof th{border:1px solid #94a3b8;padding:5px 7px;vertical-align:top;font-size:13px}
 .ap-scope .rof th.sec{background:#e2e8f0;text-align:left}.ap-scope .rof .lbl{color:#475569;font-size:11px;display:block}.ap-scope .rof input,.ap-scope .rof select,.ap-scope .rof textarea{width:100%;box-sizing:border-box}

@@ -87,4 +87,17 @@ final class ApReckonerTest extends TestCase
         $this->assertTrue(str_contains((string)file_get_contents($root . '/assets/js/allpest/rof.js'), 'reckoner'));
         $this->assertTrue(is_file($root . '/modules/allpest_reckoner/allpest_reckoner.php'));
     }
+
+    public function testStylesheetLinksCarryAVersionSoANewReleaseIsNotHiddenByTheBrowserCache(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $n = 0;
+        foreach (glob($root . '/modules/allpest_*/*.php') as $f) {
+            $src = (string)file_get_contents($f);
+            if (!str_contains($src, 'allpest-studio.css')) { continue; }
+            $n++;
+            $this->assertTrue((bool)preg_match('~allpest-studio\.css\?v=<\?php echo[^?]*filemtime~', $src), basename($f) . ' must version the stylesheet link');
+        }
+        $this->assertTrue($n >= 7);
+    }
 }

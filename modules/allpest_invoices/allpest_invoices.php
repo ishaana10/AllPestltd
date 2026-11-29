@@ -17,7 +17,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     exit('<div style="padding:24px">Access denied.</div>');
 }
 ?>
-<link rel="stylesheet" href="assets/css/allpest-studio.css">
+<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
   <h1>Invoices</h1>
   <p id="msg" class="ap-muted"></p>
