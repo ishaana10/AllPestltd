@@ -100,4 +100,34 @@ final class ApReckonerTest extends TestCase
         }
         $this->assertTrue($n >= 7);
     }
+
+    public function testDosesAbove128AreCalculatedByTheTablesOwnRulesUpToTheMethodologysLimit(): void
+    {
+        $this->assertSame([136, 144, 152], ApReckoner::table()['extended']);
+        foreach ([136, 144, 152] as $d) {
+            foreach ([2, 4, 12, 24, 48] as $h) {
+                $e = ApReckoner::exposure($d, $h);
+                $this->assertSame(round(ApStandards::standardAt((float)$d, (float)$h), 2), round($e['standard'], 2), "standard $d/$h");
+                $band = ApStandards::topUpBand((float)$d, $e['standard']);
+                $this->assertSame($band['min'], round($e['min'], 2), "min $d/$h");
+                $this->assertSame($band['max'], round($e['max'], 2), "max $d/$h");
+            }
+            foreach ([20, 45, 90] as $m) { $this->assertSame(ApStandards::startPointStandard((float)$d, (float)$m), ApReckoner::startPoint($d, $m), "start $d/$m"); }
+        }
+        $this->assertSame(['standard' => 45.6, 'min' => 37.6, 'max' => 53.6], ApReckoner::exposure(152, 24));
+        $this->assertSame(115.6, ApReckoner::startPoint(136, 20));
+        $this->assertNull(ApReckoner::exposure(160, 24), 'beyond the methodology limit there is no answer');
+        $this->assertNull(ApReckoner::startPoint(160, 20));
+        $this->assertSame([32, 40, 48, 56, 64, 72, 80, 88, 128], ApReckoner::table()['doses'], 'the printed columns are untouched');
+    }
+
+    public function testCalculatedColumnsAreShownAndClearlyMarkedAsNotPrinted(): void
+    {
+        $h = ApReckoner::html(144);
+        foreach ([136, 144, 152] as $d) { $this->assertTrue(str_contains($h, $d . ' g/m'), "column $d"); }
+        $this->assertTrue(str_contains($h, 'data-dose="144" class="hl calc"'));
+        $this->assertTrue(str_contains($h, 'calculated'));
+        $this->assertFalse(str_contains(ApReckoner::html(56), 'class="hl calc"'));
+        $this->assertTrue(str_contains($h, 'data-dose="152" class="calc"'));
+    }
 }

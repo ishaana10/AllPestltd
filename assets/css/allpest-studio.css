@@ -39,3 +39,5 @@
 .ap-scope .ap-rr .hl{outline:3px solid #0f172a;outline-offset:-3px}
 .ap-scope .ap-rr-key{font-size:12px;color:#475569;padding-left:18px}
 .ap-scope .ap-reckoner{overflow-x:auto}
+.ap-scope .ap-rr th.calc,.ap-scope .ap-rr td.calc{background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.05) 0 6px,transparent 6px 12px)}
+.ap-scope .ap-rr th small{font-weight:400;font-size:10px}

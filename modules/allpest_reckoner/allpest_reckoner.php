@@ -22,7 +22,7 @@ $dose = isset($_GET['dose']) && is_numeric($_GET['dose']) ? (float)$_GET['dose']
   <h1>Ready reckoner</h1>
   <p class="ap-muted">Quick reference for monitoring readings. Pick the initial dose to highlight its column.</p>
   <label class="ap-field"><span>Initial dose (g/m3)</span>
-    <select id="rrdose"><option value="">Show all</option><?php foreach (ApReckoner::table()['doses'] as $d) { echo '<option value="' . $d . '"' . ($dose !== null && abs($dose - $d) < 0.0001 ? ' selected' : '') . '>' . $d . '</option>'; } ?></select></label>
+    <select id="rrdose"><option value="">Show all</option><?php foreach (array_merge(ApReckoner::table()['doses'], ApReckoner::table()['extended']) as $d) { echo '<option value="' . $d . '"' . ($dose !== null && abs($dose - $d) < 0.0001 ? ' selected' : '') . '>' . $d . '</option>'; } ?></select></label>
   <div class="ap-card" id="rrbox"><?php echo ApReckoner::html($dose); ?></div>
   <button class="ap-btn alt" id="rrprint" type="button">Print</button>
 </div>
