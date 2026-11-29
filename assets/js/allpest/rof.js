@@ -76,8 +76,15 @@
     var stages = L.stage === 'start_point' ? [['start_point', 'Start point']] : [['exposure', 'During exposure'], ['end_exposure', 'End of exposure']];
     $('read').innerHTML = '<p>Standard now: <strong id="std">' + (L.standard == null ? 'n/a' : U.esc(L.standard.toFixed(1))) + ' g/m3</strong> <span class="ap-muted">(minimum ' + n + ' locations per container)</span></p>' +
       '<label class="ap-field"><span>Reading round</span><select id="stage">' + stages.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + '</option>'; }).join('') + '</select></label>' + rows +
+      '<details id="rr" class="ap-card"><summary>Ready reckoner (Table 6)</summary><div id="rrbody" class="ap-muted">Loading...</div></details>' +
       '<div id="alert"></div><label class="ap-field"><span>Photo of the instrument (required)</span><input id="photo" type="file" accept="image/*" capture="environment"></label>' +
       '<label class="ap-field"><span>Your initials</span><input id="ini" maxlength="10"></label><button class="ap-btn" id="saveset">Save readings</button><div id="verdict"></div>';
+    $('rr').addEventListener('toggle', function () {
+      if (!$('rr').open || $('rr').dataset.loaded) { return; }
+      fetch('api/allpest/reckoner.php?dose=' + encodeURIComponent(T.dose_rate_used), {credentials: 'same-origin'}).then(function (r) { return r.json(); })
+        .then(function (j) { $('rrbody').className = ''; $('rrbody').innerHTML = j.html || 'Not available.'; $('rr').dataset.loaded = '1'; })
+        .catch(function () { $('rrbody').textContent = 'Could not load the ready reckoner.'; });
+    });
     function check() {
       var low = 0; document.querySelectorAll('.rd').forEach(function (i) {
         var v = parseFloat(String(i.value).replace(',', '.')); i.classList.remove('low', 'ok');
