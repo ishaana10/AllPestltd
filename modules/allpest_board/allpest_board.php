@@ -23,7 +23,7 @@ $by = array_fill_keys(array_keys($cols), []);
 foreach ($rows as $r) { $by[isset($by[$r['status']]) ? $r['status'] : 'new'][] = $r; }
 $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 ?>
-<link rel="stylesheet" href="assets/css/allpest-studio.css">
+<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
   <h1>Request board</h1>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:start">

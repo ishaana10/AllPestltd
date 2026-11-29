@@ -17,7 +17,7 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
 }
 $dose = isset($_GET['dose']) && is_numeric($_GET['dose']) ? (float)$_GET['dose'] : null;
 ?>
-<link rel="stylesheet" href="assets/css/allpest-studio.css">
+<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
   <h1>Ready reckoner</h1>
   <p class="ap-muted">Quick reference for monitoring readings. Pick the initial dose to highlight its column.</p>

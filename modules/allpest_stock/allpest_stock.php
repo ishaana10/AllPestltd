@@ -8,7 +8,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.stock')) {
     exit('<div style="padding:24px">Access denied.</div>');
 }
 ?>
-<link rel="stylesheet" href="assets/css/allpest-studio.css">
+<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
   <h1>Stock</h1>
   <p id="msg" class="ap-muted"></p>

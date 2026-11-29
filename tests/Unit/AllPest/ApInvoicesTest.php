@@ -22,8 +22,28 @@ final class ApInvoicesTest extends TestCase
     private bool $failNext = false;
     private string $price = '120.00';
 
+    /** @var array<int,array{to:string,subject:string,body:string,attachments:array}> */
+    private array $sent = [];
+    private bool $mailFails = false;
+
+    private function pdfText(string $pdf): string
+    {
+        $p = proc_open(['pdftotext', '-layout', '-', '-'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        fwrite($pipes[0], $pdf);
+        fclose($pipes[0]);
+        $out = (string)stream_get_contents($pipes[1]);
+        proc_close($p);
+        return $out;
+    }
+
     protected function setUp(): void
     {
+        $this->sent = [];
+        $this->mailFails = false;
+        ApInvoices::setMailer(function (string $to, string $subject, string $body, array $attachments): void {
+            if ($this->mailFails) { throw new RuntimeException('smtp down'); }
+            $this->sent[] = compact('to', 'subject', 'body', 'attachments');
+        });
         $this->db = new ApTestDb();
         ApSchema::ensure($this->db);
         ApDb::set($this->db);
@@ -292,14 +312,108 @@ final class ApInvoicesTest extends TestCase
         $this->assertTrue(str_contains((string)file_get_contents($root . '/modules/allpest_invoices/allpest_invoices.php'), 'Remove'));
     }
 
+    public function testPdfIsBuiltInMemoryWithTheErpxInvoiceLayout(): void
+    {
+        ApSettings::set('company_name', 'All Pest Hygiene Solutions');
+        ApSettings::set('company_address', "12 Wharf Rd\nLautoka");
+        ApSettings::set('invoice.bank_details', 'BSP 1234567 All Pest');
+        $this->treatment('general', ['pass', 'fail']);
+        $this->raise();
+        $pdf = ApInvoices::pdf((string)$this->inv()['id']);
+        $this->assertSame('Invoice-AP-INV-2099-00001.pdf', $pdf['name']);
+        $this->assertSame('%PDF', substr($pdf['data'], 0, 4));
+        $t = $this->pdfText($pdf['data']);
+        foreach (['All Pest Hygiene Solutions', 'TAX INVOICE', 'Invoice no.', '#AP-INV-2099-00001', 'BILL TO', 'Pacific Timber', 'Description', 'Unit price', 'Methyl bromide fumigation (general) - container',
+            'Subtotal', '240.00', '36.00', 'Total FJD', '276.00', 'Balance due', 'How to pay', 'BSP 1234567 All Pest', 'Fumigation request AP-209901-0001'] as $needle) {
+            $this->assertTrue(str_contains($t, $needle), 'PDF should show: ' . $needle . "\n" . $t);
+        }
+        $this->assertFalse(str_contains($t, 'Draft'), 'the customer never sees internal statuses');
+        $this->assertFalse(str_contains($t, 'Powered by'));
+    }
+
+    public function testNoInvoiceCodeWritesAPdfToDisk(): void
+    {
+        $root = dirname(__DIR__, 3);
+        foreach (['core/allpest/ApInvoicePdf.php', 'core/allpest/ApInvoices.php', 'api/allpest/invoices.php'] as $f) {
+            $src = (string)file_get_contents($root . '/' . $f);
+            preg_match_all('~->Output\(([^)]*)\)~', $src, $m);
+            foreach ($m[1] as $args) { $this->assertTrue((bool)preg_match('~[\'"]S[\'"]\s*$~', $args), "$f must only build the PDF in memory (Output $args)"); }
+            $this->assertSame(0, preg_match('~(file_put_contents|fwrite|fputs|move_uploaded_file|tempnam|tmpfile)\(~', $src), "$f must not write files");
+        }
+    }
+
+    public function testSendingEmailsThePdfToTheCustomerAndRecordsItWithoutTouchingErpx(): void
+    {
+        $this->treatment('general', ['pass', 'fail']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        ApInvoices::sendToCustomer($id, 'tech1');
+        $this->assertCount(1, $this->sent);
+        $m = $this->sent[0];
+        $this->assertSame('b@example.com', $m['to']);
+        $this->assertTrue(str_contains($m['subject'], 'AP-INV-2099-00001'));
+        $this->assertTrue(str_contains($m['body'], 'Pacific Timber'));
+        $this->assertSame('Invoice-AP-INV-2099-00001.pdf', $m['attachments'][0]['filename']);
+        $this->assertSame('application/pdf', $m['attachments'][0]['mimetype']);
+        $this->assertSame('%PDF', substr($m['attachments'][0]['data'], 0, 4));
+        $i = $this->inv();
+        $this->assertNotEmpty($i['sent_at']);
+        $this->assertSame('b@example.com', $i['sent_to']);
+        $this->assertSame('tech1', $i['sent_by']);
+        $this->assertSame('draft', $i['status'], 'sending to the customer does not post or verify anything');
+        $this->assertSame([], $this->erpxPosts());
+    }
+
+    public function testSendCanGoToAnotherAddressAndRefusesBadOnes(): void
+    {
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        ApInvoices::sendToCustomer($id, 'tech1', 'accounts@customer.example');
+        $this->assertSame('accounts@customer.example', $this->sent[0]['to']);
+        foreach (['not-an-email', '', 'none@invalid.example'] as $bad) {
+            $this->db->update('ap_invoices', ['customer_email' => $bad], 'id = ?', [$id]);
+            try { ApInvoices::sendToCustomer($id, 'tech1'); $this->fail("'$bad' must be refused"); } catch (InvalidArgumentException $e) { $this->assertTrue(str_contains($e->getMessage(), 'email')); }
+        }
+        $this->assertCount(1, $this->sent);
+    }
+
+    public function testAnUnpricedInvoiceCannotBeSentAndAFailedSendIsNotRecorded(): void
+    {
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        $l = $this->lines();
+        ApInvoices::update($id, ['lines' => [['id' => $l[0]['id'], 'unit_price' => '0']]]);
+        try { ApInvoices::sendToCustomer($id, 'tech1'); $this->fail('unpriced'); } catch (InvalidArgumentException $e) { $this->assertTrue(str_contains($e->getMessage(), 'price')); }
+        ApInvoices::update($id, ['lines' => [['id' => $l[0]['id'], 'unit_price' => '100']]]);
+        $this->mailFails = true;
+        try { ApInvoices::sendToCustomer($id, 'tech1'); $this->fail('mail down'); } catch (RuntimeException $e) { $this->assertTrue(str_contains($e->getMessage(), 'smtp down')); }
+        $this->assertEmpty($this->inv()['sent_at'], 'a failed send is not recorded as sent');
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testPostingToErpxStillWorksAfterTheCustomerWasEmailed(): void
+    {
+        $id = $this->verified();
+        ApInvoices::sendToCustomer($id, 'tech1');
+        ApInvoices::post($id, 'fin1');
+        $this->assertContains($this->inv()['status'], ['posted', 'posting']);
+        $this->assertNotEmpty($this->inv()['sent_at']);
+    }
+
     public function testInvoicesScreenApiAndMenuAreWired(): void
     {
         $root = dirname(__DIR__, 3);
         $mod = (string)file_get_contents($root . '/modules/allpest_invoices/allpest_invoices.php');
         $api = (string)file_get_contents($root . '/api/allpest/invoices.php');
         foreach (['Post to ERPX', 'Verify charges', 'Reopen for changes', 'api/allpest/invoices.php'] as $needle) { $this->assertTrue(str_contains($mod, $needle), $needle); }
-        foreach (["'verify'", "'post'", "'update'", "'reopen'", "guard('admin.invoices')"] as $needle) { $this->assertTrue(str_contains($api, $needle), $needle); }
+        foreach (["'verify'", "'post'", "'update'", "'reopen'", "'admin.invoices'"] as $needle) { $this->assertTrue(str_contains($api, $needle), $needle); }
         $this->assertTrue(isset(ApForms::moduleEntries()['allpest_invoices']));
         $this->assertFalse(str_contains($mod, 'alert('));
+        $settings = (string)file_get_contents($root . '/api/allpest/settings.php') . (string)file_get_contents($root . '/modules/allpest_settings/allpest_settings.php');
+        foreach (['invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'invoice.company_tin', 'invoice.vat_no'] as $needle) { $this->assertTrue(str_contains($settings, "'$needle'"), $needle); }
+        foreach (['Download PDF', 'Email to customer'] as $needle) { $this->assertTrue(str_contains($mod, $needle), $needle); }
+        foreach (["'send'", "'invoice.send'", "'invoice.view'", 'application/pdf'] as $needle) { $this->assertTrue(str_contains($api, $needle), $needle); }
     }
 }

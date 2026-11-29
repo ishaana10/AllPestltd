@@ -176,7 +176,7 @@ final class ApForms
     /** Sidebar entries that open a studio module rather than a form: target => [label, order, roles]. */
     public static function moduleEntries(): array
     {
-        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
+        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
     }
 
     /** PHP run when the staff request form is opened: bring in the containers of any new public requests first. */
@@ -230,7 +230,15 @@ final class ApForms
         // The first dashboard was a hard-coded module; it is now studio widgets and Reports, so drop its old menu entry.
         $db->query("DELETE FROM nu_menus WHERE menu_target = 'allpest_dashboard' AND project_id = ?", [$projectId]);
         foreach (self::moduleEntries() as $target => [$label, $order, $roles]) {
-            if ($db->fetchOne('SELECT menu_id FROM nu_menus WHERE menu_target = ? AND project_id = ? AND menu_parent_id = ?', [$target, $projectId, $groupId])) { continue; }
+            $have = $db->fetchOne('SELECT menu_id, menu_roles FROM nu_menus WHERE menu_target = ? AND project_id = ? AND menu_parent_id = ?', [$target, $projectId, $groupId]);
+            if ($have) {
+                // Earlier releases offered some screens to fewer roles. Add any role this release needs; never take away one an admin added.
+                $all = array_values(array_unique(array_merge(array_filter(explode(',', (string)$have['menu_roles'])), explode(',', $roles))));
+                if (count($all) !== count(array_filter(explode(',', (string)$have['menu_roles'])))) {
+                    $db->update('nu_menus', ['menu_roles' => implode(',', $all), 'menu_role_access' => json_encode($all)], 'menu_id = ?', [$have['menu_id']]);
+                }
+                continue;
+            }
             $db->insert('nu_menus', ['menu_label' => $label, 'menu_type' => 'module', 'menu_target' => $target, 'menu_parent_id' => $groupId, 'menu_order' => $order, 'menu_roles' => $roles,
                 'menu_role_access' => json_encode(explode(',', $roles)), 'menu_active' => 1, 'menu_icon' => 'clipboard', 'menu_open_mode' => 'inline|browse', 'menu_browse_mode' => 'inline',
                 'menu_preview_mode' => 'inline', 'menu_default_view' => 'browse', 'project_id' => $projectId]);

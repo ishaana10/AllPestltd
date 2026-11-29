@@ -6,13 +6,13 @@ require_once __DIR__ . '/ApDb.php';
 /**
  * Who may do what in All Pest. Admins (globeadmin, ap_admin, or any role holding allpest.admin) may do everything.
  * A technician (role ap_technician, or any role holding allpest.field, with an active technician profile) acts only on treatments assigned to them.
- * Actions: admin.<area>, treatment.view, treatment.record, treatment.sign.
+ * Actions: admin.<area>, treatment.view, treatment.record, treatment.sign, invoice.view and invoice.send (a technician sees and emails the invoices of their own jobs; finance edits, verifies and posts).
  */
 final class ApAccess
 {
     public const ROLE_ADMIN = 'ap_admin';
     public const ROLE_TECH = 'ap_technician';
-    private const TREATMENT_ACTIONS = ['treatment.view', 'treatment.record', 'treatment.sign'];
+    private const TREATMENT_ACTIONS = ['treatment.view', 'treatment.record', 'treatment.sign', 'invoice.view', 'invoice.send'];
 
     public static function can(string $userId, string $action, ?string $treatmentId = null): bool
     {

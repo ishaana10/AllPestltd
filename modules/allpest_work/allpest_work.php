@@ -20,7 +20,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'treatment.record')) {
 }
 $sets = ['compress.js', 'queue.js', 'signpad.js', 'signing.js', 'rof.js'];
 ?>
-<link rel="stylesheet" href="assets/css/allpest-studio.css">
+<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
   <h1>Treatment workspace</h1>
   <div id="pick" class="ap-card" hidden><h2>Choose a treatment</h2><div id="mine"></div></div>

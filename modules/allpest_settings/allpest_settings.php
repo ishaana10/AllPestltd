@@ -11,10 +11,12 @@ $fields = [
     'Company' => [['company_name', 'Company name', 'text'], ['company_address', 'Company address', 'text'], ['company_phone', 'Company phone', 'text'], ['company_email', 'Company email (printed on documents)', 'email'], ['company_website', 'Company website', 'text'], ['treatment_provider_id', 'Treatment provider ID', 'text'], ['staff_email', 'Office email (request notifications)', 'email']],
     'Invoicing (NuvisERPX)' => [['erpx.base_url', 'ERPX address', 'text'], ['erpx.api_key', 'ERPX API key', 'password'], ['erpx.product.general', 'ERPX product code: general fumigation', 'text'],
         ['erpx.product.perishable', 'ERPX product code: perishable fumigation', 'text'], ['erpx.tax_rate', 'Tax rate (%)', 'text']],
+    'Invoice PDF (same layout as NuvisERPX)' => [['invoice.company_tin', 'Company TIN', 'text'], ['invoice.vat_no', 'VAT registration no.', 'text'], ['invoice.currency', 'Currency (e.g. FJD)', 'text'], ['invoice.label_color', 'Invoice colour (e.g. #1e3a8a)', 'text'],
+        ['invoice.bank_details', 'How to pay (bank details)', 'text'], ['invoice.footer_notes', 'Footer text', 'text']],
     'Certificates and stock' => [['certificate_admin_verify', 'Admin verifies certificates (1 = yes)', 'text'], ['certificate_target', 'Certificate target', 'text'], ['certificate_additional_declarations', 'Certificate additional declarations', 'text'], ['stock.low_threshold_g', 'Low stock alert (grams)', 'text']],
 ];
 ?>
-<link rel="stylesheet" href="assets/css/allpest-studio.css">
+<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
   <h1>All Pest settings</h1>
   <p id="msg" class="ap-muted"></p>

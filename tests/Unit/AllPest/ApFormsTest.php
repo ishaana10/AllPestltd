@@ -88,6 +88,21 @@ final class ApFormsTest extends TestCase
         $this->assertSame('globeadmin,ap_admin', $this->db->fetchOne("SELECT menu_roles r FROM nu_menus WHERE menu_target = 'ap_treatments'")['r']);
     }
 
+    public function testTechniciansSeeInvoicesAndAnAdminOnlyMenuEntryFromAnEarlierReleaseIsOpenedUp(): void
+    {
+        ApForms::provision($this->db, 1);
+        $this->assertSame('globeadmin,ap_admin,ap_technician', $this->db->fetchOne("SELECT menu_roles r FROM nu_menus WHERE menu_target = 'allpest_invoices'")['r']);
+        $this->db->exec("UPDATE nu_menus SET menu_roles = 'globeadmin,ap_admin', menu_role_access = '[\"globeadmin\",\"ap_admin\"]' WHERE menu_target = 'allpest_invoices'");
+        ApForms::provision($this->db, 1);
+        $row = $this->db->fetchOne("SELECT menu_roles r, menu_role_access a FROM nu_menus WHERE menu_target = 'allpest_invoices'");
+        $this->assertSame('globeadmin,ap_admin,ap_technician', $row['r']);
+        $this->assertTrue(str_contains($row['a'], 'ap_technician'));
+        // roles an admin added by hand are kept
+        $this->db->exec("UPDATE nu_menus SET menu_roles = 'globeadmin,ap_admin,ap_technician,office' WHERE menu_target = 'allpest_invoices'");
+        ApForms::provision($this->db, 1);
+        $this->assertTrue(str_contains($this->db->fetchOne("SELECT menu_roles r FROM nu_menus WHERE menu_target = 'allpest_invoices'")['r'], 'office'));
+    }
+
     public function testEngineOwnedFormsAreReadOnlyAndCannotBeDeleted(): void
     {
         ApForms::provision($this->db, 1);
