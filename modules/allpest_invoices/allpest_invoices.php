@@ -47,14 +47,14 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.invoices')) {
     var rows = inv.lines.map(function (l) {
       return '<tr data-line="' + esc(l.id) + '"><td>' + (edit ? '<input class="d" style="width:100%" value="' + esc(l.description) + '">' : esc(l.description)) + '</td><td>' +
         (edit ? '<input class="q" style="width:4em" inputmode="decimal" value="' + esc(l.qty) + '">' : esc(l.qty)) + '</td><td>' +
-        (edit ? '<input class="u" style="width:7em" inputmode="decimal" value="' + esc(money(l.unit_price)) + '">' : money(l.unit_price)) + '</td><td>' + money(l.tax_amount) + '</td><td>' + money(l.amount) + '</td></tr>';
+        (edit ? '<input class="u" style="width:7em" inputmode="decimal" value="' + esc(money(l.unit_price)) + '">' : money(l.unit_price)) + '</td><td>' + money(l.tax_amount) + '</td><td>' + money(l.amount) + '</td>' + (edit ? '<td><button class="ap-btn alt" data-rm="' + esc(l.id) + '" title="Remove a charge that does not apply">Remove</button></td>' : '') + '</tr>';
     }).join('');
     var err = inv.last_error ? '<p style="color:#b91c1c">ERPX said: ' + esc(inv.last_error) + ' (attempt ' + esc(inv.attempts) + '; it is retried automatically)</p>' : '';
     box.hidden = false;
     box.innerHTML = '<p><a href="#" id="back">&larr; All invoices</a></p><h2>' + esc(inv.invoice_no) + ' <span class="ap-badge">' + esc(LABEL[inv.status] || inv.status) + '</span></h2>' +
       '<p>' + esc(inv.customer_name) + (inv.customer_tin ? ' &middot; TIN ' + esc(inv.customer_tin) : '') + '<br>Request ' + esc(inv.reference) + ' &middot; Invoice date ' + esc(inv.invoice_date) + ' &middot; Due ' +
       (edit ? '<input id="due" type="date" value="' + esc(inv.due_date) + '">' : esc(inv.due_date)) + '</p>' + err +
-      '<table class="ap-table"><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax (' + esc(money(inv.tax_rate)) + '%)</th><th>Amount</th></tr>' + rows + '</table>' +
+      '<table class="ap-table"><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax (' + esc(money(inv.tax_rate)) + '%)</th><th>Amount</th>' + (edit ? '<th></th>' : '') + '</tr>' + rows + '</table>' +
       '<p>Subtotal <strong>' + money(inv.subtotal) + '</strong> &middot; Discount ' + (edit ? '<input id="disc" style="width:6em" inputmode="decimal" value="' + esc(money(inv.discount)) + '">' : money(inv.discount)) +
       ' &middot; Tax <strong>' + money(inv.tax_amount) + '</strong> &middot; Total <strong>' + money(inv.total) + '</strong></p>' +
       '<label class="ap-field"><span>Notes</span>' + (edit ? '<input id="notes" value="' + esc(inv.notes) + '">' : '<span>' + esc(inv.notes) + '</span>') + '</label>' +
@@ -75,6 +75,12 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.invoices')) {
   function act(data, ok) { call(data).then(function (inv) { show(inv); note(ok); loadList(); }).catch(function (e) { note(e.message, true); }); }
   box.addEventListener('click', function (ev) {
     var id = ev.target.id;
+    var rm = ev.target.getAttribute && ev.target.getAttribute('data-rm');
+    if (rm) {
+      call(Object.assign({action: 'update'}, collect())).then(function () { return call({action: 'remove_line', id: cur.id, line_id: rm}); })
+        .then(function (inv) { show(inv); note('Line removed. It will not be charged.'); loadList(); }).catch(function (e) { note(e.message, true); });
+      return;
+    }
     if (id === 'back') { ev.preventDefault(); box.hidden = true; say(''); loadList(); }
     else if (id === 'save') { act(Object.assign({action: 'update'}, collect()), 'Saved.'); }
     else if (id === 'verify') { call(Object.assign({action: 'update'}, collect())).then(function () { return call({action: 'verify', id: cur.id}); }).then(function (inv) { show(inv); note('Charges verified. Click Post to ERPX when ready.'); loadList(); }).catch(function (e) { note(e.message, true); }); }

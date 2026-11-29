@@ -178,6 +178,20 @@ final class ApInvoices
         self::recalc($invoiceId);
     }
 
+    /** Finance drops a charge that should not be billed (draft only). The last remaining line stays: cancel the invoice instead. */
+    public static function removeLine(string $invoiceId, string $lineId, string $userId): void
+    {
+        $db = ApDb::get();
+        $inv = self::load($invoiceId, ['draft'], 'edited');
+        $line = $db->fetchOne('SELECT id, description FROM ap_invoice_lines WHERE id = ? AND invoice_id = ?', [$lineId, $invoiceId]);
+        if (!$line) { throw new InvalidArgumentException('Unknown invoice line.'); }
+        $n = $db->fetchOne('SELECT COUNT(*) AS n FROM ap_invoice_lines WHERE invoice_id = ?', [$invoiceId]);
+        if ((int)$n['n'] <= 1) { throw new InvalidArgumentException('The last line cannot be removed.'); }
+        $db->delete('ap_invoice_lines', 'id = ?', [$lineId]);
+        self::recalc($invoiceId);
+        ApAudit::request('invoice.line_removed', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'line' => $line['description'], 'by' => $userId]);
+    }
+
     /** Finance confirms the charges. Locks the invoice for editing; it can be reopened until it is posted. */
     public static function verify(string $invoiceId, string $userId): void
     {

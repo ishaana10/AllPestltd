@@ -48,6 +48,7 @@ try {
     if ($id === '') { http_response_code(400); echo json_encode(['error' => 'id is required']); exit; }
     switch ($action) {
         case 'update': ApInvoices::update($id, $in); break;
+        case 'remove_line': ApInvoices::removeLine($id, (string)($in['line_id'] ?? ''), $user); break;
         case 'verify': ApInvoices::verify($id, $user); break;
         case 'reopen': ApInvoices::reopen($id, $user); break;
         case 'post': ApInvoices::post($id, $user); break;

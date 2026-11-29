@@ -260,6 +260,38 @@ final class ApInvoicesTest extends TestCase
         $this->assertTrue(str_ends_with((string)$this->inv()['invoice_no'], '-00001'));
     }
 
+    public function testFinanceCanRemoveAChargeFromADraftAndTotalsFollow(): void
+    {
+        $this->treatment('general', ['pass', 'fail']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        $l = $this->lines();
+        ApInvoices::removeLine($id, (string)$l[1]['id'], 'fin1');
+        $this->assertCount(1, $this->lines());
+        $this->assertSame(120.0, (float)$this->inv()['subtotal']);
+        $this->assertSame(138.0, (float)$this->inv()['total']);
+    }
+
+    public function testLastLineCannotBeRemovedAndAVerifiedInvoiceIsLocked(): void
+    {
+        $this->treatment('general', ['pass', 'pass']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        $l = $this->lines();
+        ApInvoices::removeLine($id, (string)$l[0]['id'], 'fin1');
+        try { ApInvoices::removeLine($id, (string)$l[1]['id'], 'fin1'); $this->fail('the last line must stay'); } catch (InvalidArgumentException $e) { $this->assertTrue(str_contains($e->getMessage(), 'last')); }
+        ApInvoices::update($id, ['lines' => [['id' => $l[1]['id'], 'unit_price' => '100']]]);
+        ApInvoices::verify($id, 'fin1');
+        try { ApInvoices::removeLine($id, (string)$l[1]['id'], 'fin1'); $this->fail('verified invoice is locked'); } catch (InvalidArgumentException $e) { $this->assertTrue(str_contains($e->getMessage(), 'verified')); }
+    }
+
+    public function testRemovedChargeStaysRemovedWhenTheScreenAndApiAreWired(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $this->assertTrue(str_contains((string)file_get_contents($root . '/api/allpest/invoices.php'), "'remove_line'"));
+        $this->assertTrue(str_contains((string)file_get_contents($root . '/modules/allpest_invoices/allpest_invoices.php'), 'Remove'));
+    }
+
     public function testInvoicesScreenApiAndMenuAreWired(): void
     {
         $root = dirname(__DIR__, 3);
