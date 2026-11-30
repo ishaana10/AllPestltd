@@ -22,10 +22,18 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
 </style>
 <div class="ap-scope">
   <h1>Record of fumigation</h1>
-  <div class="ap-card noprint" id="pick"><h2>Choose a treatment</h2><div id="mine">Loading…</div></div>
-  <div class="ap-card noprint" id="newcard" hidden><h2>Start a new record</h2>
-    <p class="ap-muted" id="needs"></p>
-    <div id="newform">
+  <div class="ap-card noprint" id="pick">
+    <p><button class="ap-btn" id="newbtn" type="button">+ New fumigation</button></p>
+    <div class="ap-grid">
+      <label class="ap-field"><span>Search</span><input id="q" type="search" placeholder="Reference, client or site"></label>
+      <label class="ap-field"><span>Status</span><select id="stf"><option value="">All</option><option value="planned">Planned</option><option value="prechecked">Checked</option><option value="dosed">Dosed</option><option value="exposure">Exposure</option><option value="ventilating">Ventilating</option><option value="closed">Closed</option></select></label>
+    </div>
+    <div id="mine">Loading…</div>
+    <p><button class="ap-btn alt" id="pgprev" type="button">&larr; Previous</button> <span id="pginfo" class="ap-muted"></span> <button class="ap-btn alt" id="pgnext" type="button">Next &rarr;</button></p>
+  </div>
+  <div id="newwrap" hidden>
+    <div id="newform" hidden>
+      <p class="ap-muted" id="needs"></p>
       <label class="ap-field"><span>Client name</span><input id="n_name"></label>
       <label class="ap-field"><span>Client email (optional)</span><input id="n_email" type="email"></label>
       <label class="ap-field"><span>Client address</span><input id="n_addr"></label>
@@ -39,7 +47,8 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
       <label class="ap-field"><span>Enclosure</span><select id="n_enc"><option value="container">Un-sheeted container(s)</option><option value="container_stack">Stack of containers under sheet</option><option value="sheeted">Sheeted enclosure</option><option value="chamber">Fumigation chamber</option><option value="other">Other</option></select></label>
       <label class="ap-field"><span>Temperature</span><select id="n_fum"><option value="ambient">Ambient</option><option value="controlled">Controlled</option></select></label>
       <button class="ap-btn" id="n_go">Create record</button>
-    </div></div>
+    </div>
+  </div>
   <p id="msg" class="ap-muted noprint"></p>
   <p class="noprint" id="bar" hidden><button class="ap-btn alt" id="b_back" type="button">&larr; All records / start a new record</button></p>
   <div id="doc" class="rof" hidden></div>
@@ -158,7 +167,7 @@ window.apLoadModal = function () {
     var nextStep = {planned: 'Do the pre-treatment check.', prechecked: 'Apply the gas and record the dose.', dosed: 'Take the start-point readings.', exposure: 'Take exposure readings, then top-up if needed and start ventilation.', ventilating: 'Record the TLV readings, then close the treatment.', closed: 'Sign the record and issue certificates.'}[d.status] || '';
     h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + '</p>';
     h += '<p class="noprint">' + (dis ? '' : '<button class="ap-btn" id="goWork">Record dosing, readings, top-up and TLV</button> ') + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
-    $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('newcard').hidden = true; $('bar').hidden = false;
+    $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
     var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }
     [].forEach.call(document.querySelectorAll('th.sec'), function (th, i) {
@@ -402,22 +411,43 @@ window.apLoadModal = function () {
   function fillSched() { fillSel('n_sched', opts.schedules, 'name', function (s) { return s.treatment_type === $('n_type').value; }); }
   fetch(API + '?options=1', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (o) {
     if (!o) { return; }
-    opts = o; canNew = true; $('newcard').hidden = !$('doc').hidden;
+    opts = o;
     fillSel('n_tech', o.technicians, 'full_name'); fillSel('n_off', o.officers, 'full_name'); fillSched(); $('n_type').onchange = fillSched;
     var miss = []; if (!o.technicians.length) { miss.push('a technician'); } if (!o.officers.length) { miss.push('an officer'); } if (!o.schedules.length) { miss.push('a treatment schedule'); }
-    if (miss.length) { $('needs').textContent = 'Before you can start a record, add ' + miss.join(', ') + ' from the All Pest menu (Technicians, Officers, Schedules).'; $('newform').hidden = true; }
+    if (miss.length) { $('needs').textContent = 'Before you can start a record, add ' + miss.join(', ') + ' from the All Pest menu (Technicians, Officers, Schedules).'; $('newform').querySelectorAll('label,button').forEach(function (e) { e.hidden = true; }); }
     $('n_go').onclick = function () {
       post({action: 'create', customer_name: $('n_name').value, customer_email: $('n_email').value, customer_address: $('n_addr').value, site_address: $('n_site').value, containers: $('n_cont').value,
         rof_type: $('n_type').value, schedule_id: $('n_sched').value, technician_id: $('n_tech').value, officer_id: $('n_off').value, enclosure_type: $('n_enc').value, fumigation_type: $('n_fum').value,
-        scheduled_start: $('n_start').value ? new Date($('n_start').value).toISOString() : ''}).then(function (j) { say('Created ' + j.reference + ((j.treatment_ids || []).length > 1 ? ' with ' + j.treatment_ids.length + ' records, one per container' : '') + '.'); $('newcard').hidden = true; load(j.treatment_id); }).catch(function (e) { say(e.message, true); });
+        scheduled_start: $('n_start').value ? new Date($('n_start').value).toISOString() : ''}).then(function (j) { say('Created ' + j.reference + ((j.treatment_ids || []).length > 1 ? ' with ' + j.treatment_ids.length + ' records, one per container' : '') + '.'); var c = document.querySelector('.ap-modal-cancel'); if (c) { c.click(); } load(j.treatment_id); }).catch(function (e) { say(e.message, true); });
     };
   }).catch(function () {});
-  $('b_back').onclick = function () { $('doc').hidden = true; $('bar').hidden = true; $('pick').hidden = false; $('newcard').hidden = !canNew; say(''); };
+  $('b_back').onclick = function () { $('doc').hidden = true; $('bar').hidden = true; $('pick').hidden = false; say(''); loadList(); };
   var pre = window.AP_ROF_NEXT || null; window.AP_ROF_NEXT = null;
   if (pre) { load(pre); }
-  fetch(TAPI + '?mine=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
-    $('mine').innerHTML = rows.length ? rows.map(function (t) { return '<p><a href="#" data-id="' + esc(t.id) + '"><strong>' + esc(t.reference) + '</strong></a> ' + esc(t.customer_name) + ' &middot; ' + esc(t.rof_type) + ' &middot; ' + esc(t.status) + '</p>'; }).join('') : '<p class="ap-muted">No treatments yet.</p>';
-    $('mine').onclick = function (ev) { var a = ev.target.closest('a[data-id]'); if (a) { ev.preventDefault(); load(a.dataset.id); } };
-  }).catch(function () { say('Could not load treatments.', true); });
+  // The list: searched, filtered and paged on the server, so it stays quick with hundreds of fumigations.
+  var page = 1, PER = 15, timer = null;
+  function loadList() {
+    var url = TAPI + '?list=1&page=' + page + '&per=' + PER + '&q=' + encodeURIComponent($('q').value) + '&status=' + encodeURIComponent($('stf').value);
+    fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
+      var rows = j.rows || [], pages = Math.max(1, Math.ceil((j.total || 0) / PER));
+      $('mine').innerHTML = rows.length ? '<table style="width:100%;border-collapse:collapse"><tr><th align="left">Reference</th><th align="left">Client</th><th align="left">Site</th><th align="left">Type</th><th align="left">Status</th><th align="left">Planned start</th></tr>' +
+        rows.map(function (t) { return '<tr><td><a href="#" data-id="' + esc(t.id) + '"><strong>' + esc(t.reference) + '</strong></a></td><td>' + esc(t.customer_name) + '</td><td>' + esc(t.site_address) + '</td><td>' + esc(t.rof_type) + '</td><td><span class="ap-badge">' + esc(t.status) + '</span></td><td>' + esc(when(t.scheduled_start)) + '</td></tr>'; }).join('') + '</table>' : '<p class="ap-muted">No records match.</p>';
+      $('pginfo').textContent = 'Page ' + page + ' of ' + pages + ' (' + (j.total || 0) + ' records)';
+      $('pgprev').disabled = page <= 1; $('pgnext').disabled = page >= pages;
+    }).catch(function () { say('Could not load the records.', true); });
+  }
+  $('mine').onclick = function (ev) { var a = ev.target.closest('a[data-id]'); if (a) { ev.preventDefault(); load(a.dataset.id); } };
+  $('q').oninput = function () { clearTimeout(timer); timer = setTimeout(function () { page = 1; loadList(); }, 300); };
+  $('stf').onchange = function () { page = 1; loadList(); };
+  $('pgprev').onclick = function () { if (page > 1) { page--; loadList(); } };
+  $('pgnext').onclick = function () { page++; loadList(); };
+  // A new fumigation is started from a button, in a modal; the form is moved into it and put back when it closes.
+  $('newbtn').onclick = function () {
+    window.apLoadModal().then(function () {
+      $('newform').hidden = false;
+      window.ApModal.open({title: 'Start a new fumigation', body: $('newform'), onClose: function () { $('newform').hidden = true; }});
+    });
+  };
+  loadList();
 })();
 </script>
