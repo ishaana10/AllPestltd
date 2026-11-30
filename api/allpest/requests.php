@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Admin API: request inbox. GET ?id= (one, with consignments and treatments) or list ; POST action=confirm|schedule. */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 header('Content-Type: application/json');
 $db = NuDatabase::getInstance();
@@ -44,8 +44,14 @@ try {
             $tids = ApRequests::createTreatments((string)($_POST['request_id'] ?? ''), (array)($_POST['container_ids'] ?? []), $_POST);
             echo json_encode(['treatment_id' => $tids[0], 'treatment_ids' => $tids]);
             break;
+        case 'update_consignment':
+            ApRequests::updateConsignment((string)($_POST['consignment_id'] ?? ''), $_POST, $user);
+            echo json_encode(['ok' => true]);
+            break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']);
     }
+} catch (ApLockedException $e) {
+    http_response_code(409); echo json_encode(['error' => $e->getMessage()]);
 } catch (InvalidArgumentException | ApRequestStateError $e) {
     http_response_code(422); echo json_encode(['error' => $e->getMessage()]);
 }

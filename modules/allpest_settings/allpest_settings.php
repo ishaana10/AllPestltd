@@ -32,6 +32,12 @@ $fields = [
     <?php endforeach; ?>
   </div>
   <?php endforeach; ?>
+  <div class="ap-card"><h2>Dropdown lists</h2>
+    <p class="ap-muted">The choices customers and technicians pick from. A disabled entry disappears from the dropdowns but stays on records already made.</p>
+    <label class="ap-field"><span>List</span><select id="lk-kind"><option value="country">Countries</option><option value="movement">Import / export</option><option value="purpose">Commercial / personal</option></select></label>
+    <div id="lk-list" style="max-height:260px;overflow:auto"></div>
+    <div class="ap-grid"><label class="ap-field"><span id="lk-code-l">Code</span><input id="lk-code" maxlength="30"></label><label class="ap-field"><span>Name</span><input id="lk-label" maxlength="100"></label></div>
+    <button class="ap-btn" id="lk-add" type="button">Add or update</button></div>
   <div class="ap-card"><h2>Company logo</h2>
     <p class="ap-muted">Printed at the top of every record of fumigation and certificate, with the company details above.</p>
     <p><img id="logo-prev" alt="Company logo" style="max-height:80px;display:none"></p>
@@ -55,6 +61,25 @@ $fields = [
     });
   });
   var prev = document.getElementById('logo-prev');
+  var lk = {api: 'api/allpest/lookups.php', data: null};
+  function lkEsc(t) { return String(t).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+  function lkSave(kind, code, label, active) {
+    var b = new URLSearchParams({kind: kind, code: code, label: label, active: active ? '1' : '0'});
+    return fetch(lk.api, {method: 'POST', body: b, credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (x) { say(x[0] ? 'Saved.' : (x[1].error || 'Not saved.'), !x[0]); if (x[0]) { lkLoad(); } });
+  }
+  function lkDraw() {
+    var kind = document.getElementById('lk-kind').value, rows = (lk.data || {})[kind] || [];
+    document.getElementById('lk-code-l').textContent = kind === 'country' ? 'Code (2 letters)' : 'Code (lower case)';
+    document.getElementById('lk-list').innerHTML = '<table class="ap-table"><tbody>' + rows.map(function (r) {
+      return '<tr><td>' + lkEsc(r.label) + '</td><td class="ap-muted">' + lkEsc(r.code) + '</td><td><button type="button" class="ap-btn alt" data-code="' + lkEsc(r.code) + '" data-label="' + lkEsc(r.label) + '" data-on="' + (r.active ? 1 : 0) + '">' + (r.active ? 'Disable' : 'Enable') + '</button></td></tr>';
+    }).join('') + '</tbody></table>';
+    document.querySelectorAll('#lk-list button').forEach(function (bt) { bt.addEventListener('click', function () { lkSave(kind, bt.dataset.code, bt.dataset.label, bt.dataset.on !== '1'); }); });
+  }
+  function lkLoad() { fetch(lk.api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) { lk.data = j; lkDraw(); }).catch(function () { say('Could not load the lists.', true); }); }
+  document.getElementById('lk-kind').addEventListener('change', lkDraw);
+  document.getElementById('lk-add').addEventListener('click', function () { lkSave(document.getElementById('lk-kind').value, document.getElementById('lk-code').value, document.getElementById('lk-label').value, true); });
+  lkLoad();
   function showLogo(on) { prev.style.display = on ? '' : 'none'; if (on) { prev.src = api + '?logo=1&_=' + Date.now(); } }
   fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) { showLogo(!!(j.settings && j.settings.has_logo)); }).catch(function () {});
   document.getElementById('logo-up').addEventListener('click', function () {

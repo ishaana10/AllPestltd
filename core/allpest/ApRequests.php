@@ -7,6 +7,8 @@ require_once __DIR__ . '/ApSettings.php';
 require_once __DIR__ . '/ApUploads.php';
 require_once __DIR__ . '/ApTechnicians.php';
 require_once __DIR__ . '/ApAudit.php';
+require_once __DIR__ . '/ApLookups.php';
+require_once __DIR__ . '/ApTreatments.php';
 
 class ApIntakeRejected extends RuntimeException
 {
@@ -87,11 +89,13 @@ final class ApRequests
                     $stored[] = $f['file_id'];
                     $bol = $f['file_id'];
                 }
+                try { $lists = self::lineLists($c); } catch (InvalidArgumentException $e) { throw new ApIntakeRejected('Container ' . ($i + 1) . ': ' . $e->getMessage()); }
                 $db->insert('ap_consignments', [
                     'id' => ApId::uuid(), 'request_id' => $requestId,
                     'container_no' => self::clip($c['container_no'] ?? '', 30), 'seal_no' => self::clip($c['seal_no'] ?? '', 40),
-                    'commodity' => self::clip($c['commodity'] ?? '', 200), 'origin' => self::clip($c['origin'] ?? '', 100),
-                    'destination' => self::clip($c['destination'] ?? '', 100), 'quantity' => self::clip($c['quantity'] ?? '', 80),
+                    'commodity' => self::clip($c['commodity'] ?? '', 200), 'origin' => $lists['origin'],
+                    'destination' => $lists['destination'], 'quantity' => self::clip($c['quantity'] ?? '', 80),
+                    'movement' => $lists['movement'], 'purpose' => $lists['purpose'], 'stated_volume_m3' => $lists['stated_volume_m3'],
                     'bol_file_id' => $bol, 'created_at' => gmdate('Y-m-d H:i:s'),
                 ]);
             }
@@ -321,6 +325,57 @@ final class ApRequests
                 error_log('[allpest intake mail] ' . $e->getMessage()); // the request is already saved; email is best effort
             }
         }
+    }
+
+    /** A country given as its name or two-letter code becomes the listed name; blank stays blank. @throws InvalidArgumentException */
+    private static function country(string $v, string $which): ?string
+    {
+        $v = trim($v);
+        if ($v === '') { return null; }
+        $db = ApDb::get();
+        $row = $db->fetchOne('SELECT name FROM ap_countries WHERE active = 1 AND (name = ? OR iso2 = ?)', [$v, strtoupper($v)]);
+        if (!$row) { throw new InvalidArgumentException('The ' . $which . ' country "' . mb_substr($v, 0, 60) . '" is not in the country list. Pick it from the list.'); }
+        return (string)$row['name'];
+    }
+
+    /** Validated origin, destination, movement, purpose and stated volume of one container line (only the keys present when $partial). @return array<string,mixed> */
+    private static function lineLists(array $c, bool $partial = false): array
+    {
+        $out = [];
+        foreach (['origin', 'destination'] as $k) { if (!$partial || array_key_exists($k, $c)) { $out[$k] = self::country((string)($c[$k] ?? ''), $k); } }
+        if (!$partial || array_key_exists('movement', $c)) {
+            $m = trim((string)($c['movement'] ?? ''));
+            if ($m !== '' && !ApLookups::isOption('movement', $m)) { throw new InvalidArgumentException('Pick import or export.'); }
+            $out['movement'] = $m === '' ? null : $m;
+        }
+        if (!$partial || array_key_exists('purpose', $c)) {
+            $p = trim((string)($c['purpose'] ?? ''));
+            if ($p !== '' && !ApLookups::isOption('purpose', $p)) { throw new InvalidArgumentException('Pick commercial or personal.'); }
+            $out['purpose'] = $p === '' ? null : $p;
+        }
+        if (!$partial || array_key_exists('stated_volume_m3', $c)) {
+            $v = trim((string)($c['stated_volume_m3'] ?? ''));
+            if ($v !== '' && (!is_numeric($v) || !is_finite((float)$v) || (float)$v < 1 || (float)$v > 200)) { throw new InvalidArgumentException('The volume stated on the container must be a number between 1 and 200 m3.'); }
+            $out['stated_volume_m3'] = $v === '' ? null : (float)$v;
+        }
+        return $out;
+    }
+
+    /** Staff edit of one container line. Refused once its record of fumigation is signed (locked). @param array<string,mixed> $in only the keys present are changed */
+    public static function updateConsignment(string $consignmentId, array $in, string $userId): void
+    {
+        $db = ApDb::get();
+        if (!$db->fetchOne('SELECT id FROM ap_consignments WHERE id = ?', [$consignmentId])) { throw new InvalidArgumentException('Unknown container.'); }
+        if ($db->fetchOne('SELECT t.id FROM ap_treatment_containers tc JOIN ap_treatments t ON t.id = tc.treatment_id WHERE tc.consignment_id = ? AND t.locked_at IS NOT NULL', [$consignmentId])) {
+            throw new ApLockedException('This container belongs to a signed record. Corrections are made as a new version of the record.');
+        }
+        $set = self::lineLists($in, true);
+        foreach (['container_no' => 30, 'seal_no' => 40, 'commodity' => 200, 'quantity' => 80, 'port_of_loading' => 100] as $k => $n) {
+            if (array_key_exists($k, $in)) { $set[$k] = self::clip($in[$k], $n) ?: null; }
+        }
+        if (!$set) { return; }
+        $db->update('ap_consignments', $set, 'id = ?', [$consignmentId]);
+        ApAudit::request('request.container_edited', (string)$db->fetchOne('SELECT request_id FROM ap_consignments WHERE id = ?', [$consignmentId])['request_id'], ['consignment' => $consignmentId, 'fields' => array_keys($set), 'by' => $userId]);
     }
 
     private static function clip($v, int $n): string

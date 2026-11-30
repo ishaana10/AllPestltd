@@ -17,7 +17,7 @@ h1{font-size:1.4rem;margin:.4rem 0 1rem}
 fieldset{border:1px solid #cdd8d0;border-radius:8px;background:#fff;margin:0 0 16px;padding:12px 14px}
 legend{font-weight:600;padding:0 6px}
 label{display:block;margin:8px 0 2px;font-size:.9rem}
-input,textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #9fb0a5;border-radius:6px;font:inherit}
+input,textarea,select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #9fb0a5;border-radius:6px;font:inherit}
 .row{border:1px dashed #9fb0a5;border-radius:6px;padding:8px;margin:8px 0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 @media(max-width:560px){.grid{grid-template-columns:1fr}}
@@ -47,6 +47,7 @@ button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
   <label for="site_address">Site address *</label><textarea id="site_address" name="site_address" rows="2" required></textarea>
  </fieldset>
  <fieldset><legend>Containers</legend>
+  <datalist id="countries"></datalist>
   <div id="rows"></div>
   <button type="button" class="secondary" id="add">+ Add container</button>
  </fieldset>
@@ -57,6 +58,9 @@ button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
 <script nonce="<?= $nonce ?>">
 (function(){
  var MAX=50, rows=document.getElementById('rows'), msg=document.getElementById('msg'), f=document.getElementById('f'), go=document.getElementById('go');
+ var LISTS={movement:[],purpose:[]};
+ function esc(t){return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+ function opts(a){return '<option value="">Select...</option>'+a.map(function(o){return '<option value="'+esc(o.code)+'">'+esc(o.label)+'</option>';}).join('');}
  var token=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
  function show(t,c){msg.textContent=t;msg.className=c;}
  function addRow(){
@@ -67,8 +71,11 @@ button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
    '<div><label>Seal no.</label><input data-k="seal_no" maxlength="40"></div>'+
    '<div><label>Commodity</label><input data-k="commodity" maxlength="200"></div>'+
    '<div><label>Quantity</label><input data-k="quantity" maxlength="80"></div>'+
-   '<div><label>Origin</label><input data-k="origin" maxlength="100"></div>'+
-   '<div><label>Destination</label><input data-k="destination" maxlength="100"></div></div>'+
+   '<div><label>Country of origin</label><input data-k="origin" list="countries" maxlength="100" autocomplete="off"></div>'+
+   '<div><label>Destination country</label><input data-k="destination" list="countries" maxlength="100" autocomplete="off"></div>'+
+   '<div><label>Import or export *</label><select data-k="movement" required>'+opts(LISTS.movement)+'</select></div>'+
+   '<div><label>Commercial or personal *</label><select data-k="purpose" required>'+opts(LISTS.purpose)+'</select></div>'+
+   '<div><label>Volume stated on the container (m3)</label><input data-k="stated_volume_m3" type="number" step="any" min="1" max="200" inputmode="decimal"></div></div>'+
    '<label>Bill of lading (photo or PDF)</label><input type="file" data-k="bol" accept="image/*,application/pdf">'+
    '<p><button type="button" class="secondary" data-rm="1">Remove</button></p>';
   d.querySelector('[data-rm]').addEventListener('click',function(){rows.removeChild(d);});
@@ -91,16 +98,20 @@ button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
   });
  }
  document.getElementById('add').addEventListener('click',addRow);
- addRow();
+ fetch('api/allpest/lookups_public.php').then(function(r){return r.json();}).then(function(j){
+  LISTS={movement:j.movement||[],purpose:j.purpose||[]};
+  document.getElementById('countries').innerHTML=(j.countries||[]).map(function(n){return '<option value="'+esc(n)+'">';}).join('');
+ }).catch(function(){}).then(function(){addRow();});
  f.addEventListener('submit',function(e){
   e.preventDefault();
   var fd=new FormData();
   ['website','customer_name','customer_email','customer_phone','customer_tin','requested_date','customer_address','site_address'].forEach(function(n){fd.append(n,f.elements[n].value);});
   fd.append('client_token',token);
   var list=[].slice.call(rows.children),jobs=[],used=0;
+  for(var q=0;q<list.length;q++){if(!list[q].querySelector('[data-k=movement]').value||!list[q].querySelector('[data-k=purpose]').value){show('Container '+(q+1)+': choose import or export, and commercial or personal.','err');return;}}
   if(!f.elements.customer_name.value.trim()||!f.elements.customer_email.value.trim()||!f.elements.site_address.value.trim()){show('Please fill in your name, email and the site address.','err');return;}
   list.forEach(function(r,i){
-   ['container_no','seal_no','commodity','quantity','origin','destination'].forEach(function(k){fd.append('consignments['+i+']['+k+']',r.querySelector('[data-k='+k+']').value);});
+   ['container_no','seal_no','commodity','quantity','origin','destination','movement','purpose','stated_volume_m3'].forEach(function(k){fd.append('consignments['+i+']['+k+']',r.querySelector('[data-k='+k+']').value);});
    var fi=r.querySelector('[data-k=bol]').files[0];
    if(fi){used++;jobs.push(shrink(fi).then(function(b){fd.append('bol_'+i,b,b.name||'bol');}));}
   });

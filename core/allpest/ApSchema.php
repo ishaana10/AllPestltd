@@ -21,7 +21,7 @@ final class ApSchema
         foreach ([
             'requests' => ['container_list' => 'TEXT NULL'],
             'invoices' => ['sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
-            'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL'],
+            'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL'],
             // Record of fumigation fields the methodology templates ask for (section B and C of the ROF).
             'treatments' => ['rof_no' => 'VARCHAR(40) NULL', 'suitable' => 'TINYINT NULL', 'remedial_action' => 'TEXT NULL', 'heaters_used' => 'TINYINT NULL', 'min_enclosure_temp_c' => 'DECIMAL(5,1) NULL',
                 'target_of_fumigation' => 'VARCHAR(100) NULL', 'target_other' => 'VARCHAR(200) NULL', 'enclosure_other' => 'VARCHAR(200) NULL', 'consignment_description' => 'TEXT NULL',
