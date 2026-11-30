@@ -122,7 +122,7 @@ window.apLoadModal = function () {
     D.reading_sets.forEach(function (s) {
       var by = {}; s.values.forEach(function (x) { (by[x.container_id] = by[x.container_id] || []).push(x.location + ': ' + x.value); });
       var ids = Object.keys(by); if (!ids.length) { ids = ['']; by[''] = []; }
-      ids.forEach(function (id, i) { h += '<tr><td>' + (i ? '' : v(s.stage)) + '</td><td>' + (i ? '' : when(s.taken_at)) + '</td><td>' + v(cn[id] || '') + '</td><td>' + by[id].map(esc).join('; ') + '</td><td>' + (i ? '' : v(s.equilibrium_pct)) + '</td><td>' + (i ? '' : v(s.standard)) + '</td><td>' + (i ? '' : v(s.initials)) + '</td></tr>'; });
+      ids.forEach(function (id, i) { h += '<tr><td>' + (i ? '' : v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + D.reading_sets.indexOf(s) + '">View</button>') + '</td><td>' + (i ? '' : when(s.taken_at)) + '</td><td>' + v(cn[id] || '') + '</td><td>' + by[id].map(esc).join('; ') + '</td><td>' + (i ? '' : v(s.equilibrium_pct)) + '</td><td>' + (i ? '' : v(s.standard)) + '</td><td>' + (i ? '' : v(s.initials)) + '</td></tr>'; });
     });
     if (!D.reading_sets.length) { h += '<tr><td colspan="7" class="ap-muted">No readings recorded yet. Record them in the Treatment Workspace; a saved reading cannot be edited.</td></tr>'; }
     h += '<tr><td colspan="7"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
@@ -145,7 +145,18 @@ window.apLoadModal = function () {
     $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('newcard').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
     var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }
+    [].forEach.call(document.querySelectorAll('[data-view]'), function (b) { b.onclick = function () { viewReading(+b.getAttribute('data-view')); }; });
     [].forEach.call(document.querySelectorAll('[data-edit]'), function (b) { b.onclick = function () { openEditor(b.getAttribute('data-edit')); }; });
+  }
+
+  // A saved reading set is shown in a view-only modal; it cannot be changed from here or anywhere else.
+  function viewReading(i) {
+    var x = doc.D.reading_sets[i], names = {}, by = {};
+    doc.B.containers.forEach(function (c) { names[c.id] = c.container_no; });
+    x.values.forEach(function (r) { (by[r.container_id] = by[r.container_id] || []).push(esc(r.location) + ': ' + esc(r.value)); });
+    var body = '<p><strong>' + esc(x.stage) + '</strong> &middot; ' + when(x.taken_at) + '<br>Standard ' + esc(x.standard == null ? 'n/a' : x.standard) + ' g/m3 &middot; equilibrium ' + esc(x.equilibrium_pct == null ? 'n/a' : x.equilibrium_pct) + '% &middot; initials ' + esc(x.initials || '') + '</p>' +
+      Object.keys(by).map(function (cid) { return '<p><strong>' + esc(names[cid] || cid.slice(0, 8)) + '</strong><br>' + by[cid].join('<br>') + '</p>'; }).join('') + '<p class="ap-muted">Saved readings cannot be edited.</p>';
+    window.apLoadModal().then(function () { window.ApModal.open({title: 'Concentration reading (view only)', body: body, readOnly: true}); }, function () { say('Could not open the reading.', true); });
   }
 
   function openEditor(sec) {
