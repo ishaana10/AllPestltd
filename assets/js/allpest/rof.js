@@ -27,17 +27,22 @@
     $('locked').hidden = !locked; if (locked) { $('locked').textContent = 'This record is signed and locked. Use the correction form on the signing page.'; }
     show('s_pre', !locked && (st === 'planned' || st === 'prechecked'));
     show('s_dose', !locked && st === 'prechecked');
-    show('s_read', !locked && (st === 'dosed' || st === 'exposure'));
+    var canRead = !locked && (st === 'dosed' || st === 'exposure');
+    show('s_read', canRead || locked || st === 'ventilating' || st === 'closed');
     show('s_end', !locked && (st === 'exposure' || st === 'ventilating'));
     if (!$('s_pre').hidden) { renderPre(); }
     if (!$('s_dose').hidden) { renderDose(); }
-    if (!$('s_read').hidden) { renderRead(); }
+    if (!$('s_read').hidden) { renderReadLauncher(canRead); }
     if (!$('s_end').hidden) { renderEnd(); }
   }
 
   function renderPre() {
     var eq = EQ.map(function (e) { return '<label style="display:block"><input type="checkbox" class="eq" value="' + U.esc(e.id) + '" style="width:auto;min-height:0"> ' + U.esc(e.kind) + ' - ' + U.esc(e.name) + '</label>'; }).join('');
-    $('pre').innerHTML = '<div class="ap-grid"><label class="ap-field"><span>Height (m)</span><input id="h" type="number" step="any" inputmode="decimal"></label><label class="ap-field"><span>Depth (m)</span><input id="d" type="number" step="any" inputmode="decimal"></label><label class="ap-field"><span>Length (m)</span><input id="l" type="number" step="any" inputmode="decimal"></label><label class="ap-field"><span>Increment (g)</span><input id="inc" type="number" step="any" value="1" inputmode="decimal"></label></div>' +
+    var stated = T.enclosure_type === 'container';
+    var dims = stated
+      ? T.containers.map(function (c) { return '<label class="ap-field"><span>Volume stated on ' + U.esc(tcName(c)) + ' (m3)</span><input class="sv" data-id="' + U.esc(c.id) + '" type="number" step="any" inputmode="decimal" value="' + U.esc(c.stated_volume_m3 == null ? '' : c.stated_volume_m3) + '"></label>'; }).join('')
+      : '<label class="ap-field"><span>Height (m)</span><input id="h" type="number" step="any" inputmode="decimal"></label><label class="ap-field"><span>Depth (m)</span><input id="d" type="number" step="any" inputmode="decimal"></label><label class="ap-field"><span>Length (m)</span><input id="l" type="number" step="any" inputmode="decimal"></label>';
+    $('pre').innerHTML = '<div class="ap-grid">' + dims + '<label class="ap-field"><span>Increment (g)</span><input id="inc" type="number" step="any" value="1" inputmode="decimal"></label></div>' +
       '<label><input type="checkbox" id="chl" style="width:auto;min-height:0"> Chloropicrin added</label><br><label><input type="checkbox" id="wg" style="width:auto;min-height:0"> Round to whole grams</label>' +
       '<h2>Equipment used</h2>' + eq + '<h2>Forecast</h2><label><input type="radio" name="fc" value="auto" checked style="width:auto;min-height:0"> Fetch the forecast automatically</label><br><label><input type="radio" name="fc" value="manual" style="width:auto;min-height:0"> Enter it myself</label>' +
       '<div id="man" hidden><label class="ap-field"><span>Lowest forecast temperature (C)</span><input id="mt" type="number" step="any"></label><label class="ap-field"><span>Where it came from</span><input id="mn"></label></div>' +
@@ -45,7 +50,8 @@
     document.querySelectorAll('input[name=fc]').forEach(function (r) { r.onchange = function () { $('man').hidden = this.value !== 'manual' || !this.checked; }; });
     $('go').onclick = function () {
       var manual = document.querySelector('input[name=fc]:checked').value === 'manual';
-      var input = { height_m: $('h').value, depth_m: $('d').value, length_m: $('l').value, increment: $('inc').value, chloropicrin: $('chl').checked, whole_gram: $('wg').checked,
+      var sv = {}; [].forEach.call(document.querySelectorAll('.sv'), function (x) { sv[x.dataset.id] = x.value; });
+      var input = { height_m: $('h') ? $('h').value : '', depth_m: $('d') ? $('d').value : '', length_m: $('l') ? $('l').value : '', stated_volumes: sv, increment: $('inc').value, chloropicrin: $('chl').checked, whole_gram: $('wg').checked,
         equipment_ids: [].map.call(document.querySelectorAll('.eq:checked'), function (x) { return x.value; }),
         forecast: manual ? { manual_min_c: parseFloat($('mt').value), source_note: $('mn').value } : 'auto' };
       post({ action: 'precheck', input: JSON.stringify(input) }).then(function (r) {
@@ -64,6 +70,33 @@
       '<label class="ap-field"><span>Grams applied</span><input id="g" type="number" step="any" inputmode="decimal" value="' + U.esc(T.dose_g || '') + '"></label><button class="ap-btn" id="inject">Gas applied now</button>';
     if ($('coresave')) { $('coresave').onclick = function () { var p = Promise.resolve(); document.querySelectorAll('.core').forEach(function (i) { if (i.value !== '') { p = p.then(function () { return post({ action: 'core_temp', container_id: i.dataset.id, temp_c: i.value }); }); } }); p.then(function () { U.toast('Saved'); }, U.fail); }; }
     $('inject').onclick = function () { post({ action: 'dose', injected_at: U.nowIso(), grams: $('g').value, lot_id: $('lot').value }).then(function () { U.toast('Dosing recorded'); reload(); }, U.fail); };
+  }
+
+  // Saved reading sets are shown read-only in a modal; there is no way to change one. A new set is entered in a modal too.
+  function renderReadLauncher(canRead) {
+    var ob = $('readopen'); ob.hidden = !canRead;
+    ob.onclick = function () {
+      renderRead();
+      Promise.resolve().then(function () {
+        ApModal.open({ title: 'Record concentration readings', body: $('read'), saveLabel: 'Close' });
+      }, U.fail);
+    };
+    U.get('rof.php', { id: id }).then(function (d) {
+      var sets = (d.D && d.D.reading_sets) || [], names = {};
+      ((d.B && d.B.containers) || []).forEach(function (c) { names[c.id] = c.container_no; });
+      $('readsaved').innerHTML = sets.length ? '<p class="ap-muted">Saved readings cannot be edited. Tap one to view it.</p>' + sets.map(function (x, i) {
+        return '<button type="button" class="ap-btn alt" data-set="' + i + '">' + U.esc(x.stage) + ' &middot; ' + U.esc(String(x.taken_at || '')) + '</button> ';
+      }).join('') : '<p class="ap-muted">No readings saved yet.</p>';
+      [].forEach.call($('readsaved').querySelectorAll('[data-set]'), function (b) {
+        b.onclick = function () {
+          var x = sets[+b.getAttribute('data-set')], by = {};
+          x.values.forEach(function (r) { (by[r.container_id] = by[r.container_id] || []).push(U.esc(r.location) + ': ' + U.esc(r.value)); });
+          var h = '<p><strong>' + U.esc(x.stage) + '</strong> &middot; standard ' + U.esc(x.standard == null ? 'n/a' : x.standard) + ' g/m3 &middot; equilibrium ' + U.esc(x.equilibrium_pct == null ? 'n/a' : x.equilibrium_pct) + '% &middot; initials ' + U.esc(x.initials || '') + '</p>' +
+            Object.keys(by).map(function (cid) { return '<p><strong>' + U.esc(names[cid] || cid.slice(0, 8)) + '</strong><br>' + by[cid].join('<br>') + '</p>'; }).join('');
+          Promise.resolve().then(function () { ApModal.open({ title: 'Saved readings (view only)', body: h, readOnly: true }); }, U.fail);
+        };
+      });
+    }, function () { $('readsaved').textContent = ''; });
   }
 
   function renderRead() {
@@ -109,6 +142,7 @@
           var v = res; $('verdict').innerHTML = '<div class="ap-card"><p>Standard ' + U.esc(v.standard) + ' g/m3 &middot; ' + (v.allMeet ? 'all locations meet it' : '<strong>some locations are below it</strong>') + '</p>' +
             (v.topUp && v.topUp.possible ? '<div class="ap-alert">Top-up of ' + U.esc(v.topUp.grams) + ' g can rescue this.</div>' : '') +
             (v.startPointReached ? '<p>Start point reached. Exposure has begun.</p>' : '') + (v.additionalDoseG ? '<p>Add ' + U.esc(v.additionalDoseG) + ' g to reach the start-point standard.</p>' : '') + '</div>';
+          var m = document.querySelector('.ap-modal-cancel'); if (m) { m.click(); }
           reload();
         });
       }).then(function () { btn.disabled = false; if (ApQueue.size()) { U.toast('Saved on this device. It will send when you are online.'); } }, function (e) { btn.disabled = false; U.fail(e); });

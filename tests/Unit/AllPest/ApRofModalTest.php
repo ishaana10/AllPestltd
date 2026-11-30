@@ -1,0 +1,94 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/ApTestDb.php';
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTechnicians', 'ApEquipment', 'ApSchedules', 'ApStock', 'ApCountryList', 'ApLookups',
+          'ApStandards', 'ApDose', 'ApReadings', 'ApTemperature', 'ApResult', 'ApTreatments', 'ApRof'] as $c) {
+    require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
+}
+
+/** ROF sections open in modals and stay editable until sign-off; the technician can correct container lines on their own record. */
+final class ApRofModalTest extends TestCase
+{
+    private ApTestDb $db;
+    private string $tid;
+    private string $mine;
+    private string $other;
+
+    private function src(string $rel): string { return (string)file_get_contents(dirname(__DIR__, 3) . '/' . $rel); }
+
+    protected function setUp(): void
+    {
+        $this->db = new ApTestDb();
+        ApSchema::ensure($this->db);
+        ApDb::set($this->db);
+        ApRequests::setMailer(function (): void {});
+        ApTreatments::setAuditor(function (): void {});
+        $tech = ApTechnicians::create(['full_name' => 'T One', 'registration_no' => 'R1', 'registration_expiry' => '2099-12-31']);
+        $officer = ApTechnicians::addOfficer('J Naidu', 'Biosecurity Officer');
+        $sched = ApSchedules::save(['name' => 'General 48', 'treatment_type' => 'general', 'dose_rate' => 48, 'exposure_hours' => 24, 'min_temp_c' => 21, 'compensation_allowed' => 1, 'topups_allowed' => 1]);
+        $make = function (string $no) use ($tech, $officer, $sched): array {
+            $r = ApRequests::submitPublic(['customer_name' => 'PT', 'customer_email' => 'b@example.com', 'site_address' => 'Wharf', 'client_token' => bin2hex(random_bytes(5)),
+                'consignments' => [['container_no' => $no, 'commodity' => 'Logs', 'stated_volume_m3' => '33.2']]], [], '203.0.113.' . random_int(1, 250));
+            ApRequests::confirm($r['request_id'], [], 'a');
+            $cid = (string)$this->db->fetchOne('SELECT id FROM ap_consignments WHERE request_id = ?', [$r['request_id']])['id'];
+            $tid = ApRequests::createTreatment($r['request_id'], [$cid], ['scheduled_start' => '2026-12-10 06:00:00', 'site_lat' => -17.6, 'site_lng' => 177.45, 'technician_id' => $tech, 'officer_id' => $officer,
+                'schedule_id' => $sched, 'rof_type' => 'general', 'enclosure_type' => 'container', 'fumigation_type' => 'ambient']);
+            return [$tid, $cid];
+        };
+        [$this->tid, $this->mine] = $make('MSKU0000001');
+        [, $this->other] = $make('TCLU7654321');
+    }
+
+    public function testDocumentGivesTheModalEverythingItEdits(): void
+    {
+        $c = ApRof::document($this->tid)['B']['containers'][0];
+        foreach (['consignment_id', 'container_no', 'seal_no', 'commodity', 'origin', 'destination', 'quantity', 'movement', 'purpose', 'stated_volume_m3', 'port_of_loading'] as $k) {
+            $this->assertTrue(array_key_exists($k, $c), "container line has $k");
+        }
+        $this->assertSame($this->mine, $c['consignment_id']);
+    }
+
+    public function testTechnicianEditsAContainerLineOfTheirOwnRecord(): void
+    {
+        ApRof::saveContainer($this->tid, $this->mine, ['commodity' => 'Sawn timber', 'origin' => 'Fiji', 'movement' => 'export', 'purpose' => 'commercial', 'stated_volume_m3' => '30'], 'u1');
+        $c = ApRof::document($this->tid)['B']['containers'][0];
+        $this->assertSame('Sawn timber', $c['commodity']);
+        $this->assertSame('export', $c['movement']);
+        $this->assertEquals(30.0, (float)$c['stated_volume_m3']);
+    }
+
+    public function testACrossRecordEditIsRefused(): void
+    {
+        $threw = false;
+        try { ApRof::saveContainer($this->tid, $this->other, ['commodity' => 'Hacked'], 'u1'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'a container of another record cannot be edited through this one');
+        $this->assertSame('Logs', $this->db->fetchOne('SELECT commodity FROM ap_consignments WHERE id = ?', [$this->other])['commodity']);
+    }
+
+    public function testAContainerLineIsReadOnlyOnceSigned(): void
+    {
+        $this->db->update('ap_treatments', ['locked_at' => '2026-12-11 10:00:00'], 'id = ?', [$this->tid]);
+        $threw = false;
+        try { ApRof::saveContainer($this->tid, $this->mine, ['commodity' => 'Late change'], 'u1'); } catch (ApLockedException $e) { $threw = true; }
+        $this->assertTrue($threw);
+    }
+
+    public function testSectionsOpenInModalsAndAreReadOnlyWhenLocked(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['data-edit="B"', 'data-edit="C"', 'data-edit="D"', 'ApModal.open', 'apLoadModal', "action: 'container'"] as $needle) { $this->assertTrue(str_contains($s, $needle), "record screen has $needle"); }
+        $this->assertTrue(!str_contains($s, 'id="saveDet"') && !str_contains($s, 'id="addTemp"'), 'no inline save buttons any more');
+        $this->assertTrue(str_contains($s, '!dis') || str_contains($s, 'if (dis)'), 'Edit buttons are only offered while unlocked');
+        $api = $this->src('api/allpest/rof.php');
+        $this->assertTrue(str_contains($api, "case 'container'") && str_contains($api, 'ApRof::saveContainer'));
+    }
+
+    public function testCountryFieldsOfTheModalComeFromTheCountryList(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        $this->assertTrue(str_contains($s, 'lookups_public.php') && str_contains($s, 'countrySelect'), 'country dropdown is fed from the list');
+    }
+}

@@ -21,7 +21,7 @@ final class ApSchema
         foreach ([
             'requests' => ['container_list' => 'TEXT NULL'],
             'invoices' => ['sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
-            'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL'],
+            'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL'],
             // Record of fumigation fields the methodology templates ask for (section B and C of the ROF).
             'treatments' => ['rof_no' => 'VARCHAR(40) NULL', 'suitable' => 'TINYINT NULL', 'remedial_action' => 'TEXT NULL', 'heaters_used' => 'TINYINT NULL', 'min_enclosure_temp_c' => 'DECIMAL(5,1) NULL',
                 'target_of_fumigation' => 'VARCHAR(100) NULL', 'target_other' => 'VARCHAR(200) NULL', 'enclosure_other' => 'VARCHAR(200) NULL', 'consignment_description' => 'TEXT NULL',
@@ -33,6 +33,25 @@ final class ApSchema
             }
         }
         self::backfillRofNumbers($db);
+        self::seedLookups($db);
+    }
+
+    /** Countries (full ISO list, Fiji first) and the small movement / purpose lists. Seeded once; after that the tables belong to the admin. */
+    private static function seedLookups(object $db): void
+    {
+        try {
+            if ((int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_countries')['n'] === 0) {
+                if (!class_exists('ApCountryList')) { require_once __DIR__ . '/ApCountryList.php'; }
+                $db->beginTransaction();
+                foreach (ApCountryList::ALL as $iso => $name) { $db->insert('ap_countries', ['iso2' => $iso, 'name' => $name, 'sort' => $iso === 'FJ' ? 1 : 100, 'active' => 1]); }
+                $db->commit();
+            }
+            if ((int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_lookups')['n'] === 0) {
+                foreach ([['movement', 'import', 'Import', 1], ['movement', 'export', 'Export', 2], ['purpose', 'commercial', 'Commercial', 1], ['purpose', 'personal', 'Personal', 2]] as [$k, $c, $l, $o]) {
+                    $db->insert('ap_lookups', ['kind' => $k, 'code' => $c, 'label' => $l, 'sort' => $o, 'active' => 1]);
+                }
+            }
+        } catch (Throwable $e) { error_log('[ApSchema] seeding lookups: ' . $e->getMessage()); }
     }
 
     /** Records made before each one had its own number get {request reference}-{n}, in creation order within the request. */
@@ -88,6 +107,8 @@ final class ApSchema
                 . ', UNIQUE (treatment_id, version)', []],
             'reading_sets' => [$id . ', treatment_id CHAR(36) NOT NULL, client_uuid CHAR(36) NOT NULL UNIQUE, stage VARCHAR(30) NOT NULL, taken_at DATETIME NOT NULL, initials VARCHAR(10) NOT NULL, '
                 . 'standard DECIMAL(10,2) NULL, equilibrium_pct DECIMAL(7,3) NULL, result_json TEXT NULL, version INTEGER NOT NULL DEFAULT 1, created_by VARCHAR(64) NULL, ' . $created, ['treatment_id']],
+            'countries' => ['iso2 CHAR(2) NOT NULL PRIMARY KEY, name VARCHAR(100) NOT NULL, sort INTEGER NOT NULL DEFAULT 100, active TINYINT NOT NULL DEFAULT 1', []],
+            'lookups' => ['kind VARCHAR(20) NOT NULL, code VARCHAR(30) NOT NULL, label VARCHAR(100) NOT NULL, sort INTEGER NOT NULL DEFAULT 100, active TINYINT NOT NULL DEFAULT 1, PRIMARY KEY (kind, code)', []],
             'reading_set_files' => [$id . ', reading_set_id CHAR(36) NOT NULL, file_id CHAR(36) NOT NULL', ['reading_set_id']],
             'readings' => [$id . ', reading_set_id CHAR(36) NOT NULL, container_id CHAR(36) NOT NULL, location VARCHAR(30) NOT NULL, value DECIMAL(10,2) NOT NULL, meets TINYINT NULL', ['reading_set_id']],
             'signatures' => [$id . ', treatment_id CHAR(36) NOT NULL, role VARCHAR(12) NOT NULL, signer_name VARCHAR(150) NOT NULL, signer_designation VARCHAR(150) NULL, user_id VARCHAR(64) NULL, '

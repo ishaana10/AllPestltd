@@ -107,7 +107,7 @@ final class ApAccessTest extends TestCase
     /** @return string[] */
     private function endpoints(): array
     {
-        return array_values(array_filter(glob(dirname(__DIR__, 3) . '/api/allpest/*.php') ?: [], fn ($f) => basename($f) !== 'request_public.php'));
+        return array_values(array_filter(glob(dirname(__DIR__, 3) . '/api/allpest/*.php') ?: [], fn ($f) => !in_array(basename($f), ['request_public.php', 'lookups_public.php'], true)));
     }
 
     public function testEveryNonPublicEndpointSitsBehindLoginAndTheAccessCheck(): void

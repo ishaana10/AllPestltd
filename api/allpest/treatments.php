@@ -62,7 +62,7 @@ try {
         $t = $db->fetchOne('SELECT * FROM ap_treatments WHERE id = ?', [(string)($_GET['id'] ?? '')]);
         if (!$t) { http_response_code(404); echo json_encode(['error' => 'Not found']); exit; }
         if (!empty($_GET['live'])) { $t['live'] = ApTreatments::liveView($t['id'], new DateTimeImmutable('now', $utc)); }
-        $t['containers'] = $db->fetchAll('SELECT tc.*, c.container_no, c.seal_no FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$t['id']]);
+        $t['containers'] = $db->fetchAll('SELECT tc.*, c.container_no, c.seal_no, c.stated_volume_m3 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$t['id']]);
         echo json_encode($t);
         exit;
     }

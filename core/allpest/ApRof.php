@@ -7,6 +7,7 @@ require_once __DIR__ . '/ApId.php';
 require_once __DIR__ . '/ApDb.php';
 require_once __DIR__ . '/ApSettings.php';
 require_once __DIR__ . '/ApTreatments.php';
+require_once __DIR__ . '/ApRequests.php';
 
 /**
  * The record of fumigation as the methodology v3.0 templates lay it out (sections A to E, general and perishable variants).
@@ -108,6 +109,16 @@ final class ApRof
         return $id;
     }
 
+    /** The technician corrects one container line of their own record (until it is signed). The same checks as the customer form apply. @param array<string,mixed> $in */
+    public static function saveContainer(string $treatmentId, string $consignmentId, array $in, string $userId = ''): void
+    {
+        if (!ApDb::get()->fetchOne('SELECT id FROM ap_treatment_containers WHERE treatment_id = ? AND consignment_id = ?', [$treatmentId, $consignmentId])) {
+            throw new InvalidArgumentException('That container is not part of this record.');
+        }
+        ApRequests::updateConsignment($consignmentId, $in, $userId);
+        ApTreatments::audit('treatment.container_edited', $treatmentId, ['consignment' => $consignmentId, 'fields' => array_keys($in), 'user' => $userId]);
+    }
+
     /** The whole record in paper order. Values are as stored (UTC times), nothing here is calculated beyond what the template shows. */
     public static function document(string $treatmentId): array
     {
@@ -118,7 +129,7 @@ final class ApRof
         $s = $db->fetchOne('SELECT * FROM ap_schedules WHERE id = ?', [(string)$t['schedule_id']]) ?: [];
         $tech = $t['technician_id'] ? ($db->fetchOne('SELECT full_name, accreditation_no, registration_no FROM ap_technicians WHERE id = ?', [$t['technician_id']]) ?: []) : [];
         $officer = $t['officer_id'] ? ($db->fetchOne('SELECT full_name, designation FROM ap_officers WHERE id = ?', [$t['officer_id']]) ?: []) : [];
-        $containers = $db->fetchAll('SELECT tc.id, tc.result, tc.core_temp_c, tc.tlv_ppm, tc.tlv_at, c.container_no, c.seal_no, c.commodity, c.origin, c.destination, c.quantity, c.port_of_loading FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$treatmentId]);
+        $containers = $db->fetchAll('SELECT tc.id, tc.consignment_id, tc.result, tc.core_temp_c, tc.tlv_ppm, tc.tlv_at, c.container_no, c.seal_no, c.commodity, c.origin, c.destination, c.quantity, c.port_of_loading, c.movement, c.purpose, c.stated_volume_m3 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$treatmentId]);
         $serials = [];
         foreach (json_decode((string)($t['equipment_ids'] ?? '[]'), true) ?: [] as $eid) {
             $e = $db->fetchOne('SELECT kind, name, serial_no FROM ap_equipment WHERE id = ?', [$eid]);
