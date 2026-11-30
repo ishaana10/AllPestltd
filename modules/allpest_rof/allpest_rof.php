@@ -137,18 +137,19 @@ window.apLoadModal = function () {
     var multi = B.containers.length > 1, cn = {}; B.containers.forEach(function (c) { cn[c.id] = c.container_no; });
     var canRead = !dis && (d.status === 'dosed' || d.status === 'exposure'), canTlv = !dis && d.status === 'ventilating', showTlv = d.status === 'ventilating' || d.status === 'closed' || D.tlv.some(function (t) { return t.ppm != null; });
     var addBtns = (canRead ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.R + '>Add concentration reading</button>' : '') + (canTlv ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.T + '>Add TLV reading</button>' : '');
-    h += '<table><tr><th class="sec" colspan="6"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section D: Concentration' + (per ? ' and temperature' : '') + ' readings' + addBtns + '</th></tr><tr><td colspan="6"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
-      '<tr><td colspan="6"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
-      '<tr><th>Stage</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Date and time</th><th>Initials</th></tr>';
+    h += '<table><tr><th class="sec" colspan="7"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section D: Concentration' + (per ? ' and temperature' : '') + ' readings' + addBtns + '</th></tr><tr><td colspan="7"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
+      '<tr><td colspan="7"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
+      '<tr><th>Stage</th><th>Container no.</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Date and time</th><th>Initials</th></tr>';
     D.reading_sets.forEach(function (s, si) {
       var by = {}; s.values.forEach(function (x) { (by[x.container_id] = by[x.container_id] || []).push(x.location + ': ' + x.value); });
-      var locs = Object.keys(by).map(function (id) { return (multi ? esc(cn[id] || '') + ' ' : '') + by[id].map(esc).join('; '); }).join('<br>');
-      h += '<tr><td>' + v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? eqBadge(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + when(s.taken_at) + '</td><td>' + v(s.initials) + '</td></tr>';
+      var ids = Object.keys(by), cnos = ids.map(function (id) { return esc(cn[id] || ''); }).join('<br>');
+      var locs = ids.map(function (id) { return by[id].map(esc).join('; '); }).join('<br>');
+      h += '<tr><td>' + v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + cnos + '</td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? eqBadge(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + when(s.taken_at) + '</td><td>' + v(s.initials) + '</td></tr>';
     });
-    if (!D.reading_sets.length) { h += '<tr><td colspan="6" class="ap-muted">No readings recorded yet.</td></tr>'; }
-    h += '<tr><td colspan="6"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
-      '<tr><td colspan="6"><span class="lbl">Enclosure ventilation start</span>' + when(D.ventilation_at) + '</td></tr>' +
-      (showTlv ? '<tr><td colspan="6"><span class="lbl">Final TLV readings (ppm)</span>' + D.tlv.map(function (t) { return (multi ? v(t.container_no) + ': ' : '') + (t.ppm == null ? '-' : v(t.ppm)) + (t.at ? ' at ' + when(t.at) : ''); }).join('; ') + '</td></tr>' : '') + '</table>';
+    if (!D.reading_sets.length) { h += '<tr><td colspan="7" class="ap-muted">No readings recorded yet.</td></tr>'; }
+    h += '<tr><td colspan="7"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
+      '<tr><td colspan="7"><span class="lbl">Enclosure ventilation start</span>' + when(D.ventilation_at) + '</td></tr>' +
+      (showTlv ? '<tr><td colspan="7"><span class="lbl">Final TLV readings (ppm)</span>' + D.tlv.map(function (t) { return (multi ? v(t.container_no) + ': ' : '') + (t.ppm == null ? '-' : v(t.ppm)) + (t.at ? ' at ' + when(t.at) : ''); }).join('; ') + '</td></tr>' : '') + '</table>';
     if (per) {
       h += '<table><tr><th class="sec" colspan="10"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Temperature readings (°C), probes 1 to 7' + edit('D', 'Add temperature row') + '</th></tr><tr><th>Date and time</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>Initials</th></tr>';
       D.temperatures.forEach(function (t) { h += '<tr><td>' + when(t.taken_at) + '</td>' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<td>' + v(t.values[n]) + '</td>'; }).join('') + '<td>' + v(t.initials) + '</td></tr>'; });
