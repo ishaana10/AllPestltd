@@ -281,6 +281,51 @@ final class ApTreatmentsTest extends TestCase
         $this->set('early', 'start_point', '2026-12-10 06:10:00', $this->all('45', '45', '45'));
     }
 
+    public function testTechnicianCanOverrideTheStandardAndBothValuesAreKept(): void
+    {
+        $this->precheck();
+        ApTreatments::recordDosing($this->tid, $this->utc('2026-12-10 06:00:00'), 3700.0, $this->lot);
+        // calculated at 30 min is 40.8; the technician reads the ready reckoner and uses 41.5
+        $r = ApTreatments::recordReadingSet($this->tid, 'ov1', 'start_point', $this->utc('2026-12-10 06:30:00'), $this->all('45', '45', '41'), [$this->fileId], 'TO', 41.5);
+        $this->assertEqualsWithDelta(41.5, $r['standard'], 0.001);
+        $this->assertTrue($r['standardOverridden']);
+        $this->assertEqualsWithDelta(40.8, $r['calculatedStandard'], 0.001);
+        $this->assertFalse($r['allMeet'], '41 is below the entered 41.5');
+        $row = $this->db->fetchOne('SELECT standard FROM ap_reading_sets WHERE client_uuid = ?', ['ov1']);
+        $this->assertEqualsWithDelta(41.5, (float)$row['standard'], 0.001);
+    }
+
+    public function testLiveViewCalculatesTheStandardForAnyTimeAndReportsElapsedTime(): void
+    {
+        $this->precheck();
+        ApTreatments::recordDosing($this->tid, $this->utc('2026-12-10 06:00:00'), 3700.0, $this->lot);
+        $v = ApTreatments::liveView($this->tid, $this->utc('2026-12-10 06:30:00'));
+        $this->assertEqualsWithDelta(40.8, $v['standard'], 0.001);
+        $this->assertEqualsWithDelta(30.0, $v['elapsed_minutes'], 0.001);
+        $early = ApTreatments::liveView($this->tid, $this->utc('2026-12-10 06:10:00'));
+        $this->assertTrue($early['standard'] === null, 'no standard before 15 minutes');
+    }
+
+    public function testStandardOverrideMustBeASensibleNumber(): void
+    {
+        $this->precheck();
+        ApTreatments::recordDosing($this->tid, $this->utc('2026-12-10 06:00:00'), 3700.0, $this->lot);
+        foreach ([0.0, -3.0, 5000.0] as $bad) {
+            $threw = false;
+            try { ApTreatments::recordReadingSet($this->tid, 'b' . $bad, 'start_point', $this->utc('2026-12-10 06:30:00'), $this->all('45', '45', '45'), [$this->fileId], 'TO', $bad); } catch (InvalidArgumentException $e) { $threw = true; }
+            $this->assertTrue($threw, "standard $bad rejected");
+        }
+    }
+
+    public function testNoOverrideKeepsTheCalculatedStandard(): void
+    {
+        $this->precheck();
+        ApTreatments::recordDosing($this->tid, $this->utc('2026-12-10 06:00:00'), 3700.0, $this->lot);
+        $r = $this->set('nov', 'start_point', '2026-12-10 06:30:00', $this->all('45', '45', '45'));
+        $this->assertFalse($r['standardOverridden']);
+        $this->assertEqualsWithDelta(40.8, $r['standard'], 0.001);
+    }
+
     public function testEveryContainerNeedsEnoughLocations(): void
     {
         $this->precheck();

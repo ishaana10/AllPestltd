@@ -27,7 +27,7 @@ window.ApQueue = (function () {
       item.file_ids = ids;
       var f = new FormData();
       f.append('action', 'readings'); f.append('treatment_id', item.treatment_id); f.append('client_uuid', item.client_uuid); f.append('stage', item.stage);
-      f.append('at', item.at); f.append('values', JSON.stringify(item.values)); f.append('initials', item.initials);
+      f.append('at', item.at); f.append('values', JSON.stringify(item.values)); f.append('initials', item.initials); if (item.standard !== undefined && item.standard !== null && String(item.standard) !== '') { f.append('standard', item.standard); }
       ids.forEach(function (id) { f.append('file_ids[]', id); });
       return fetch((window.AP_API || '../../api/allpest/') + 'treatments.php', { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) {
         return r.json().then(function (j) { if (!r.ok) { var e = new Error(j.error || 'Rejected'); e.fatal = r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429; e.status = r.status; throw e; } return j; });
