@@ -69,52 +69,70 @@ window.apLoadModal = function () {
     fetch(API + '?id=' + encodeURIComponent(id), {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not found'); } return j; }); })
       .then(function (d) { doc = d; render(); }).catch(function (e) { say(e.message, true); });
   }
-  function yn(name, val, dis) {
-    return '<label><input type="radio" name="' + name + '" value="1"' + (val === 1 ? ' checked' : '') + (dis ? ' disabled' : '') + '> Yes</label> <label><input type="radio" name="' + name + '" value="0"' + (val === 0 ? ' checked' : '') + (dis ? ' disabled' : '') + '> No</label>';
+  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"'};
+  var LISTS = {countries: [], movement: [], purpose: []};
+  function loadLists() {
+    return fetch('api/allpest/lookups_public.php').then(function (r) { return r.json(); }).then(function (j) { LISTS = {countries: j.countries || [], movement: j.movement || [], purpose: j.purpose || []}; }).catch(function () {});
   }
+  // A dropdown fed from the lists. A value already on the record that is not in the list stays selectable so nothing is lost.
+  function listSelect(id, items, val) {
+    var seen = false, o = '<option value="">Select…</option>' + items.map(function (it) {
+      var code = typeof it === 'string' ? it : it.code, label = typeof it === 'string' ? it : it.label; if (code === val) { seen = true; }
+      return '<option value="' + esc(code) + '"' + (code === val ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+    if (val && !seen) { o += '<option value="' + esc(val) + '" selected>' + esc(val) + '</option>'; }
+    return '<select id="' + id + '">' + o + '</select>';
+  }
+  function countrySelect(id, val) { return listSelect(id, LISTS.countries, val || ''); }
+  function box(on, t) { return (on ? '☒ ' : '☐ ') + esc(t); }
+  function radio(n) { var el = document.querySelector('input[name="' + n + '"]:checked'); return el ? el.value : ''; }
+  function yn(name, val) {
+    return '<label><input type="radio" name="' + name + '" value="1"' + (val === 1 ? ' checked' : '') + '> Yes</label> <label><input type="radio" name="' + name + '" value="0"' + (val === 0 ? ' checked' : '') + '> No</label>';
+  }
+  function fld(label, inner) { return '<label class="ap-field"><span>' + label + '</span>' + inner + '</label>'; }
+  function val(id) { var el = $(id); return el ? el.value : ''; }
+
   function render() {
     var d = doc, A = d.A, B = d.B, C = d.C, D = d.D, E = d.E, dis = d.locked, per = d.variant === 'perishable', h = '';
-    var inp = function (id, val, type) { return '<input id="' + id + '" type="' + (type || 'text') + '" value="' + v(val) + '"' + (dis ? ' disabled' : '') + '>'; };
-    h += '<h2>' + esc(d.title) + '</h2>' + (dis ? '<p class="ap-alert">This record is signed and read-only.</p>' : '');
-    h += '<table><tr><th class="sec" colspan="2">Section A: Fumigator in charge</th></tr><tr>' + lbl('Full name', '<span class="ro">' + v(A.full_name) + '</span>') + lbl('Accreditation number', v(A.accreditation_no)) + '</tr></table>';
-    var tg = function (k, t) { return '<label><input type="checkbox" class="tg" value="' + k + '"' + (B.targets.indexOf(k) >= 0 ? ' checked' : '') + (dis ? ' disabled' : '') + '> ' + t + '</label> '; };
-    h += '<table><tr><th class="sec" colspan="2">Section B: Job details</th></tr><tr>' + lbl('Treatment provider ID', v(B.provider_id)) + lbl('Client name / details', '<span style="white-space:pre-line">' + v(B.client) + '</span>') + '</tr>' +
-      '<tr>' + lbl('Job identification number (this record)', v(B.job_no)) + lbl('Description of consignment', '<textarea id="f_consignment_description" rows="2"' + (dis ? ' disabled' : '') + '>' + v(B.description) + '</textarea>') + '</tr>' +
-      '<tr>' + lbl('Street address', inp('f_loc_street', B.street)) + lbl('Target of fumigation', tg('commodity', 'Commodity') + tg('container', 'Container') + tg('packaging', 'Packaging') + tg('other', 'Other') + inp('f_target_other', B.target_other)) + '</tr>' +
-      '<tr>' + lbl('Suburb / town / city', inp('f_loc_suburb', B.suburb)) + lbl('Country / postcode', inp('f_loc_country', B.country) + inp('f_loc_postcode', B.postcode)) + '</tr>' +
-      '<tr>' + lbl('Port of loading', inp('f_port_of_loading', B.port_of_loading)) + lbl('Order reference', v(B.order_no)) + '</tr>' +
-      '<tr><td colspan="2"><span class="lbl">Consignment identification / container numbers</span>' + B.containers.map(function (c) { return v(c.container_no) + (c.seal_no ? ' (seal ' + v(c.seal_no) + ')' : ''); }).join(', ') + '</td></tr></table>';
-    var enc = Object.keys({sheeted: 1, chamber: 1, container: 1, container_stack: 1, other: 1}).map(function (k) { var t = {sheeted: 'Sheeted enclosure', chamber: 'Fumigation chamber', container: 'Un-sheeted container(s)', container_stack: 'Stack of containers under sheet', other: 'Other'}[k]; return (C.enclosure_type === k ? '<strong>' + t + '</strong>' : t); }).join(' / ');
-    h += '<table><tr><th class="sec" colspan="4">Section C: Fumigation details</th></tr>' +
+    var edit = function (sec, label) { return dis ? '' : ' <button type="button" class="ap-btn alt noprint" ' + EDIT_ATTR[sec] + '>' + (label || 'Edit') + '</button>'; };
+    var targets = {commodity: 'Commodity', container: 'Container', packaging: 'Packaging', other: 'Other'};
+    var encs = {sheeted: 'Sheeted enclosure', chamber: 'Fumigation chamber', container: 'Un-sheeted container(s)', container_stack: 'Stack of containers under sheet', other: 'Other'};
+    h += '<h2>' + esc(d.title) + '</h2>' + (dis ? '<p class="ap-alert">This record is signed and read-only.</p>' : '<p class="ap-muted noprint">Use the Edit buttons to change a section. Everything stays editable until the record is signed.</p>');
+    h += '<table><tr><th class="sec" colspan="2">Section A: Fumigator in charge</th></tr><tr>' + lbl('Full name', v(A.full_name)) + lbl('Accreditation number', v(A.accreditation_no)) + '</tr></table>';
+    h += '<table><tr><th class="sec" colspan="2">Section B: Job details' + edit('B') + '</th></tr><tr>' + lbl('Treatment provider ID', v(B.provider_id)) + lbl('Client name / details', '<span style="white-space:pre-line">' + v(B.client) + '</span>') + '</tr>' +
+      '<tr>' + lbl('Job identification number (this record)', v(B.job_no)) + lbl('Description of consignment', '<span style="white-space:pre-line">' + v(B.description) + '</span>') + '</tr>' +
+      '<tr>' + lbl('Street address', v(B.street)) + lbl('Target of fumigation', Object.keys(targets).map(function (k) { return box(B.targets.indexOf(k) >= 0, targets[k] + (k === 'other' && B.target_other ? ': ' + B.target_other : '')); }).join('  ')) + '</tr>' +
+      '<tr>' + lbl('Suburb / town / city', v(B.suburb)) + lbl('Country / postcode', v(B.country) + ' ' + v(B.postcode)) + '</tr>' +
+      '<tr>' + lbl('Port of loading', v(B.port_of_loading)) + lbl('Order reference', v(B.order_no)) + '</tr>' +
+      '<tr><td colspan="2"><span class="lbl">Consignment identification / container numbers</span><table>' + B.containers.map(function (c) {
+        return '<tr><td>' + v(c.container_no) + (c.seal_no ? ' (seal ' + v(c.seal_no) + ')' : '') + '</td><td>' + v(c.commodity) + ' ' + v(c.quantity) + '</td><td>' + v(c.origin) + ' → ' + v(c.destination) + '</td><td>' + v(c.movement) + ' ' + v(c.purpose) + '</td><td>' + (c.stated_volume_m3 ? v(c.stated_volume_m3) + ' m3' : '') + '</td></tr>';
+      }).join('') + '</table></td></tr></table>';
+    h += '<table><tr><th class="sec" colspan="4">Section C: Fumigation details' + edit('C') + '</th></tr>' +
       '<tr>' + lbl('Specified treatment schedule', v(C.schedule.name)) + lbl('Dose rate (g/m3)', v(C.schedule.dose_rate)) + lbl('Exposure period (hrs)', v(C.schedule.exposure_hours)) + lbl('Temperature (°C)', v(C.schedule.min_temp_c)) + '</tr>' +
-      '<tr>' + lbl('Enclosure type', enc) + lbl('Other enclosure (describe)', inp('f_enclosure_other', C.enclosure_other)) + lbl('Length / height / width (m)', v(C.length_m) + ' / ' + v(C.height_m) + ' / ' + v(C.width_m)) + lbl('Total volume (m3)', v(C.volume_m3)) + '</tr>' +
-      '<tr>' + lbl('Was the consignment suitable for fumigation?', yn('f_suitable', C.suitable, dis)) + lbl('If no, what action?', '<textarea id="f_remedial_action" rows="2"' + (dis ? ' disabled' : '') + '>' + v(C.remedial_action) + '</textarea>') +
-        lbl('Dose rate used (g/m3)', v(C.dose_rate_used)) + lbl('Calculated dose (g)', v(C.calculated_dose_g)) + '</tr>' +
-      '<tr>' + lbl('Fumigation type', C.fumigation_type === 'controlled' ? 'Controlled temperature' : 'Ambient temperature') + lbl('Forecast min temp (°C)', v(C.forecast_min_c)) +
-        lbl('Min enclosure temp (°C) if controlled', inp('f_min_enclosure_temp_c', C.min_enclosure_temp_c, 'number')) + lbl('Heaters used?', yn('f_heaters_used', C.heaters_used, dis)) + '</tr>' +
+      '<tr>' + lbl('Enclosure type', esc(encs[C.enclosure_type] || '') + (C.enclosure_other ? ': ' + v(C.enclosure_other) : '')) + lbl('Length / height / width (m)', v(C.length_m) + ' / ' + v(C.height_m) + ' / ' + v(C.width_m)) + lbl('Total volume (m3)', v(C.volume_m3)) + '<td></td></tr>' +
+      '<tr>' + lbl('Was the consignment suitable for fumigation?', C.suitable === 1 ? 'Yes' : (C.suitable === 0 ? 'No' : '')) + lbl('If no, what action?', v(C.remedial_action)) + lbl('Dose rate used (g/m3)', v(C.dose_rate_used)) + lbl('Calculated dose (g)', v(C.calculated_dose_g)) + '</tr>' +
+      '<tr>' + lbl('Fumigation type', C.fumigation_type === 'controlled' ? 'Controlled temperature' : 'Ambient temperature') + lbl('Forecast min temp (°C)', v(C.forecast_min_c)) + lbl('Min enclosure temp (°C) if controlled', v(C.min_enclosure_temp_c)) + lbl('Heaters used?', C.heaters_used === 1 ? 'Yes' : (C.heaters_used === 0 ? 'No' : '')) + '</tr>' +
       '<tr>' + lbl('Chloropicrin', C.chloropicrin ? 'Yes, ' + v(C.chloropicrin_pct) + '%' : 'No') + lbl('Amount CH3Br applied (g)', v(C.applied_g)) +
-        (per ? lbl('Retention rate (%)', inp('f_retention_pct', C.retention_pct, 'number')) + lbl('or CT product', inp('f_ct_product', C.ct_product, 'number')) : '<td colspan="2"></td>') + '</tr>' +
-      (per ? '<tr>' + lbl('Temperature probe location', '<select id="f_probe_location"' + (dis ? ' disabled' : '') + '><option value="">Choose</option><option value="inside_packaging"' + (C.probe_location === 'inside_packaging' ? ' selected' : '') + '>Inside packaging</option><option value="pulp"' + (C.probe_location === 'pulp' ? ' selected' : '') + '>Inserted into pulp</option></select>') +
-        lbl('Load factor maximum (%)', inp('f_load_factor_max', C.load_factor_max, 'number')) + lbl('Load factor estimated (%)', inp('f_load_factor_est', C.load_factor_est, 'number')) + '<td></td></tr>' : '') + '</table>';
-    if (!dis) { h += '<p class="noprint"><button class="ap-btn" id="saveDet">Save sections B and C</button></p>'; }
-    h += '<table><tr><th class="sec" colspan="12">Section D: Concentration' + (per ? ' and temperature' : '') + ' readings</th></tr><tr><td colspan="12"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
-      '<tr><td colspan="12"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
-      '<tr><th>Stage</th><th>Date and time</th><th>Container</th><th>Locations (ppm or g/m3 as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Initials</th></tr>';
+        (per ? lbl('Retention rate (%)', v(C.retention_pct)) + lbl('or CT product', v(C.ct_product)) : '<td colspan="2"></td>') + '</tr>' +
+      (per ? '<tr>' + lbl('Temperature probe location', C.probe_location === 'pulp' ? 'Inserted into pulp' : (C.probe_location === 'inside_packaging' ? 'Inside packaging' : '')) + lbl('Load factor maximum (%)', v(C.load_factor_max)) + lbl('Load factor estimated (%)', v(C.load_factor_est)) + '<td></td></tr>' : '') + '</table>';
+    h += '<table><tr><th class="sec" colspan="7">Section D: Concentration' + (per ? ' and temperature' : '') + ' readings</th></tr><tr><td colspan="7"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
+      '<tr><td colspan="7"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
+      '<tr><th>Stage</th><th>Date and time</th><th>Container</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Initials</th></tr>';
     var cn = {}; B.containers.forEach(function (c) { cn[c.id] = c.container_no; });
     D.reading_sets.forEach(function (s) {
       var by = {}; s.values.forEach(function (x) { (by[x.container_id] = by[x.container_id] || []).push(x.location + ': ' + x.value); });
       var ids = Object.keys(by); if (!ids.length) { ids = ['']; by[''] = []; }
       ids.forEach(function (id, i) { h += '<tr><td>' + (i ? '' : v(s.stage)) + '</td><td>' + (i ? '' : when(s.taken_at)) + '</td><td>' + v(cn[id] || '') + '</td><td>' + by[id].map(esc).join('; ') + '</td><td>' + (i ? '' : v(s.equilibrium_pct)) + '</td><td>' + (i ? '' : v(s.standard)) + '</td><td>' + (i ? '' : v(s.initials)) + '</td></tr>'; });
     });
-    if (!D.reading_sets.length) { h += '<tr><td colspan="7" class="ap-muted">No readings recorded yet. Record them in the Treatment Workspace.</td></tr>'; }
-    h += '<tr><td colspan="12"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
-      '<tr><td colspan="12"><span class="lbl">Enclosure ventilation start</span>' + when(D.ventilation_at) + '</td></tr>' +
-      '<tr><td colspan="12"><span class="lbl">Final TLV readings (ppm)</span>' + D.tlv.map(function (t) { return v(t.container_no) + ': ' + (t.ppm == null ? '-' : v(t.ppm)) + (t.at ? ' at ' + when(t.at) : ''); }).join('; ') + '</td></tr></table>';
+    if (!D.reading_sets.length) { h += '<tr><td colspan="7" class="ap-muted">No readings recorded yet. Record them in the Treatment Workspace; a saved reading cannot be edited.</td></tr>'; }
+    h += '<tr><td colspan="7"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
+      '<tr><td colspan="7"><span class="lbl">Enclosure ventilation start</span>' + when(D.ventilation_at) + '</td></tr>' +
+      '<tr><td colspan="7"><span class="lbl">Final TLV readings (ppm)</span>' + D.tlv.map(function (t) { return v(t.container_no) + ': ' + (t.ppm == null ? '-' : v(t.ppm)) + (t.at ? ' at ' + when(t.at) : ''); }).join('; ') + '</td></tr></table>';
     if (per) {
-      h += '<table><tr><th class="sec" colspan="10">Temperature readings (°C), probes 1 to 7</th></tr><tr><th>Date and time</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>Initials</th></tr>';
+      h += '<table><tr><th class="sec" colspan="10">Temperature readings (°C), probes 1 to 7' + edit('D', 'Add temperature row') + '</th></tr><tr><th>Date and time</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>Initials</th></tr>';
       D.temperatures.forEach(function (t) { h += '<tr><td>' + when(t.taken_at) + '</td>' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<td>' + v(t.values[n]) + '</td>'; }).join('') + '<td>' + v(t.initials) + '</td></tr>'; });
-      if (!dis) { h += '<tr class="noprint"><td><input id="t_at" type="datetime-local"></td>' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<td><input class="t_v" data-n="' + n + '" inputmode="decimal"></td>'; }).join('') + '<td><input id="t_ini" maxlength="6"></td></tr>'; }
-      h += '</table>' + (dis ? '' : '<p class="noprint"><button class="ap-btn" id="addTemp">Add temperature row</button></p>');
+      if (!D.temperatures.length) { h += '<tr><td colspan="9" class="ap-muted">No temperature readings yet.</td></tr>'; }
+      h += '</table>';
     }
     h += '<table><tr><th class="sec" colspan="3">Section E: Fumigator declaration</th></tr><tr><td colspan="3">I, the fumigator-in-charge declare that the fumigation was conducted in accordance with the treatment schedule and all the requirements in the Methyl Bromide Fumigation Methodology, and the information I have provided is true and correct.</td></tr>' +
       E.signatures.map(function (s) { return '<tr><td>' + v(s.role) + '</td><td>' + v(s.signer_name) + (s.signer_designation ? ', ' + v(s.signer_designation) : '') + '</td><td>' + when(s.signed_at) + '</td></tr>'; }).join('') +
@@ -135,13 +153,75 @@ window.apLoadModal = function () {
     var f = {consignment_description: $('f_consignment_description').value, loc_street: $('f_loc_street').value, loc_suburb: $('f_loc_suburb').value, loc_country: $('f_loc_country').value, loc_postcode: $('f_loc_postcode').value, port_of_loading: $('f_port_of_loading').value,
       target_other: $('f_target_other').value, enclosure_other: $('f_enclosure_other').value, remedial_action: $('f_remedial_action').value, suitable: radio('f_suitable'), heaters_used: radio('f_heaters_used'),
       min_enclosure_temp_c: $('f_min_enclosure_temp_c').value, target_of_fumigation: Array.prototype.map.call(document.querySelectorAll('.tg:checked'), function (c) { return c.value; })};
-    ['probe_location', 'load_factor_max', 'load_factor_est', 'retention_pct', 'ct_product'].forEach(function (k) { var el = $('f_' + k); if (el) { f[k] = el.value; } });
-    post({action: 'details', treatment_id: tid, fields: JSON.stringify(f)}).then(function () { say('Saved.'); load(tid); }).catch(function (e) { say(e.message, true); });
+    h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + '</p>';
+    h += '<p class="noprint">' + (dis ? '' : '<button class="ap-btn" id="goWork">Record dosing, readings, top-up and TLV</button> ') + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
+    $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('newcard').hidden = true; $('bar').hidden = false;
+    var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
+    var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }
+    [].forEach.call(document.querySelectorAll('[data-edit]'), function (b) { b.onclick = function () { openEditor(b.getAttribute('data-edit')); }; });
   }
-  function addTemp() {
-    var vals = {}; document.querySelectorAll('.t_v').forEach(function (i) { if (i.value.trim() !== '') { vals[i.dataset.n] = i.value; } });
-    var at = $('t_at').value; if (!at) { say('Enter the date and time of the reading.', true); return; }
-    post({action: 'temps', treatment_id: tid, values: JSON.stringify(vals), at: new Date(at).toISOString(), initials: $('t_ini').value}).then(function () { say('Row added.'); load(tid); }).catch(function (e) { say(e.message, true); });
+
+  function openEditor(sec) {
+    Promise.all([window.apLoadModal(), loadLists()]).then(function () {
+      if (sec === 'B') { return editB(); }
+      if (sec === 'C') { return editC(); }
+      return editD();
+    }).catch(function () { say('Could not open the editor.', true); });
+  }
+  function saved() { say('Saved.'); load(tid); }
+
+  function editB() {
+    var B = doc.B, tg = function (k, t) { return '<label><input type="checkbox" class="m_tg" value="' + k + '"' + (B.targets.indexOf(k) >= 0 ? ' checked' : '') + '> ' + t + '</label> '; };
+    var lines = B.containers.map(function (c, i) {
+      return '<fieldset class="m_line" data-cid="' + esc(c.consignment_id) + '"><legend>' + v(c.container_no || ('Container ' + (i + 1))) + '</legend>' +
+        '<div class="ap-grid">' + fld('Container no.', '<input data-k="container_no" value="' + v(c.container_no) + '" maxlength="30">') + fld('Seal no.', '<input data-k="seal_no" value="' + v(c.seal_no) + '" maxlength="40">') +
+        fld('Commodity', '<input data-k="commodity" value="' + v(c.commodity) + '" maxlength="200">') + fld('Quantity', '<input data-k="quantity" value="' + v(c.quantity) + '" maxlength="80">') +
+        fld('Country of origin', countrySelect('m_or' + i, c.origin).replace('<select ', '<select data-k="origin" ')) + fld('Destination country', countrySelect('m_de' + i, c.destination).replace('<select ', '<select data-k="destination" ')) +
+        fld('Import or export', listSelect('m_mv' + i, LISTS.movement, c.movement || '').replace('<select ', '<select data-k="movement" ')) + fld('Commercial or personal', listSelect('m_pu' + i, LISTS.purpose, c.purpose || '').replace('<select ', '<select data-k="purpose" ')) +
+        fld('Volume stated on the container (m3)', '<input data-k="stated_volume_m3" type="number" step="any" value="' + v(c.stated_volume_m3) + '">') + fld('Port of loading', '<input data-k="port_of_loading" value="' + v(c.port_of_loading) + '" maxlength="100">') + '</div></fieldset>';
+    }).join('');
+    window.ApModal.open({title: 'Section B: Job details', saveLabel: 'Save section B', body:
+      fld('Description of consignment', '<textarea id="m_desc" rows="2">' + v(B.description) + '</textarea>') +
+      fld('Street address', '<input id="m_street" value="' + v(B.street) + '">') + fld('Suburb / town / city', '<input id="m_suburb" value="' + v(B.suburb) + '">') +
+      '<div class="ap-grid">' + fld('Country', countrySelect('m_country', B.country)) + fld('Postcode', '<input id="m_post" value="' + v(B.postcode) + '">') + '</div>' +
+      '<p><strong>Target of fumigation</strong><br>' + tg('commodity', 'Commodity') + tg('container', 'Container') + tg('packaging', 'Packaging') + tg('other', 'Other') + '</p>' + fld('If other, describe', '<input id="m_tother" value="' + v(B.target_other) + '">') +
+      '<h3>Container lines</h3>' + lines,
+      onSave: function () {
+        var f = {consignment_description: val('m_desc'), loc_street: val('m_street'), loc_suburb: val('m_suburb'), loc_country: val('m_country'), loc_postcode: val('m_post'), target_other: val('m_tother'),
+          target_of_fumigation: [].map.call(document.querySelectorAll('.m_tg:checked'), function (c) { return c.value; })};
+        var p = post({action: 'details', treatment_id: tid, fields: JSON.stringify(f)});
+        [].forEach.call(document.querySelectorAll('.m_line'), function (fs) {
+          var line = {}; [].forEach.call(fs.querySelectorAll('[data-k]'), function (el) { line[el.getAttribute('data-k')] = el.value; });
+          p = p.then(function () { return post({action: 'container', treatment_id: tid, consignment_id: fs.getAttribute('data-cid'), fields: JSON.stringify(line)}); });
+        });
+        return p.then(saved);
+      }});
+  }
+
+  function editC() {
+    var C = doc.C, per = doc.variant === 'perishable';
+    window.ApModal.open({title: 'Section C: Fumigation details', saveLabel: 'Save section C', body:
+      fld('Other enclosure (describe, only if the type is Other)', '<input id="m_eother" value="' + v(C.enclosure_other) + '">') +
+      '<p><strong>Was the consignment suitable for fumigation?</strong><br>' + yn('m_suitable', C.suitable) + '</p>' + fld('If no, what action was taken?', '<textarea id="m_remedial" rows="2">' + v(C.remedial_action) + '</textarea>') +
+      fld('Min enclosure temp (°C), controlled temperature only', '<input id="m_mintemp" type="number" step="any" value="' + v(C.min_enclosure_temp_c) + '">') + '<p><strong>Heaters used?</strong><br>' + yn('m_heaters', C.heaters_used) + '</p>' +
+      (per ? '<div class="ap-grid">' + fld('Retention rate (%)', '<input id="m_ret" type="number" step="any" value="' + v(C.retention_pct) + '">') + fld('or CT product', '<input id="m_ct" type="number" step="any" value="' + v(C.ct_product) + '">') +
+        fld('Temperature probe location', '<select id="m_probe"><option value="">Choose</option><option value="inside_packaging"' + (C.probe_location === 'inside_packaging' ? ' selected' : '') + '>Inside packaging</option><option value="pulp"' + (C.probe_location === 'pulp' ? ' selected' : '') + '>Inserted into pulp</option></select>') +
+        fld('Load factor maximum (%)', '<input id="m_lmax" type="number" step="any" value="' + v(C.load_factor_max) + '">') + fld('Load factor estimated (%)', '<input id="m_lest" type="number" step="any" value="' + v(C.load_factor_est) + '">') + '</div>' : ''),
+      onSave: function () {
+        var f = {enclosure_other: val('m_eother'), remedial_action: val('m_remedial'), suitable: radio('m_suitable'), heaters_used: radio('m_heaters'), min_enclosure_temp_c: val('m_mintemp')};
+        if (per) { f.retention_pct = val('m_ret'); f.ct_product = val('m_ct'); f.probe_location = val('m_probe'); f.load_factor_max = val('m_lmax'); f.load_factor_est = val('m_lest'); }
+        return post({action: 'details', treatment_id: tid, fields: JSON.stringify(f)}).then(saved);
+      }});
+  }
+
+  function editD() {
+    window.ApModal.open({title: 'Add a temperature reading (°C)', saveLabel: 'Add row', body:
+      fld('Date and time of the reading', '<input id="m_tat" type="datetime-local">') + '<div class="ap-grid">' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return fld('Probe ' + n, '<input class="m_tv" data-n="' + n + '" inputmode="decimal">'); }).join('') + '</div>' + fld('Initials of the fumigator who took the reading', '<input id="m_tini" maxlength="10">'),
+      onSave: function () {
+        var vals = {}; [].forEach.call(document.querySelectorAll('.m_tv'), function (i) { if (i.value.trim() !== '') { vals[i.dataset.n] = i.value; } });
+        var at = val('m_tat'); if (!at) { return Promise.reject(new Error('Enter the date and time of the reading.')); }
+        return post({action: 'temps', treatment_id: tid, values: JSON.stringify(vals), at: new Date(at).toISOString(), initials: val('m_tini')}).then(saved);
+      }});
   }
   var opts = null;
   function fillSel(id, rows, label, filter) { $(id).innerHTML = rows.filter(filter || function () { return true; }).map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r[label]) + '</option>'; }).join(''); }
