@@ -44,6 +44,14 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
   <p class="noprint" id="bar" hidden><button class="ap-btn alt" id="b_back" type="button">&larr; All records / start a new record</button></p>
   <div id="doc" class="rof" hidden></div>
 </div>
+<span id="apv" data-v="<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/modal.js'); ?>" hidden></span>
+<script>
+window.apLoadModal = function () {
+  return window.ApModal ? Promise.resolve() : new Promise(function (res, rej) {
+    var s = document.createElement('script'); var v = document.getElementById('apv'); s.src = 'assets/js/allpest/modal.js?v=' + (v ? v.getAttribute('data-v') : ''); s.onload = res; s.onerror = rej; document.head.appendChild(s);
+  });
+};
+</script>
 <script>
 (function () {
   var TAPI = 'api/allpest/treatments.php', API = 'api/allpest/rof.php', doc = null, tid = null, canNew = false;

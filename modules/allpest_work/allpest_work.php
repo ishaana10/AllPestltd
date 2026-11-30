@@ -18,7 +18,8 @@ if (!$isAdmin && !ApAccess::can($uid, 'treatment.record')) {
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
 }
-$sets = ['compress.js', 'queue.js', 'signpad.js', 'signing.js', 'rof.js'];
+$sets = ['compress.js', 'queue.js', 'signpad.js', 'signing.js', 'modal.js', 'rof.js'];
+$jsVer = max((int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/rof.js'), (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/modal.js'));
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
@@ -68,7 +69,7 @@ $sets = ['compress.js', 'queue.js', 'signpad.js', 'signing.js', 'rof.js'];
   (function next() {
     if (i >= files.length) { return; }
     // ui.js must be present before the others run: load in order, one at a time (the studio re-injects module scripts asynchronously).
-    var s = document.createElement('script'); s.async = false; s.src = 'assets/js/allpest/' + files[i++] + '?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/rof.js'); ?>';
+    var s = document.createElement('script'); s.async = false; s.src = 'assets/js/allpest/' + files[i++] + '?v=<?php echo $jsVer; /* newest of rof.js and modal.js: (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/rof.js') */ ?>';
     s.onload = next; s.onerror = function () { console.error('Could not load', s.src); };
     document.head.appendChild(s);
   })();
