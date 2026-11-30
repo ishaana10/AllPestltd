@@ -118,4 +118,41 @@ final class ApRofFormTest extends TestCase
         $t = $this->text($d);
         $this->assertTrue(str_contains($t, 'TCLU7654321') && str_contains($t, '66'));
     }
+
+    public function testPerishableFormHeadingsInOrder(): void
+    {
+        $t = $this->text($this->doc('perishable'));
+        $this->inOrder($t, ['Record of treatment – Methyl bromide fumigation (perishable commodity)', 'Section A: Fumigator in charge', 'Section B: Job details', 'Section C: Fumigation details',
+            'Consignment suitability (section 3 of the methodology)', 'Enclosure volume', 'Specified treatment schedule', 'Retention rate (%)', 'or CT product', 'Temperature probe location', 'Load factor',
+            'Section D: Concentration and temperature readings', 'Temperature readings (°C)', 'Monitoring readings by locations', 'Section E: Fumigator declaration']);
+        $this->assertTrue(!str_contains($t, 'Top-up details'), 'perishable form has no top-up table');
+    }
+
+    public function testPerishableProbeLocationAndLoadFactorBoxes(): void
+    {
+        $t = $this->text($this->doc('perishable'));
+        $this->assertTrue(str_contains($t, '☐ Inside packaging') && str_contains($t, '☒ Inserted into pulp'));
+        $this->assertTrue(str_contains($t, 'Maximum') && str_contains($t, 'Estimated') && str_contains($t, '50') && str_contains($t, '40'));
+    }
+
+    public function testPerishableTemperatureGridHasSevenProbesAndSignatureColumn(): void
+    {
+        $t = $this->text($this->doc('perishable'));
+        $this->assertTrue(preg_match('/1\s+2\s+3\s+4\s+5\s+6\s+7\s+Date \(dd\/mm\)/', $t) === 1, 'probes 1 to 7 then Date');
+        $this->assertTrue(str_contains($t, 'Time (hh:mm)') && str_contains($t, "Fumigator(s) signature") && str_contains($t, '20.5') && str_contains($t, '21.0'));
+    }
+
+    public function testPerishableMonitoringGridMatchesGeneral(): void
+    {
+        $t = $this->text($this->doc('perishable'));
+        foreach (['Equilibrium result (%)', 'Standard (g/m³)', 'Start', 'During', 'End', 'Final TLV readings (all)', 'Serial number of monitoring device(s)'] as $h) { $this->assertTrue(str_contains($t, $h), "missing: $h"); }
+    }
+
+    public function testPerishableWithNoTemperaturesStillPrintsTheGrid(): void
+    {
+        $d = $this->doc('perishable');
+        $d['D']['temperatures'] = [];
+        $t = $this->text($d);
+        $this->assertTrue(str_contains($t, 'Temperature readings (°C)') && preg_match('/1\s+2\s+3\s+4\s+5\s+6\s+7/', $t) === 1);
+    }
 }
