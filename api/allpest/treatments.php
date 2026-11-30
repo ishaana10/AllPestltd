@@ -6,7 +6,7 @@ declare(strict_types=1);
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApNum', 'ApTreatments', 'ApStock', 'ApErpxClient', 'ApInvoices'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApNum', 'ApTreatments', 'ApStock', 'ApErpxClient', 'ApInvoices', 'ApRof'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 /** Fetch the forecast on the server (never trusted from the tablet) for the treatment's site and exposure window. */
 function apFetchForecast(object $db, string $tid, DateTimeZone $utc): array
@@ -48,6 +48,11 @@ try {
             $lots = $db->fetchAll('SELECT id, lot_ref FROM ap_stock_lots ORDER BY lot_ref');
             foreach ($lots as &$l) { $l['balance'] = ApStock::balance((string)$l['id']); }
             echo json_encode($lots);
+            exit;
+        }
+        if (!empty($_GET['list'])) {
+            $uid = (string)($_SESSION['nu_user_id'] ?? '');
+            echo json_encode(ApRof::listRecords(ApAccess::can($uid, 'admin.treatments'), $uid, (string)($_GET['q'] ?? ''), (string)($_GET['status'] ?? ''), (int)($_GET['page'] ?? 1), (int)($_GET['per'] ?? 15)));
             exit;
         }
         if (!empty($_GET['mine'])) {

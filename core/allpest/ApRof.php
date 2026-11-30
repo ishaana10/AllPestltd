@@ -119,6 +119,31 @@ final class ApRof
         ApTreatments::audit('treatment.container_edited', $treatmentId, ['consignment' => $consignmentId, 'fields' => array_keys($in), 'user' => $userId]);
     }
 
+    /**
+     * One page of records for the list: newest first, searched by reference, client or site, optionally one status.
+     * Staff without the all-records permission see only their own. @return array{rows:array<int,array<string,mixed>>,total:int}
+     */
+    public static function listRecords(bool $all, string $userId, string $q, string $status, int $page, int $per): array
+    {
+        $db = ApDb::get();
+        $per = max(1, min(100, $per));
+        $page = max(1, $page);
+        $where = []; $args = [];
+        if (!$all) { $where[] = 't.technician_id IN (SELECT id FROM ap_technicians WHERE user_id = ?)'; $args[] = $userId; }
+        $q = trim($q);
+        if ($q !== '') {
+            $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $q) . '%';   // '!' is the escape character, which works the same on MySQL and SQLite
+            $where[] = "(r.reference LIKE ? ESCAPE '!' OR r.customer_name LIKE ? ESCAPE '!' OR r.site_address LIKE ? ESCAPE '!')";
+            array_push($args, $like, $like, $like);
+        }
+        if ($status !== '') { $where[] = 't.status = ?'; $args[] = $status; }
+        $w = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+        $from = ' FROM ap_treatments t JOIN ap_requests r ON r.id = t.request_id' . $w;
+        $total = (int)($db->fetchOne('SELECT COUNT(*) AS n' . $from, $args)['n'] ?? 0);
+        $rows = $db->fetchAll('SELECT t.id, t.status, t.rof_type, t.scheduled_start, r.reference, r.customer_name, r.site_address' . $from . ' ORDER BY t.scheduled_start DESC, t.id LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), $args);
+        return ['rows' => $rows, 'total' => $total];
+    }
+
     /** Attach an uploaded file to the record (one list for the whole form; viewed for audit and verification). */
     public static function attach(string $treatmentId, string $fileId, string $userId = ''): void
     {

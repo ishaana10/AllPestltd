@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/ApTestDb.php';
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTechnicians', 'ApEquipment', 'ApSchedules', 'ApStock', 'ApCountryList', 'ApLookups',
+          'ApStandards', 'ApDose', 'ApReadings', 'ApTemperature', 'ApResult', 'ApTreatments', 'ApRof'] as $c) {
+    require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
+}
+
+/** The record list scales: server-side search, status filter and paging; a new fumigation starts from a button, in a modal. */
+final class ApRofListTest extends TestCase
+{
+    private ApTestDb $db;
+
+    private function src(string $rel): string { return (string)file_get_contents(dirname(__DIR__, 3) . '/' . $rel); }
+
+    protected function setUp(): void
+    {
+        $this->db = new ApTestDb();
+        ApSchema::ensure($this->db);
+        ApDb::set($this->db);
+        ApRequests::setMailer(function (): void {});
+        ApTreatments::setAuditor(function (): void {});
+        $tech = ApTechnicians::create(['full_name' => 'T One', 'registration_no' => 'R1', 'registration_expiry' => '2099-12-31']);
+        $officer = ApTechnicians::addOfficer('J Naidu', 'Biosecurity Officer');
+        $sched = ApSchedules::save(['name' => 'General 48', 'treatment_type' => 'general', 'dose_rate' => 48, 'exposure_hours' => 24, 'min_temp_c' => 21, 'compensation_allowed' => 1, 'topups_allowed' => 1]);
+        foreach ([['Pacific Traders', 'MSKU0000001', '2026-12-01'], ['Island Timber', 'TCLU7654321', '2026-12-02'], ['Pacific Fruit', 'MSKU0000013', '2026-12-03']] as $i => [$name, $no, $day]) {
+            $r = ApRequests::submitPublic(['customer_name' => $name, 'customer_email' => 'b@example.com', 'site_address' => 'Wharf ' . $i, 'client_token' => bin2hex(random_bytes(5)),
+                'consignments' => [['container_no' => $no, 'commodity' => 'Logs', 'stated_volume_m3' => '33.2']]], [], '203.0.113.' . (10 + $i));
+            ApRequests::confirm($r['request_id'], [], 'a');
+            $cid = (string)$this->db->fetchOne('SELECT id FROM ap_consignments WHERE request_id = ?', [$r['request_id']])['id'];
+            ApRequests::createTreatment($r['request_id'], [$cid], ['scheduled_start' => $day . ' 06:00:00', 'site_lat' => -17.6, 'site_lng' => 177.45, 'technician_id' => $tech, 'officer_id' => $officer,
+                'schedule_id' => $sched, 'rof_type' => 'general', 'enclosure_type' => 'container', 'fumigation_type' => 'ambient']);
+        }
+    }
+
+    public function testListPagesAndCountsEverything(): void
+    {
+        $p1 = ApRof::listRecords(true, '', '', '', 1, 2);
+        $this->assertSame(3, $p1['total']);
+        $this->assertCount(2, $p1['rows']);
+        $this->assertSame('Pacific Fruit', $p1['rows'][0]['customer_name'], 'newest first');
+        $p2 = ApRof::listRecords(true, '', '', '', 2, 2);
+        $this->assertCount(1, $p2['rows']);
+    }
+
+    public function testListSearchesClientReferenceAndSite(): void
+    {
+        $this->assertSame(2, ApRof::listRecords(true, '', 'pacific', '', 1, 20)['total']);
+        $this->assertSame(1, ApRof::listRecords(true, '', 'Wharf 1', '', 1, 20)['total']);
+        $this->assertSame(0, ApRof::listRecords(true, '', 'nothing like this', '', 1, 20)['total']);
+        $ref = ApRof::listRecords(true, '', '', '', 1, 1)['rows'][0]['reference'];
+        $this->assertSame(1, ApRof::listRecords(true, '', $ref, '', 1, 20)['total']);
+    }
+
+    public function testListFiltersByStatusAndTreatsPercentSignsLiterally(): void
+    {
+        $this->assertSame(3, ApRof::listRecords(true, '', '', 'planned', 1, 20)['total']);
+        $this->assertSame(0, ApRof::listRecords(true, '', '', 'closed', 1, 20)['total']);
+        $this->assertSame(0, ApRof::listRecords(true, '', '%', '', 1, 20)['total'], 'a percent sign is not a wildcard');
+    }
+
+    public function testNewFumigationIsStartedFromAButtonInAModal(): void
+    {
+        $m = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['id="newbtn"', 'New fumigation', 'id="q"', 'id="stf"', 'id="pgprev"', 'id="pgnext"', 'list=1', "title: 'Start a new fumigation'"] as $n) { $this->assertTrue(str_contains($m, $n), "record screen has $n"); }
+        $this->assertTrue(!str_contains($m, 'id="newcard"'), 'the form is no longer a card always on the page');
+        $this->assertTrue(str_contains($this->src('api/allpest/treatments.php'), 'ApRof::listRecords'), 'API serves the paged list');
+    }
+}
