@@ -30,10 +30,19 @@
     var canRead = !locked && (st === 'dosed' || st === 'exposure');
     show('s_read', canRead || locked || st === 'ventilating' || st === 'closed');
     show('s_end', !locked && (st === 'exposure' || st === 'ventilating'));
-    if (!$('s_pre').hidden) { renderPre(); }
-    if (!$('s_dose').hidden) { renderDose(); }
+    [].forEach.call(document.querySelectorAll('.ap-modal-cancel'), function (b) { b.click(); }); // a refresh closes any open step so its form is rebuilt in place
+    if (!$('s_pre').hidden) { renderPre(); stepModal('s_pre', 'pre', 'Pre-treatment check', 'Open the pre-treatment check'); }
+    if (!$('s_dose').hidden) { renderDose(); stepModal('s_dose', 'dose', 'Apply the gas', 'Record the dosing'); }
     if (!$('s_read').hidden) { renderReadLauncher(canRead); }
-    if (!$('s_end').hidden) { renderEnd(); }
+    if (!$('s_end').hidden) { renderEnd(); stepModal('s_end', 'end', st === 'exposure' ? 'Top-up and ventilation' : 'TLV and closing', st === 'exposure' ? 'Open top-up and ventilation' : 'Open TLV and close'); }
+  }
+
+  // Each step opens in a modal. The step's form is moved into the modal and put back when it closes.
+  function stepModal(secId, bodyId, title, label) {
+    var sec = $(secId), body = $(bodyId), btn = sec.querySelector('.ap-stepbtn');
+    if (!btn) { btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ap-btn ap-stepbtn'; sec.insertBefore(btn, body); }
+    btn.textContent = label; body.hidden = true;
+    btn.onclick = function () { body.hidden = false; ApModal.open({ title: title, body: body, onClose: function () { body.hidden = true; } }); };
   }
 
   function renderPre() {
