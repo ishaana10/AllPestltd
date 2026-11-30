@@ -337,6 +337,17 @@ final class ApTreatmentsTest extends TestCase
         $this->assertTrue($early['standard'] === null, 'no standard before 15 minutes');
     }
 
+    public function testLiveViewTellsWhenTheEndPointReadingBecomesPossible(): void
+    {
+        $this->started();   // start point reached (equilibrium met) at 06:30; schedule exposure is 24 h
+        $v = ApTreatments::liveView($this->tid, $this->utc('2026-12-10 12:00:00'));
+        $this->assertSame('2026-12-10 06:30:00', $v['start_point_at']);
+        $this->assertSame('2026-12-11 06:30:00', $v['exposure_end_at']);
+        $threw = false;
+        try { $this->set('tooearly', 'end_exposure', '2026-12-11 06:29:00', $this->all('45', '45', '45')); } catch (InvalidArgumentException $e) { $threw = str_contains($e->getMessage(), 'full exposure period'); }
+        $this->assertTrue($threw, 'an end point reading before the exposure period has run is refused');
+    }
+
     public function testStandardOverrideMustBeASensibleNumber(): void
     {
         $this->precheck();
