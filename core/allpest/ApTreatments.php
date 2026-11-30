@@ -63,7 +63,9 @@ final class ApTreatments
         }
         $utc = new DateTimeZone('UTC');
         $dim = fn (string $k): float => self::positiveNumber($in[$k] ?? null, ucfirst(str_replace('_m', '', $k)));
-        $volume = ApDose::volume($dim('height_m'), $dim('depth_m'), $dim('length_m'));
+        // Un-sheeted containers: the volume stated on the container is used as it is; the other enclosures are measured.
+        $fromStated = (string)$t['enclosure_type'] === 'container';
+        $volume = $fromStated ? self::statedVolume($treatmentId, (array)($in['stated_volumes'] ?? [])) : ApDose::volume($dim('height_m'), $dim('depth_m'), $dim('length_m'));
         if ($volume > self::MAX_VOLUME_M3) {
             throw new InvalidArgumentException(sprintf('A volume of %.1f m3 is not realistic for one enclosure (limit %d m3). Check the dimensions.', $volume, (int)self::MAX_VOLUME_M3));
         }
@@ -99,7 +101,7 @@ final class ApTreatments
 
         $forecastDoc['working'] = ['volume_m3' => $volume, 'dose_rate' => (float)$sched['dose_rate'], 'dose_rate_used' => $rate, 'mb_fraction' => $mbFraction, 'dose_g' => $dose, 'increment_g' => $increment, 'rounded_dose_g' => $rounded];
         $db->update('ap_treatments', [
-            'height_m' => (float)$in['height_m'], 'depth_m' => (float)$in['depth_m'], 'length_m' => (float)$in['length_m'], 'volume_m3' => $volume,
+            'height_m' => $fromStated ? null : (float)$in['height_m'], 'depth_m' => $fromStated ? null : (float)$in['depth_m'], 'length_m' => $fromStated ? null : (float)$in['length_m'], 'volume_m3' => $volume,
             'mb_fraction' => $mbFraction, 'dose_rate_used' => $rate, 'dose_g' => $rounded, 'increment_g' => $increment, 'whole_gram' => empty($in['whole_gram']) ? 0 : 1,
             'equipment_ids' => json_encode($equipmentIds), 'forecast_min_c' => $minC, 'forecast_source' => $source,
             'forecast_retrieved_at' => $retrievedAt->setTimezone($utc)->format('Y-m-d H:i:s'), 'forecast_json' => json_encode($forecastDoc),
@@ -107,6 +109,29 @@ final class ApTreatments
         ], 'id = ?', [$treatmentId]);
         self::audit('treatment.prechecked', $treatmentId, ['volume_m3' => $volume, 'dose_rate_used' => $rate, 'rounded_dose_g' => $rounded, 'forecast_min_c' => $minC, 'blocked' => $blocked]);
         return ['volume_m3' => $volume, 'dose_rate_used' => $rate, 'dose_g' => $dose, 'rounded_dose_g' => $rounded, 'forecast_min_c' => $minC, 'blocked' => $blocked];
+    }
+
+    /**
+     * Sum of the volumes stated on the treatment's containers. A value entered now (keyed by treatment-container id) wins over the one on the request line and is kept on that line.
+     * @param array<string,mixed> $entered
+     */
+    private static function statedVolume(string $treatmentId, array $entered): float
+    {
+        $db = ApDb::get();
+        $rows = $db->fetchAll('SELECT tc.id AS tcid, c.id AS cid, c.container_no, c.stated_volume_m3 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$treatmentId]);
+        $sum = 0.0;
+        $keep = [];
+        foreach ($rows as $r) {
+            $isEntered = array_key_exists($r['tcid'], $entered);
+            $raw = $isEntered ? trim((string)$entered[$r['tcid']]) : trim((string)($r['stated_volume_m3'] ?? ''));
+            if ($raw === '' || !is_numeric($raw) || !is_finite((float)$raw) || (float)$raw < 1 || (float)$raw > 200) {
+                throw new InvalidArgumentException('Enter the volume stated on container ' . $r['container_no'] . ' (a number from 1 to 200 m3).');
+            }
+            $sum += (float)$raw;
+            if ($isEntered) { $keep[(string)$r['cid']] = (float)$raw; }
+        }
+        foreach ($keep as $cid => $v) { $db->update('ap_consignments', ['stated_volume_m3' => $v], 'id = ?', [$cid]); }
+        return round($sum, 3);
     }
 
     /** Perishables: core temperature of the commodity in a container, recorded before dosing. */
