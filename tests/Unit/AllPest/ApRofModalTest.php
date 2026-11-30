@@ -108,4 +108,17 @@ final class ApRofModalTest extends TestCase
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
         $this->assertTrue(str_contains($s, 'data-view=') && str_contains($s, 'function viewReading') && str_contains($s, 'readOnly: true'), 'reading sets have a View button opening a read-only modal');
     }
+
+    public function testAddReadingModalOnTheRecordHasNoContainerColumnEquilibriumOnlyAtStartAndTlvOnlyAtEnd(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['data-edit="R"', 'data-edit="T"', 'function addReading', 'function addTlv', 'Add reading', 'Add TLV reading', 'Type of reading', 'Time of reading'] as $n) { $this->assertTrue(str_contains($s, $n), "record screen has $n"); }
+        $a = strpos($s, 'Section D: Concentration'); $b = strpos($s, 'Temperature readings (');
+        $d = substr($s, $a, $b - $a);
+        $this->assertTrue(!str_contains($d, '<th>Container</th>'), 'no container column in the monitoring table');
+        $this->assertTrue(str_contains($d, "s.stage === 'start_point'"), 'equilibrium is shown for the start point only');
+        $this->assertTrue(str_contains($d, 'showTlv'), 'TLV row only once ventilation has begun');
+        $this->assertTrue(str_contains($s, "val('m_stage') !== 'start_point'"), 'equilibrium field only for the start reading');
+        $this->assertTrue(str_contains($s, "d.status === 'ventilating'"), 'TLV entry only at the end (ventilating)');
+    }
 }

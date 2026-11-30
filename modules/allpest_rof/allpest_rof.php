@@ -46,6 +46,12 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
 </div>
 <span id="apv" data-v="<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/modal.js'); ?>" hidden></span>
 <script>
+window.apLoadReadingLibs = function () {
+  window.AP_API = 'api/allpest/';
+  var v = document.getElementById('apv'), ver = v ? v.getAttribute('data-v') : '';
+  function one(f) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.async = false; s.src = 'assets/js/allpest/' + f + '?v=' + ver; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+  return (window.ApCompress ? Promise.resolve() : one('compress.js')).then(function () { return window.ApQueue ? null : one('queue.js'); });
+};
 window.apLoadModal = function () {
   return window.ApModal ? Promise.resolve() : new Promise(function (res, rej) {
     var s = document.createElement('script'); var v = document.getElementById('apv'); s.src = 'assets/js/allpest/modal.js?v=' + (v ? v.getAttribute('data-v') : ''); s.onload = res; s.onerror = rej; document.head.appendChild(s);
@@ -69,7 +75,7 @@ window.apLoadModal = function () {
     fetch(API + '?id=' + encodeURIComponent(id), {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not found'); } return j; }); })
       .then(function (d) { doc = d; render(); }).catch(function (e) { say(e.message, true); });
   }
-  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"'};
+  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"'};
   var LISTS = {countries: [], movement: [], purpose: []};
   function loadLists() {
     return fetch('api/allpest/lookups_public.php').then(function (r) { return r.json(); }).then(function (j) { LISTS = {countries: j.countries || [], movement: j.movement || [], purpose: j.purpose || []}; }).catch(function () {});
@@ -115,19 +121,21 @@ window.apLoadModal = function () {
       '<tr>' + lbl('Chloropicrin', C.chloropicrin ? 'Yes, ' + v(C.chloropicrin_pct) + '%' : 'No') + lbl('Amount CH3Br applied (g)', v(C.applied_g)) +
         (per ? lbl('Retention rate (%)', v(C.retention_pct)) + lbl('or CT product', v(C.ct_product)) : '<td colspan="2"></td>') + '</tr>' +
       (per ? '<tr>' + lbl('Temperature probe location', C.probe_location === 'pulp' ? 'Inserted into pulp' : (C.probe_location === 'inside_packaging' ? 'Inside packaging' : '')) + lbl('Load factor maximum (%)', v(C.load_factor_max)) + lbl('Load factor estimated (%)', v(C.load_factor_est)) + '<td></td></tr>' : '') + '</table>';
-    h += '<table><tr><th class="sec" colspan="7">Section D: Concentration' + (per ? ' and temperature' : '') + ' readings</th></tr><tr><td colspan="7"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
-      '<tr><td colspan="7"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
-      '<tr><th>Stage</th><th>Date and time</th><th>Container</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Initials</th></tr>';
-    var cn = {}; B.containers.forEach(function (c) { cn[c.id] = c.container_no; });
-    D.reading_sets.forEach(function (s) {
+    var multi = B.containers.length > 1, cn = {}; B.containers.forEach(function (c) { cn[c.id] = c.container_no; });
+    var canRead = !dis && (d.status === 'dosed' || d.status === 'exposure'), canTlv = !dis && d.status === 'ventilating', showTlv = d.status === 'ventilating' || d.status === 'closed' || D.tlv.some(function (t) { return t.ppm != null; });
+    var addBtns = (canRead ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.R + '>Add reading</button>' : '') + (canTlv ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.T + '>Add TLV reading</button>' : '');
+    h += '<table><tr><th class="sec" colspan="6">Section D: Concentration' + (per ? ' and temperature' : '') + ' readings' + addBtns + '</th></tr><tr><td colspan="6"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
+      '<tr><td colspan="6"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
+      '<tr><th>Stage</th><th>Date and time</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Initials</th></tr>';
+    D.reading_sets.forEach(function (s, si) {
       var by = {}; s.values.forEach(function (x) { (by[x.container_id] = by[x.container_id] || []).push(x.location + ': ' + x.value); });
-      var ids = Object.keys(by); if (!ids.length) { ids = ['']; by[''] = []; }
-      ids.forEach(function (id, i) { h += '<tr><td>' + (i ? '' : v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + D.reading_sets.indexOf(s) + '">View</button>') + '</td><td>' + (i ? '' : when(s.taken_at)) + '</td><td>' + v(cn[id] || '') + '</td><td>' + by[id].map(esc).join('; ') + '</td><td>' + (i ? '' : v(s.equilibrium_pct)) + '</td><td>' + (i ? '' : v(s.standard)) + '</td><td>' + (i ? '' : v(s.initials)) + '</td></tr>'; });
+      var locs = Object.keys(by).map(function (id) { return (multi ? esc(cn[id] || '') + ' ' : '') + by[id].map(esc).join('; '); }).join('<br>');
+      h += '<tr><td>' + v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + when(s.taken_at) + '</td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? v(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + v(s.initials) + '</td></tr>';
     });
-    if (!D.reading_sets.length) { h += '<tr><td colspan="7" class="ap-muted">No readings recorded yet. Record them in the Treatment Workspace; a saved reading cannot be edited.</td></tr>'; }
-    h += '<tr><td colspan="7"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
-      '<tr><td colspan="7"><span class="lbl">Enclosure ventilation start</span>' + when(D.ventilation_at) + '</td></tr>' +
-      '<tr><td colspan="7"><span class="lbl">Final TLV readings (ppm)</span>' + D.tlv.map(function (t) { return v(t.container_no) + ': ' + (t.ppm == null ? '-' : v(t.ppm)) + (t.at ? ' at ' + when(t.at) : ''); }).join('; ') + '</td></tr></table>';
+    if (!D.reading_sets.length) { h += '<tr><td colspan="6" class="ap-muted">No readings recorded yet.</td></tr>'; }
+    h += '<tr><td colspan="6"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
+      '<tr><td colspan="6"><span class="lbl">Enclosure ventilation start</span>' + when(D.ventilation_at) + '</td></tr>' +
+      (showTlv ? '<tr><td colspan="6"><span class="lbl">Final TLV readings (ppm)</span>' + D.tlv.map(function (t) { return (multi ? v(t.container_no) + ': ' : '') + (t.ppm == null ? '-' : v(t.ppm)) + (t.at ? ' at ' + when(t.at) : ''); }).join('; ') + '</td></tr>' : '') + '</table>';
     if (per) {
       h += '<table><tr><th class="sec" colspan="10">Temperature readings (°C), probes 1 to 7' + edit('D', 'Add temperature row') + '</th></tr><tr><th>Date and time</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>Initials</th></tr>';
       D.temperatures.forEach(function (t) { h += '<tr><td>' + when(t.taken_at) + '</td>' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<td>' + v(t.values[n]) + '</td>'; }).join('') + '<td>' + v(t.initials) + '</td></tr>'; });
@@ -160,9 +168,11 @@ window.apLoadModal = function () {
   }
 
   function openEditor(sec) {
-    Promise.all([window.apLoadModal(), loadLists()]).then(function () {
+    Promise.all([window.apLoadModal(), loadLists(), window.apLoadReadingLibs()]).then(function () {
       if (sec === 'B') { return editB(); }
       if (sec === 'C') { return editC(); }
+      if (sec === 'R') { return addReading(); }
+      if (sec === 'T') { return addTlv(); }
       return editD();
     }).catch(function () { say('Could not open the editor.', true); });
   }
@@ -210,6 +220,66 @@ window.apLoadModal = function () {
         if (per) { f.retention_pct = val('m_ret'); f.ct_product = val('m_ct'); f.probe_location = val('m_probe'); f.load_factor_max = val('m_lmax'); f.load_factor_est = val('m_lest'); }
         return post({action: 'details', treatment_id: tid, fields: JSON.stringify(f)}).then(saved);
       }});
+  }
+
+  function tpost(data) {
+    data.treatment_id = tid;
+    return fetch(TAPI, {method: 'POST', body: new URLSearchParams(data), credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not saved'); } return j; }); });
+  }
+  function nowLocal() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
+
+  // Add a concentration reading: type, time, one value per location (per container when there are several), equilibrium at the start only, photo, initials.
+  function addReading() {
+    return fetch(TAPI + '?id=' + encodeURIComponent(tid) + '&live=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (T) {
+      var L = T.live || {}, n = L.required_locations || 3, cs = doc.B.containers, multi = cs.length > 1;
+      var stages = L.stage === 'start_point' ? [['start_point', 'Start point']] : [['exposure', 'During exposure'], ['end_exposure', 'End of exposure']];
+      var rows = cs.map(function (c) {
+        var cid = (T.containers.filter(function (x) { return x.consignment_id === c.consignment_id; })[0] || {}).id, f = '';
+        for (var i = 1; i <= n; i++) { f += fld('Reading ' + i, '<input class="m_rd" data-c="' + esc(cid) + '" data-l="L' + i + '" inputmode="decimal" autocomplete="off">'); }
+        return multi ? '<fieldset><legend>' + v(c.container_no) + '</legend>' + f + '</fieldset>' : f;
+      }).join('');
+      var body = fld('Type of reading', '<select id="m_stage">' + stages.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select>') +
+        fld('Time of reading', '<input id="m_at" type="datetime-local" value="' + nowLocal() + '">') +
+        fld('Standard (g/m3)', '<input id="m_std" value="' + (L.standard == null ? 'n/a' : esc(Number(L.standard).toFixed(1))) + '" readonly>') + rows +
+        '<div id="m_eqw">' + fld('Equilibrium (%)', '<input id="m_eq" readonly placeholder="calculated from the readings">') + '</div><div id="m_alert"></div>' +
+        fld('Photo of the instrument (required)', '<input id="m_photo" type="file" accept="image/*" capture="environment">') + fld('Your initials', '<input id="m_ini" maxlength="10">');
+      var mo = window.ApModal.open({title: 'Add concentration reading', saveLabel: 'Save reading', body: body, onSave: function () {
+        var values = {}, empty = false;
+        [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { if (i.value.trim() === '') { empty = true; } (values[i.dataset.c] = values[i.dataset.c] || {})[i.dataset.l] = i.value.trim(); });
+        if (empty) { return Promise.reject(new Error('Fill in every reading.')); }
+        var file = $('m_photo').files[0]; if (!file) { return Promise.reject(new Error('Take a photo of the instrument.')); }
+        if (!val('m_ini').trim()) { return Promise.reject(new Error('Enter your initials.')); }
+        if (!val('m_at')) { return Promise.reject(new Error('Enter the time of the reading.')); }
+        return window.ApCompress.image(file).then(window.ApCompress.toDataUrl).then(function (dataUrl) {
+          window.ApQueue.enqueue({client_uuid: window.ApQueue.uuid(), treatment_id: tid, stage: val('m_stage'), at: new Date(val('m_at')).toISOString(), values: values, initials: val('m_ini').trim(), photos: [dataUrl], file_ids: []});
+          return new Promise(function (res, rej) {
+            window.ApQueue.flush(function (it, r, err) { if (err) { rej(err); } else { res(r); } }).then(function () { if (window.ApQueue.size()) { res(null); } });
+          });
+        }).then(saved);
+      }});
+      function check() {
+        var all = [].map.call(document.querySelectorAll('.m_rd'), function (i) { return parseFloat(String(i.value).replace(',', '.')); }).filter(isFinite), low = 0;
+        [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { var x = parseFloat(String(i.value).replace(',', '.')); i.classList.remove('low', 'ok'); if (isFinite(x) && L.standard != null) { if (x < L.standard) { i.classList.add('low'); low++; } else { i.classList.add('ok'); } } });
+        var eq = $('m_eq'); if (eq) { eq.value = all.length > 1 ? (((Math.max.apply(null, all) - Math.min.apply(null, all)) / Math.min.apply(null, all)) * 100).toFixed(1) : ''; }
+        $('m_alert').innerHTML = low ? '<div class="ap-alert">' + low + ' reading(s) below the standard of ' + Number(L.standard).toFixed(1) + ' g/m3.</div>' : '';
+      }
+      function stageChange() { $('m_eqw').hidden = val('m_stage') !== 'start_point'; }
+      [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { i.oninput = check; }); $('m_stage').onchange = stageChange; stageChange();
+    });
+  }
+
+  // TLV is recorded at the end only, after ventilation, one value per container.
+  function addTlv() {
+    return fetch(TAPI + '?id=' + encodeURIComponent(tid) + '&live=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (T) {
+      var multi = T.containers.length > 1, nm = {}; doc.B.containers.forEach(function (c) { nm[c.consignment_id] = c.container_no; });
+      var body = fld('Date and time of the TLV reading', '<input id="m_tlvat" type="datetime-local" value="' + nowLocal() + '">') + '<p class="ap-muted">Must be 5 ppm or less.</p>' +
+        T.containers.map(function (c) { return fld('TLV reading (ppm)' + (multi ? ' for ' + esc(nm[c.consignment_id] || '') : ''), '<input class="m_tlv" data-id="' + esc(c.id) + '" type="number" step="any"' + (c.tlv_ppm != null ? ' value="' + esc(c.tlv_ppm) + '"' : '') + '>'); }).join('');
+      window.ApModal.open({title: 'Add TLV reading', saveLabel: 'Save TLV', body: body, onSave: function () {
+        var at = val('m_tlvat'); if (!at) { return Promise.reject(new Error('Enter the date and time.')); }
+        var p = Promise.resolve(); [].forEach.call(document.querySelectorAll('.m_tlv'), function (i) { if (i.value !== '') { p = p.then(function () { return tpost({action: 'tlv', container_id: i.dataset.id, ppm: i.value, at: new Date(at).toISOString()}); }); } });
+        return p.then(saved);
+      }});
+    });
   }
 
   function editD() {
