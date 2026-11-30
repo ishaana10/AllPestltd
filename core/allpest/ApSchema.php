@@ -110,6 +110,7 @@ final class ApSchema
             'countries' => ['iso2 CHAR(2) NOT NULL PRIMARY KEY, name VARCHAR(100) NOT NULL, sort INTEGER NOT NULL DEFAULT 100, active TINYINT NOT NULL DEFAULT 1', []],
             'lookups' => ['kind VARCHAR(20) NOT NULL, code VARCHAR(30) NOT NULL, label VARCHAR(100) NOT NULL, sort INTEGER NOT NULL DEFAULT 100, active TINYINT NOT NULL DEFAULT 1, PRIMARY KEY (kind, code)', []],
             'reading_set_files' => [$id . ', reading_set_id CHAR(36) NOT NULL, file_id CHAR(36) NOT NULL', ['reading_set_id']],
+            'treatment_files' => [$id . ', treatment_id CHAR(36) NOT NULL, file_id CHAR(36) NOT NULL, created_by VARCHAR(64) NULL, created_at DATETIME NULL', ['treatment_id']],
             'readings' => [$id . ', reading_set_id CHAR(36) NOT NULL, container_id CHAR(36) NOT NULL, location VARCHAR(30) NOT NULL, value DECIMAL(10,2) NOT NULL, meets TINYINT NULL', ['reading_set_id']],
             'signatures' => [$id . ', treatment_id CHAR(36) NOT NULL, role VARCHAR(12) NOT NULL, signer_name VARCHAR(150) NOT NULL, signer_designation VARCHAR(150) NULL, user_id VARCHAR(64) NULL, '
                 . 'image_file_id CHAR(36) NULL, signed_at DATETIME NOT NULL, device VARCHAR(255) NULL, version INTEGER NOT NULL DEFAULT 1', ['treatment_id']],

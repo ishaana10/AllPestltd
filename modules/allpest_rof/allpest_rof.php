@@ -66,6 +66,8 @@ window.apLoadModal = function () {
   function say(t, bad) { var m = $('msg'); m.textContent = t; m.style.color = bad ? '#b91c1c' : ''; }
   function when(s) { return s ? new Date(String(s).replace(' ', 'T') + 'Z').toLocaleString() : ''; }
   function v(x) { return x == null ? '' : esc(x); }
+  // Equilibrium: green at or below 15 %, red above it.
+  function eqBadge(pct) { if (pct == null || pct === '' || !isFinite(Number(pct))) { return ''; } var n = Number(pct); return '<span class="ap-badge ' + (n <= 15 ? 'eq-ok' : 'eq-bad') + '">' + n.toFixed(1) + '%' + (n <= 15 ? ' met' : ' not met') + '</span>'; }
   function lbl(l, inner) { return '<td><span class="lbl">' + l + '</span>' + inner + '</td>'; }
   function post(data) {
     return fetch(API, {method: 'POST', body: new URLSearchParams(data), credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not saved'); } return j; }); });
@@ -131,7 +133,7 @@ window.apLoadModal = function () {
     D.reading_sets.forEach(function (s, si) {
       var by = {}; s.values.forEach(function (x) { (by[x.container_id] = by[x.container_id] || []).push(x.location + ': ' + x.value); });
       var locs = Object.keys(by).map(function (id) { return (multi ? esc(cn[id] || '') + ' ' : '') + by[id].map(esc).join('; '); }).join('<br>');
-      h += '<tr><td>' + v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + when(s.taken_at) + '</td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? v(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + v(s.initials) + '</td></tr>';
+      h += '<tr><td>' + v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + when(s.taken_at) + '</td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? eqBadge(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + v(s.initials) + '</td></tr>';
     });
     if (!D.reading_sets.length) { h += '<tr><td colspan="6" class="ap-muted">No readings recorded yet.</td></tr>'; }
     h += '<tr><td colspan="6"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
@@ -148,6 +150,11 @@ window.apLoadModal = function () {
       (E.signatures.length ? '' : '<tr><td colspan="3" class="ap-muted">Not signed yet. Signing is in the Treatment Workspace.</td></tr>') +
       '<tr><td>Fumigation result</td><td colspan="2">' + E.results.map(function (r) { return v(r.container_no) + ': ' + (r.result ? v(r.result) : 'pending'); }).join('; ') + '</td></tr>' +
       '<tr><td>Government officer if supervised</td><td colspan="2">' + v(E.officer.full_name || '') + (E.officer.designation ? ', ' + v(E.officer.designation) : '') + '</td></tr></table>';
+    var F = (d.F && d.F.attachments) || [];
+    h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section F: Attachments (photos and documents)</th></tr>' +
+      F.map(function (a, i) { return '<tr><td>' + v(a.name) + '</td><td>' + (a.source === 'reading' ? 'taken with a reading' : 'attached') + (a.at ? ' &middot; ' + when(a.at) : '') + '</td><td><button type="button" class="ap-btn alt noprint" data-att="' + i + '">View</button></td></tr>'; }).join('') +
+      (F.length ? '' : '<tr><td colspan="3" class="ap-muted">Nothing attached yet.</td></tr>') +
+      (dis ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><button type="button" class="ap-btn" id="attgo">Upload</button></td></tr>') + '</table>';
     var nextStep = {planned: 'Do the pre-treatment check.', prechecked: 'Apply the gas and record the dose.', dosed: 'Take the start-point readings.', exposure: 'Take exposure readings, then top-up if needed and start ventilation.', ventilating: 'Record the TLV readings, then close the treatment.', closed: 'Sign the record and issue certificates.'}[d.status] || '';
     h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + '</p>';
     h += '<p class="noprint">' + (dis ? '' : '<button class="ap-btn" id="goWork">Record dosing, readings, top-up and TLV</button> ') + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
@@ -159,6 +166,8 @@ window.apLoadModal = function () {
       if (FOLDED[i]) { tb.classList.add('ap-folded'); b.innerHTML = '&#9656;'; }
       b.onclick = function () { var on = tb.classList.toggle('ap-folded'); FOLDED[i] = on; b.innerHTML = on ? '&#9656;' : '&#9662;'; };
     });
+    [].forEach.call(document.querySelectorAll('[data-att]'), function (b) { b.onclick = function () { NuViewer.openList(F.map(function (a) { return {id: a.file_id, base: 'api/allpest/file.php', title: a.name}; }), +b.getAttribute('data-att')); }; });
+    var ag = $('attgo'); if (ag) { ag.onclick = function () { uploadFiles($('attfile').files); }; }
     [].forEach.call(document.querySelectorAll('[data-view]'), function (b) { b.onclick = function () { viewReading(+b.getAttribute('data-view')); }; });
     [].forEach.call(document.querySelectorAll('[data-edit]'), function (b) { b.onclick = function () { openEditor(b.getAttribute('data-edit')); }; });
   }
@@ -171,6 +180,20 @@ window.apLoadModal = function () {
     var body = '<p><strong>' + esc(x.stage) + '</strong> &middot; ' + when(x.taken_at) + '<br>Standard ' + esc(x.standard == null ? 'n/a' : x.standard) + ' g/m3 &middot; equilibrium ' + esc(x.equilibrium_pct == null ? 'n/a' : x.equilibrium_pct) + '% &middot; initials ' + esc(x.initials || '') + '</p>' +
       Object.keys(by).map(function (cid) { return '<p><strong>' + esc(names[cid] || cid.slice(0, 8)) + '</strong><br>' + by[cid].join('<br>') + '</p>'; }).join('') + '<p class="ap-muted">Saved readings cannot be edited.</p>';
     window.apLoadModal().then(function () { window.ApModal.open({title: 'Concentration reading (view only)', body: body, readOnly: true}); }, function () { say('Could not open the reading.', true); });
+  }
+
+  // One upload for the whole record: each file is uploaded, then attached to this record.
+  function uploadFiles(files) {
+    if (!files || !files.length) { say('Choose a file first.', true); return; }
+    say('Uploading...');
+    var p = window.apLoadReadingLibs(), list = [].slice.call(files);
+    list.forEach(function (f) {
+      p = p.then(function () { return /^image\//.test(f.type) ? window.ApCompress.image(f) : f; }).then(function (blob) {
+        var fd = new FormData(); fd.append('purpose', 'other'); fd.append('file', blob, f.name);
+        return fetch('api/allpest/upload.php', {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Upload failed'); } return j; }); });
+      }).then(function (j) { return post({action: 'attach', treatment_id: tid, file_id: j.file_id}); });
+    });
+    p.then(function () { say('Uploaded.'); load(tid); }, function (e) { say(e.message, true); });
   }
 
   function openEditor(sec) {
@@ -302,17 +325,16 @@ window.apLoadModal = function () {
         fld('Standard (g/m3), calculated from the dosage time; change it if the ready reckoner says otherwise', '<input id="m_std" type="number" step="any" inputmode="decimal">') + '<p><button type="button" class="ap-btn alt" id="m_reset">Use the calculated standard</button></p>' +
         '<details id="m_rr" class="ap-card"><summary>Ready reckoner (Table 6)</summary><div id="m_rrb" class="ap-muted">Loading...</div></details>' + rows +
         '<div id="m_sum" class="ap-card"></div><div id="m_eqw">' + fld('Equilibrium (%), start point only', '<input id="m_eq" readonly placeholder="calculated from the readings">') + '</div>' +
-        fld('Photo of the instrument (required)', '<input id="m_photo" type="file" accept="image/*" capture="environment">') + fld('Your initials', '<input id="m_ini" maxlength="10">');
+        fld('Your initials', '<input id="m_ini" maxlength="10">');
       window.ApModal.open({title: 'Add concentration reading', saveLabel: 'Save reading', body: body, onSave: function () {
         var values = {}, empty = false;
         [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { if (i.value.trim() === '') { empty = true; } (values[i.dataset.c] = values[i.dataset.c] || {})[i.dataset.l] = i.value.trim(); });
         if (empty) { return Promise.reject(new Error('Fill in every reading.')); }
-        var file = $('m_photo').files[0]; if (!file) { return Promise.reject(new Error('Take a photo of the instrument.')); }
         if (!val('m_ini').trim()) { return Promise.reject(new Error('Enter your initials.')); }
         if (!val('m_at')) { return Promise.reject(new Error('Enter the time of the reading.')); }
         var std = val('m_std'); if (std === '' ) { return Promise.reject(new Error('Enter the standard.')); }
-        return window.ApCompress.image(file).then(window.ApCompress.toDataUrl).then(function (dataUrl) {
-          var item = {client_uuid: window.ApQueue.uuid(), treatment_id: tid, stage: val('m_stage'), at: new Date(val('m_at')).toISOString(), values: values, initials: val('m_ini').trim(), photos: [dataUrl], file_ids: []};
+        return Promise.resolve().then(function () {
+          var item = {client_uuid: window.ApQueue.uuid(), treatment_id: tid, stage: val('m_stage'), at: new Date(val('m_at')).toISOString(), values: values, initials: val('m_ini').trim(), photos: [], file_ids: []};
           if (dirty) { item.standard = std; }   // only a standard the technician changed is sent; otherwise the server calculates it
           window.ApQueue.enqueue(item);
           return new Promise(function (res, rej) {
@@ -335,7 +357,7 @@ window.apLoadModal = function () {
         [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { var x = parseFloat(String(i.value).replace(',', '.')); i.classList.remove('low', 'ok'); if (isFinite(x) && isFinite(std)) { if (x < std) { i.classList.add('low'); low++; } else { i.classList.add('ok'); } } });
         var lowest = good.length ? Math.min.apply(null, good) : null, eq = good.length > 1 ? ((Math.max.apply(null, good) - Math.min.apply(null, good)) / Math.min.apply(null, good)) * 100 : null;
         if ($('m_eq')) { $('m_eq').value = eq == null || !isFinite(eq) ? '' : eq.toFixed(1); }
-        $('m_sum').innerHTML = good.length ? 'Lowest reading <strong>' + lowest + '</strong> g/m3 against the standard ' + (isFinite(std) ? std.toFixed(1) : 'n/a') + ' &middot; ' + (low ? '<strong>' + low + ' reading(s) below the standard</strong>' : 'all readings meet the standard') + (val('m_stage') === 'start_point' && eq != null && isFinite(eq) ? ' &middot; equilibrium ' + eq.toFixed(1) + '% (must be 15% or less)' : '') : '<span class="ap-muted">Enter the readings to see the checks.</span>';
+        $('m_sum').innerHTML = good.length ? 'Lowest reading <strong>' + lowest + '</strong> g/m3 against the standard ' + (isFinite(std) ? std.toFixed(1) : 'n/a') + ' &middot; ' + (low ? '<strong>' + low + ' reading(s) below the standard</strong>' : 'all readings meet the standard') + (val('m_stage') === 'start_point' && eq != null && isFinite(eq) ? ' &middot; equilibrium ' + eqBadge(eq) + ' (must be 15% or less)' : '') : '<span class="ap-muted">Enter the readings to see the checks.</span>';
       }
       $('m_std').oninput = function () { dirty = true; check(); };
       $('m_reset').onclick = function () { dirty = false; if (calc != null) { $('m_std').value = Number(calc).toFixed(1); } check(); };

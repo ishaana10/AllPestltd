@@ -31,7 +31,7 @@
     if (TEXT.indexOf(e) > -1 || m.indexOf('text/') === 0) return 'text';
     return 'other';
   }
-  function q(spec, extra) { var p = []; if (spec.id) p.push('id=' + encodeURIComponent(spec.id)); else p.push('name=' + encodeURIComponent(spec.name)); return API + '?' + p.concat(extra || []).join('&'); }
+  function q(spec, extra) { var p = []; if (spec.id) p.push('id=' + encodeURIComponent(spec.id)); else p.push('name=' + encodeURIComponent(spec.name)); return (spec.base || API) + '?' + p.concat(extra || []).join('&'); }   // spec.base: another file endpoint with the same contract (All Pest records)
 
   /* ── minimal zip reader (central directory + DecompressionStream) ─────────── */
   async function inflate(u8) {

@@ -119,6 +119,33 @@ final class ApRof
         ApTreatments::audit('treatment.container_edited', $treatmentId, ['consignment' => $consignmentId, 'fields' => array_keys($in), 'user' => $userId]);
     }
 
+    /** Attach an uploaded file to the record (one list for the whole form; viewed for audit and verification). */
+    public static function attach(string $treatmentId, string $fileId, string $userId = ''): void
+    {
+        $db = ApDb::get();
+        $t = $db->fetchOne('SELECT id, locked_at FROM ap_treatments WHERE id = ?', [$treatmentId]);
+        if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
+        if (!empty($t['locked_at'])) { throw new ApLockedException('This record is signed and read-only.'); }
+        if (!$db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$fileId])) { throw new InvalidArgumentException('The file was not uploaded correctly. Upload it again.'); }
+        if ($db->fetchOne('SELECT id FROM ap_treatment_files WHERE treatment_id = ? AND file_id = ?', [$treatmentId, $fileId])) { return; }
+        $db->insert('ap_treatment_files', ['id' => ApId::uuid(), 'treatment_id' => $treatmentId, 'file_id' => $fileId, 'created_by' => $userId, 'created_at' => gmdate('Y-m-d H:i:s')]);
+        ApTreatments::audit('treatment.attachment_added', $treatmentId, ['file' => $fileId, 'user' => $userId]);
+    }
+
+    /** Files on the record: those attached to it, then photos taken with earlier readings. @return array<int,array<string,mixed>> */
+    public static function attachments(string $treatmentId): array
+    {
+        $db = ApDb::get();
+        $out = [];
+        foreach ($db->fetchAll('SELECT tf.file_id, tf.created_at, f.original_name, f.mime, f.bytes FROM ap_treatment_files tf JOIN ap_files f ON f.id = tf.file_id WHERE tf.treatment_id = ? ORDER BY tf.created_at', [$treatmentId]) as $r) {
+            $out[] = ['file_id' => $r['file_id'], 'name' => (string)($r['original_name'] ?: 'file'), 'mime' => (string)$r['mime'], 'size' => (int)$r['bytes'], 'at' => $r['created_at'], 'source' => 'record'];
+        }
+        foreach ($db->fetchAll('SELECT rsf.file_id, rs.taken_at, f.original_name, f.mime, f.bytes FROM ap_reading_set_files rsf JOIN ap_reading_sets rs ON rs.id = rsf.reading_set_id JOIN ap_files f ON f.id = rsf.file_id WHERE rs.treatment_id = ? ORDER BY rs.taken_at', [$treatmentId]) as $r) {
+            $out[] = ['file_id' => $r['file_id'], 'name' => (string)($r['original_name'] ?: 'reading photo'), 'mime' => (string)$r['mime'], 'size' => (int)$r['bytes'], 'at' => $r['taken_at'], 'source' => 'reading'];
+        }
+        return $out;
+    }
+
     /** The whole record in paper order. Values are as stored (UTC times), nothing here is calculated beyond what the template shows. */
     public static function document(string $treatmentId): array
     {
@@ -170,6 +197,7 @@ final class ApRof
                 'serials' => $serials, 'injected_at' => $t['injected_at'], 'start_point_at' => $t['start_point_at'], 'ventilation_at' => $t['ventilation_at'], 'topup_at' => $t['topup_at'], 'topup_g' => $t['topup_g'],
                 'reading_sets' => $sets, 'temperatures' => $temps, 'tlv' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'ppm' => $c['tlv_ppm'], 'at' => $c['tlv_at']], $containers),
             ],
+            'F' => ['attachments' => self::attachments($treatmentId)],
             'E' => ['signatures' => $sigs, 'results' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'result' => $c['result']], $containers), 'officer' => $officer],
         ];
     }

@@ -1,0 +1,97 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/ApTestDb.php';
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTechnicians', 'ApEquipment', 'ApSchedules', 'ApStock', 'ApCountryList', 'ApLookups',
+          'ApStandards', 'ApDose', 'ApReadings', 'ApTemperature', 'ApResult', 'ApTreatments', 'ApRof'] as $c) {
+    require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
+}
+
+/** One attachments list on the record (uploaded once, viewed in the studio viewer for audit) and red/green equilibrium. */
+final class ApRofAttachmentsTest extends TestCase
+{
+    private ApTestDb $db;
+    private string $tid;
+
+    private function src(string $rel): string { return (string)file_get_contents(dirname(__DIR__, 3) . '/' . $rel); }
+
+    protected function setUp(): void
+    {
+        $this->db = new ApTestDb();
+        ApSchema::ensure($this->db);
+        ApDb::set($this->db);
+        ApRequests::setMailer(function (): void {});
+        ApTreatments::setAuditor(function (): void {});
+        $tech = ApTechnicians::create(['full_name' => 'T One', 'registration_no' => 'R1', 'registration_expiry' => '2099-12-31']);
+        $officer = ApTechnicians::addOfficer('J Naidu', 'Biosecurity Officer');
+        $sched = ApSchedules::save(['name' => 'General 48', 'treatment_type' => 'general', 'dose_rate' => 48, 'exposure_hours' => 24, 'min_temp_c' => 21, 'compensation_allowed' => 1, 'topups_allowed' => 1]);
+        $r = ApRequests::submitPublic(['customer_name' => 'PT', 'customer_email' => 'b@example.com', 'site_address' => 'Wharf', 'client_token' => bin2hex(random_bytes(5)),
+            'consignments' => [['container_no' => 'MSKU0000001', 'commodity' => 'Logs', 'stated_volume_m3' => '33.2']]], [], '203.0.113.9');
+        ApRequests::confirm($r['request_id'], [], 'a');
+        $cid = (string)$this->db->fetchOne('SELECT id FROM ap_consignments WHERE request_id = ?', [$r['request_id']])['id'];
+        $this->tid = ApRequests::createTreatment($r['request_id'], [$cid], ['scheduled_start' => '2026-12-10 06:00:00', 'site_lat' => -17.6, 'site_lng' => 177.45, 'technician_id' => $tech, 'officer_id' => $officer,
+            'schedule_id' => $sched, 'rof_type' => 'general', 'enclosure_type' => 'container', 'fumigation_type' => 'ambient']);
+    }
+
+    private function file(string $name): string
+    {
+        $id = ApId::uuid();
+        $this->db->insert('ap_files', ['id' => $id, 'purpose' => 'other', 'original_name' => $name, 'stored_name' => $id . '.jpg', 'mime' => 'image/jpeg', 'bytes' => 1234, 'created_at' => gmdate('Y-m-d H:i:s')]);
+        return $id;
+    }
+
+    public function testAttachmentsAreListedOnTheRecordWithName(): void
+    {
+        $f = $this->file('delivery-note.jpg');
+        ApRof::attach($this->tid, $f, 'u1');
+        $list = ApRof::document($this->tid)['F']['attachments'];
+        $this->assertCount(1, $list);
+        $this->assertSame($f, $list[0]['file_id']);
+        $this->assertSame('delivery-note.jpg', $list[0]['name']);
+        $this->assertSame('record', $list[0]['source']);
+    }
+
+    public function testEarlierReadingPhotosAreStillListed(): void
+    {
+        $f = $this->file('reading.jpg');
+        $rs = ApId::uuid();
+        $this->db->insert('ap_reading_sets', ['id' => $rs, 'treatment_id' => $this->tid, 'client_uuid' => ApId::uuid(), 'stage' => 'start_point', 'taken_at' => '2026-12-10 06:30:00', 'initials' => 'T', 'created_at' => gmdate('Y-m-d H:i:s')]);
+        $this->db->insert('ap_reading_set_files', ['id' => ApId::uuid(), 'reading_set_id' => $rs, 'file_id' => $f]);
+        $list = ApRof::document($this->tid)['F']['attachments'];
+        $this->assertSame('reading', $list[0]['source']);
+    }
+
+    public function testUnknownFileAndLockedRecordAreRefused(): void
+    {
+        $threw = false;
+        try { ApRof::attach($this->tid, ApId::uuid(), 'u1'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'unknown file refused');
+        $this->db->update('ap_treatments', ['locked_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$this->tid]);
+        $threw = false;
+        try { ApRof::attach($this->tid, $this->file('x.jpg'), 'u1'); } catch (ApLockedException $e) { $threw = true; }
+        $this->assertTrue($threw, 'locked record refused');
+    }
+
+    public function testViewerEndpointAndRecordScreenWiring(): void
+    {
+        $api = $this->src('api/allpest/file.php');
+        foreach (['module_bootstrap', 'ApAccess', 'meta', 'Content-Type', 'ApUploads::path'] as $n) { $this->assertTrue(str_contains($api, $n), "file.php has $n"); }
+        $this->assertTrue(str_contains($this->src('api/allpest/rof.php'), "case 'attach'"), 'attach action');
+        $v = $this->src('assets/js/nu-doc-viewer.js');
+        $this->assertTrue(str_contains($v, 'spec.base'), 'the studio viewer can read from another file endpoint');
+        $m = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['NuViewer.openList', 'id="attfile"', "action: 'attach'", 'Section F', 'data-att', 'upload.php'] as $n) { $this->assertTrue(str_contains($m, $n), "record screen has $n"); }
+        $this->assertTrue(!str_contains($m, 'm_photo') , 'no photo field in the reading modal');
+        $this->assertTrue(!str_contains($this->src('assets/js/allpest/rof.js'), 'Take a photo of the instrument'), 'workspace no longer demands a photo');
+    }
+
+    public function testEquilibriumBadgeIsGreenAtOrBelow15AndRedAbove(): void
+    {
+        $m = $this->src('modules/allpest_rof/allpest_rof.php');
+        $this->assertTrue(str_contains($m, 'function eqBadge') && str_contains($m, '<= 15') && str_contains($m, 'eq-ok') && str_contains($m, 'eq-bad'), 'badge helper');
+        $css = $this->src('assets/css/allpest-studio.css');
+        $this->assertTrue(str_contains($css, 'eq-ok') && str_contains($css, 'eq-bad'), 'badge colours');
+    }
+}

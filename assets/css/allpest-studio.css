@@ -54,3 +54,5 @@
 
 .ap-scope .ap-fold { background: transparent; border: 0; cursor: pointer; font-size: 1.1em; padding: 0 .3em; color: inherit; min-height: 0; }
 .ap-scope table.ap-folded tr:not(:first-child) { display: none; }
+.ap-scope .ap-badge.eq-ok{background:#16a34a;color:#fff}
+.ap-scope .ap-badge.eq-bad{background:#dc2626;color:#fff}

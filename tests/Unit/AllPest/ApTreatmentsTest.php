@@ -264,12 +264,13 @@ final class ApTreatmentsTest extends TestCase
         }
     }
 
-    public function testReadingSetWithoutAPhotoIsRejected(): void
+    public function testReadingSetNeedsNoPhoto(): void
     {
         $this->precheck();
         ApTreatments::recordDosing($this->tid, $this->utc('2026-12-10 06:00:00'), 3700.0, $this->lot);
-        $this->expectException(InvalidArgumentException::class);
-        $this->set('nophoto', 'start_point', '2026-12-10 06:30:00', $this->all('45', '45', '45'), []);
+        $r = $this->set('nophoto', 'start_point', '2026-12-10 06:30:00', $this->all('45', '45', '45'), []);
+        $this->assertFalse($r['replayed']);
+        $this->assertSame(0, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_reading_set_files')['n']);
     }
 
     public function testUnknownPhotoIdIsRejected(): void
