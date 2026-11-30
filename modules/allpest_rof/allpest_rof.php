@@ -111,7 +111,7 @@ window.apLoadModal = function () {
       '<tr>' + lbl('Suburb / town / city', v(B.suburb)) + lbl('Country / postcode', v(B.country) + ' ' + v(B.postcode)) + '</tr>' +
       '<tr>' + lbl('Port of loading', v(B.port_of_loading)) + lbl('Order reference', v(B.order_no)) + '</tr>' +
       '<tr><td colspan="2"><span class="lbl">Consignment identification / container numbers</span><table>' + B.containers.map(function (c) {
-        return '<tr><td>' + v(c.container_no) + (c.seal_no ? ' (seal ' + v(c.seal_no) + ')' : '') + '</td><td>' + v(c.commodity) + ' ' + v(c.quantity) + '</td><td>' + v(c.origin) + ' → ' + v(c.destination) + '</td><td>' + v(c.movement) + ' ' + v(c.purpose) + '</td><td>' + (c.stated_volume_m3 ? v(c.stated_volume_m3) + ' m3' : '') + '</td></tr>';
+        return '<tr><td>' + v(c.container_no) + (c.seal_no ? ' (seal ' + v(c.seal_no) + ')' : '') + '</td><td>' + v(c.commodity) + ' ' + v(c.quantity) + '</td><td>' + v(c.origin) + ' → ' + v(c.destination) + '</td><td>' + v(c.movement) + ' ' + v(c.purpose) + '</td></tr>';
       }).join('') + '</table></td></tr></table>';
     h += '<table><tr><th class="sec" colspan="4">Section C: Fumigation details' + edit('C') + '</th></tr>' +
       '<tr>' + lbl('Specified treatment schedule', v(C.schedule.name)) + lbl('Dose rate (g/m3)', v(C.schedule.dose_rate)) + lbl('Exposure period (hrs)', v(C.schedule.exposure_hours)) + lbl('Temperature (°C)', v(C.schedule.min_temp_c)) + '</tr>' +
@@ -186,7 +186,7 @@ window.apLoadModal = function () {
         fld('Commodity', '<input data-k="commodity" value="' + v(c.commodity) + '" maxlength="200">') + fld('Quantity', '<input data-k="quantity" value="' + v(c.quantity) + '" maxlength="80">') +
         fld('Country of origin', countrySelect('m_or' + i, c.origin).replace('<select ', '<select data-k="origin" ')) + fld('Destination country', countrySelect('m_de' + i, c.destination).replace('<select ', '<select data-k="destination" ')) +
         fld('Import or export', listSelect('m_mv' + i, LISTS.movement, c.movement || '').replace('<select ', '<select data-k="movement" ')) + fld('Commercial or personal', listSelect('m_pu' + i, LISTS.purpose, c.purpose || '').replace('<select ', '<select data-k="purpose" ')) +
-        fld('Volume stated on the container (m3)', '<input data-k="stated_volume_m3" type="number" step="any" value="' + v(c.stated_volume_m3) + '">') + fld('Port of loading', '<input data-k="port_of_loading" value="' + v(c.port_of_loading) + '" maxlength="100">') + '</div></fieldset>';
+        fld('Port of loading', '<input data-k="port_of_loading" value="' + v(c.port_of_loading) + '" maxlength="100">') + '</div></fieldset>';
     }).join('');
     window.ApModal.open({title: 'Section B: Job details', saveLabel: 'Save section B', body:
       fld('Description of consignment', '<textarea id="m_desc" rows="2">' + v(B.description) + '</textarea>') +
@@ -206,20 +206,47 @@ window.apLoadModal = function () {
       }});
   }
 
+  // Section C is the one place for the fumigation inputs and their calculation: enclosure or stated volume, dose settings, equipment, forecast, suitability, temperature control.
+  // Saving runs the pre-treatment check on the server (the calculation and the gate stay there), so the record shows the calculated volume, dose rate and dose straight away.
   function editC() {
-    var C = doc.C, per = doc.variant === 'perishable';
-    window.ApModal.open({title: 'Section C: Fumigation details', saveLabel: 'Save section C', body:
-      fld('Other enclosure (describe, only if the type is Other)', '<input id="m_eother" value="' + v(C.enclosure_other) + '">') +
-      '<p><strong>Was the consignment suitable for fumigation?</strong><br>' + yn('m_suitable', C.suitable) + '</p>' + fld('If no, what action was taken?', '<textarea id="m_remedial" rows="2">' + v(C.remedial_action) + '</textarea>') +
-      fld('Min enclosure temp (°C), controlled temperature only', '<input id="m_mintemp" type="number" step="any" value="' + v(C.min_enclosure_temp_c) + '">') + '<p><strong>Heaters used?</strong><br>' + yn('m_heaters', C.heaters_used) + '</p>' +
-      (per ? '<div class="ap-grid">' + fld('Retention rate (%)', '<input id="m_ret" type="number" step="any" value="' + v(C.retention_pct) + '">') + fld('or CT product', '<input id="m_ct" type="number" step="any" value="' + v(C.ct_product) + '">') +
-        fld('Temperature probe location', '<select id="m_probe"><option value="">Choose</option><option value="inside_packaging"' + (C.probe_location === 'inside_packaging' ? ' selected' : '') + '>Inside packaging</option><option value="pulp"' + (C.probe_location === 'pulp' ? ' selected' : '') + '>Inserted into pulp</option></select>') +
-        fld('Load factor maximum (%)', '<input id="m_lmax" type="number" step="any" value="' + v(C.load_factor_max) + '">') + fld('Load factor estimated (%)', '<input id="m_lest" type="number" step="any" value="' + v(C.load_factor_est) + '">') + '</div>' : ''),
-      onSave: function () {
+    return Promise.all([fetch(TAPI + '?id=' + encodeURIComponent(tid), {credentials: 'same-origin'}).then(function (r) { return r.json(); }), fetch('api/allpest/equipment.php', {credentials: 'same-origin'}).then(function (r) { return r.json(); })]).then(function (a) {
+      var T = a[0], EQL = a[1] || [], C = doc.C, per = doc.variant === 'perishable', gate = T.status === 'planned' || T.status === 'prechecked', stated = C.enclosure_type === 'container';
+      var chosen = []; try { chosen = JSON.parse(T.equipment_ids || '[]') || []; } catch (e) { chosen = []; }
+      var dim = function (id, label, val) { return fld(label, '<input id="' + id + '" type="number" step="any" inputmode="decimal" value="' + v(val) + '"' + (gate ? '' : ' disabled') + '>'); };
+      var enclosure = stated
+        ? doc.B.containers.map(function (c) { return fld('Volume stated on ' + v(c.container_no) + ' (m3)', '<input class="m_sv" data-id="' + esc(c.id) + '" type="number" step="any" inputmode="decimal" value="' + v(c.stated_volume_m3) + '"' + (gate ? '' : ' disabled') + '>'); }).join('')
+        : '<div class="ap-grid">' + dim('m_h', 'Height (m)', C.height_m) + dim('m_d', 'Width / depth (m)', C.width_m) + dim('m_l', 'Length (m)', C.length_m) + '</div>';
+      var eq = EQL.map(function (e) { return '<label style="display:block"><input type="checkbox" class="m_eq" value="' + esc(e.id) + '"' + (chosen.indexOf(e.id) >= 0 ? ' checked' : '') + (gate ? '' : ' disabled') + ' style="width:auto;min-height:0"> ' + esc(e.kind) + ' - ' + esc(e.name) + '</label>'; }).join('');
+      var result = C.volume_m3 != null ? '<p class="ap-muted">Last calculation: volume ' + v(C.volume_m3) + ' m3 &middot; dose rate used ' + v(C.dose_rate_used) + ' g/m3 &middot; calculated dose ' + v(C.calculated_dose_g) + ' g &middot; forecast low ' + v(C.forecast_min_c) + ' &deg;C</p>' : '';
+      var body = '<h3>Enclosure and volume</h3><p class="ap-muted">' + esc(C.enclosure_label || '') + (stated ? ': the volume stated on each container is used as it is.' : '.') + '</p>' + fld('Other enclosure (describe, only if the type is Other)', '<input id="m_eother" value="' + v(C.enclosure_other) + '">') + enclosure +
+        '<h3>Dose</h3>' + (gate ? '<div class="ap-grid">' + fld('Increment (g)', '<input id="m_inc" type="number" step="any" value="' + v(T.increment_g == null ? 1 : T.increment_g) + '">') + '</div>' +
+          '<label><input type="checkbox" id="m_chl"' + (C.chloropicrin ? ' checked' : '') + ' style="width:auto;min-height:0"> Chloropicrin added</label><br><label><input type="checkbox" id="m_wg"' + (Number(T.whole_gram) === 1 ? ' checked' : '') + ' style="width:auto;min-height:0"> Round to whole grams</label>' : '') + result +
+        (gate ? '<h3>Equipment used</h3>' + eq + '<h3>Forecast minimum temperature</h3><label><input type="radio" name="m_fc" value="auto" checked style="width:auto;min-height:0"> Fetch the forecast automatically</label><br><label><input type="radio" name="m_fc" value="manual" style="width:auto;min-height:0"> Enter it myself</label>' +
+          '<div id="m_man" hidden>' + fld('Lowest forecast temperature (&deg;C)', '<input id="m_mt" type="number" step="any">') + fld('Where it came from', '<input id="m_mn">') + '</div>' : '') +
+        '<h3>Suitability and temperature control</h3><p><strong>Was the consignment suitable for fumigation?</strong><br>' + yn('m_suitable', C.suitable) + '</p>' + fld('If no, what action was taken?', '<textarea id="m_remedial" rows="2">' + v(C.remedial_action) + '</textarea>') +
+        fld('Min enclosure temp (&deg;C), controlled temperature only', '<input id="m_mintemp" type="number" step="any" value="' + v(C.min_enclosure_temp_c) + '">') + '<p><strong>Heaters used?</strong><br>' + yn('m_heaters', C.heaters_used) + '</p>' +
+        (per ? '<h3>Perishable details</h3><div class="ap-grid">' + fld('Retention rate (%)', '<input id="m_ret" type="number" step="any" value="' + v(C.retention_pct) + '">') + fld('or CT product', '<input id="m_ct" type="number" step="any" value="' + v(C.ct_product) + '">') +
+          fld('Temperature probe location', '<select id="m_probe"><option value="">Choose</option><option value="inside_packaging"' + (C.probe_location === 'inside_packaging' ? ' selected' : '') + '>Inside packaging</option><option value="pulp"' + (C.probe_location === 'pulp' ? ' selected' : '') + '>Inserted into pulp</option></select>') +
+          fld('Load factor maximum (%)', '<input id="m_lmax" type="number" step="any" value="' + v(C.load_factor_max) + '">') + fld('Load factor estimated (%)', '<input id="m_lest" type="number" step="any" value="' + v(C.load_factor_est) + '">') + '</div>' : '');
+      window.ApModal.open({title: 'Section C: Fumigation details', saveLabel: gate ? 'Save and calculate' : 'Save section C', body: body, onSave: function () {
         var f = {enclosure_other: val('m_eother'), remedial_action: val('m_remedial'), suitable: radio('m_suitable'), heaters_used: radio('m_heaters'), min_enclosure_temp_c: val('m_mintemp')};
         if (per) { f.retention_pct = val('m_ret'); f.ct_product = val('m_ct'); f.probe_location = val('m_probe'); f.load_factor_max = val('m_lmax'); f.load_factor_est = val('m_lest'); }
-        return post({action: 'details', treatment_id: tid, fields: JSON.stringify(f)}).then(saved);
+        var p = post({action: 'details', treatment_id: tid, fields: JSON.stringify(f)});
+        if (gate) {
+          p = p.then(function () {
+            var sv = {}; [].forEach.call(document.querySelectorAll('.m_sv'), function (x) { sv[x.dataset.id] = x.value; });
+            var manual = document.querySelector('input[name=m_fc]:checked').value === 'manual';
+            var input = {height_m: stated ? '' : val('m_h'), depth_m: stated ? '' : val('m_d'), length_m: stated ? '' : val('m_l'), stated_volumes: sv, increment: val('m_inc'), chloropicrin: $('m_chl').checked, whole_gram: $('m_wg').checked,
+              equipment_ids: [].map.call(document.querySelectorAll('.m_eq:checked'), function (x) { return x.value; }), forecast: manual ? {manual_min_c: parseFloat(val('m_mt')), source_note: val('m_mn')} : 'auto'};
+            return tpost({action: 'precheck', input: JSON.stringify(input)}).then(function (r) {
+              if (r.blocked && r.blocked.length) { throw new Error('Saved, but the check is not passed: ' + r.blocked.join(' ')); }
+            });
+          });
+        }
+        return p.then(saved);
       }});
+      [].forEach.call(document.querySelectorAll('input[name=m_fc]'), function (r) { r.onchange = function () { $('m_man').hidden = this.value !== 'manual' || !this.checked; }; });
+    });
   }
 
   function tpost(data) {

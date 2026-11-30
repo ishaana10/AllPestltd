@@ -109,9 +109,9 @@ final class ApStatedVolumeTest extends TestCase
 
     public function testPreCheckScreenAsksForTheStatedVolumeOfUnsheetedContainers(): void
     {
-        $js = (string)file_get_contents(dirname(__DIR__, 3) . '/assets/js/allpest/rof.js');
+        $js = (string)file_get_contents(dirname(__DIR__, 3) . '/modules/allpest_rof/allpest_rof.php'); // Section C of the record is where the check's inputs are entered
         $api = (string)file_get_contents(dirname(__DIR__, 3) . '/api/allpest/treatments.php');
-        $this->assertTrue(str_contains($js, "T.enclosure_type === 'container'") && str_contains($js, 'Volume stated on') && str_contains($js, 'stated_volumes'));
+        $this->assertTrue(str_contains($js, "C.enclosure_type === 'container'") && str_contains($js, 'Volume stated on') && str_contains($js, 'stated_volumes'));
         $this->assertTrue(str_contains($api, 'c.stated_volume_m3'), 'the screen is given the stated volume to pre-fill');
     }
 }

@@ -121,4 +121,16 @@ final class ApRofModalTest extends TestCase
         $this->assertTrue(str_contains($s, "val('m_stage') !== 'start_point'"), 'equilibrium field only for the start reading');
         $this->assertTrue(str_contains($s, "d.status === 'ventilating'"), 'TLV entry only at the end (ventilating)');
     }
+
+    public function testSectionCIsTheOnePlaceForTheCheckInputsAndSectionBHasNoVolume(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        $a = strpos($s, 'function editB'); $b = strpos($s, 'function editC'); $bb = substr($s, $a, $b - $a);
+        $this->assertTrue(!str_contains($bb, 'stated_volume_m3'), 'Section B no longer carries the stated volume');
+        $c = substr($s, $b, strpos($s, 'function tpost') - $b);
+        foreach (["action: 'precheck'", 'm_inc', 'm_chl', 'm_eq', 'm_fc', 'm_sv', 'm_h', 'Save and calculate', 'm_suitable', 'm_heaters'] as $n) { $this->assertTrue(str_contains($c, $n), "Section C modal has $n"); }
+        $w = $this->src('assets/js/allpest/rof.js');
+        $this->assertTrue(!str_contains($w, "action: 'precheck'") && str_contains($w, 'goC'), 'the workspace no longer collects the check inputs');
+        $this->assertTrue(!str_contains($s . $w, 'locked_calc') , 'no lock mode added');
+    }
 }
