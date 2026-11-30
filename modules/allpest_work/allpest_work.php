@@ -30,7 +30,7 @@ $jsVer = max((int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/rof.js'), 
     <div class="ap-card"><div id="head"></div><p id="queue" class="ap-muted"></p><div id="locked" class="ap-alert" hidden></div></div>
     <div class="ap-card" id="s_pre" hidden><h2>1. Pre-treatment check</h2><div id="pre"></div></div>
     <div class="ap-card" id="s_dose" hidden><h2>2. Apply the gas</h2><div id="dose"></div></div>
-    <div class="ap-card" id="s_read" hidden><h2>3. Gas readings</h2><div id="read"></div></div>
+    <div class="ap-card" id="s_read" hidden><h2>3. Gas readings</h2><div id="readsaved"></div><button type="button" class="ap-btn" id="readopen" hidden>Record readings</button><div id="read"></div></div>
     <div class="ap-card" id="s_end" hidden><h2>4. Top-up, ventilation and TLV</h2><div id="end"></div></div>
     <div id="s_sign" data-admin="<?php echo $isAdmin ? 1 : 0; ?>" hidden>
       <div class="ap-card"><h2>5. Signing</h2><div id="state"></div></div>
