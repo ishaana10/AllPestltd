@@ -31,4 +31,10 @@ final class ApReadingsModalTest extends TestCase
         $this->assertTrue(str_contains($s, 'function correct'), 'ApSigning::correct exists');
         $this->assertTrue(str_contains($s, 'reason'), 'a reason is required');
     }
+
+    public function testEveryWorkspaceStepOpensInAModal(): void
+    {
+        $js = $this->src('assets/js/allpest/rof.js');
+        foreach (["stepModal('s_pre'", "stepModal('s_dose'", "stepModal('s_end'", 'function stepModal'] as $n) { $this->assertTrue(str_contains($js, $n), "rof.js has $n"); }
+    }
 }
