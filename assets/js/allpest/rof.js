@@ -45,31 +45,13 @@
     btn.onclick = function () { body.hidden = false; ApModal.open({ title: title, body: body, onClose: function () { body.hidden = true; } }); };
   }
 
+  // The inputs of the pre-treatment check are entered in Section C of the record of fumigation. Here the result is shown and the record is opened there.
   function renderPre() {
-    var eq = EQ.map(function (e) { return '<label style="display:block"><input type="checkbox" class="eq" value="' + U.esc(e.id) + '" style="width:auto;min-height:0"> ' + U.esc(e.kind) + ' - ' + U.esc(e.name) + '</label>'; }).join('');
-    var stated = T.enclosure_type === 'container';
-    var dims = stated
-      ? T.containers.map(function (c) { return '<label class="ap-field"><span>Volume stated on ' + U.esc(tcName(c)) + ' (m3)</span><input class="sv" data-id="' + U.esc(c.id) + '" type="number" step="any" inputmode="decimal" value="' + U.esc(c.stated_volume_m3 == null ? '' : c.stated_volume_m3) + '"></label>'; }).join('')
-      : '<label class="ap-field"><span>Height (m)</span><input id="h" type="number" step="any" inputmode="decimal"></label><label class="ap-field"><span>Depth (m)</span><input id="d" type="number" step="any" inputmode="decimal"></label><label class="ap-field"><span>Length (m)</span><input id="l" type="number" step="any" inputmode="decimal"></label>';
-    $('pre').innerHTML = '<div class="ap-grid">' + dims + '<label class="ap-field"><span>Increment (g)</span><input id="inc" type="number" step="any" value="1" inputmode="decimal"></label></div>' +
-      '<label><input type="checkbox" id="chl" style="width:auto;min-height:0"> Chloropicrin added</label><br><label><input type="checkbox" id="wg" style="width:auto;min-height:0"> Round to whole grams</label>' +
-      '<h2>Equipment used</h2>' + eq + '<h2>Forecast</h2><label><input type="radio" name="fc" value="auto" checked style="width:auto;min-height:0"> Fetch the forecast automatically</label><br><label><input type="radio" name="fc" value="manual" style="width:auto;min-height:0"> Enter it myself</label>' +
-      '<div id="man" hidden><label class="ap-field"><span>Lowest forecast temperature (C)</span><input id="mt" type="number" step="any"></label><label class="ap-field"><span>Where it came from</span><input id="mn"></label></div>' +
-      '<button class="ap-btn" id="go">Run the check</button><div id="pr"></div>';
-    document.querySelectorAll('input[name=fc]').forEach(function (r) { r.onchange = function () { $('man').hidden = this.value !== 'manual' || !this.checked; }; });
-    $('go').onclick = function () {
-      var manual = document.querySelector('input[name=fc]:checked').value === 'manual';
-      var sv = {}; [].forEach.call(document.querySelectorAll('.sv'), function (x) { sv[x.dataset.id] = x.value; });
-      var input = { height_m: $('h') ? $('h').value : '', depth_m: $('d') ? $('d').value : '', length_m: $('l') ? $('l').value : '', stated_volumes: sv, increment: $('inc').value, chloropicrin: $('chl').checked, whole_gram: $('wg').checked,
-        equipment_ids: [].map.call(document.querySelectorAll('.eq:checked'), function (x) { return x.value; }),
-        forecast: manual ? { manual_min_c: parseFloat($('mt').value), source_note: $('mn').value } : 'auto' };
-      post({ action: 'precheck', input: JSON.stringify(input) }).then(function (r) {
-        var blocked = r.blocked && r.blocked.length;
-        $('pr').innerHTML = '<p>Volume ' + U.esc(r.volume_m3) + ' m3 &middot; dose rate ' + U.esc(r.dose_rate_used) + ' g/m3 &middot; <strong>dose ' + U.esc(r.rounded_dose_g) + ' g</strong> &middot; forecast low ' + U.esc(r.forecast_min_c) + ' C</p>' +
-          (blocked ? r.blocked.map(function (b) { return '<div class="ap-alert">' + U.esc(b) + '</div>'; }).join('') : '<p>Ready to dose.</p>');
-        if (!blocked) { reload(); }
-      }, U.fail);
-    };
+    var done = T.status === 'prechecked', w = T.dose_g != null;
+    $('pre').innerHTML = (w ? '<p>Volume <strong>' + U.esc(T.volume_m3) + ' m3</strong> &middot; dose rate ' + U.esc(T.dose_rate_used) + ' g/m3 &middot; <strong>dose ' + U.esc(T.dose_g) + ' g</strong> &middot; forecast low ' + U.esc(T.forecast_min_c) + ' C</p>' : '<p class="ap-muted">Not calculated yet.</p>') +
+      (done ? '<p>The check is passed. Ready to dose.</p>' : '<div class="ap-alert">Enter the enclosure or stated volume, dose settings, equipment and forecast in Section C of the record of fumigation. Saving it runs the check.</div>') +
+      '<button class="ap-btn" id="goC">Open Section C of the record</button>';
+    $('goC').onclick = function () { window.AP_ROF_NEXT = id; NuApp.loadModule('allpest_rof'); };
   }
 
   function renderDose() {
