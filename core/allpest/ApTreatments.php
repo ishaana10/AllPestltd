@@ -305,7 +305,7 @@ final class ApTreatments
         }
         $eqOk = $eqPct !== null && ApReadings::isEquilibrium(array_values($flat));
         $topUpDone = $t['topup_at'] !== null;
-        $eqRequired = $stage === 'start_point' || !$topUpDone;
+        $eqRequired = $stage === 'start_point';   // mid and end point readings need no equilibrium check
 
         $containers = [];
         $containerMeets = [];
@@ -320,7 +320,7 @@ final class ApTreatments
         }
         $verdict = [
             'stage' => $stage, 'standard' => $standard, 'calculatedStandard' => $calculatedStandard, 'standardOverridden' => $overridden, 'hoursSinceStartPoint' => $hours, 'allMeet' => $eval['allMeet'], 'belowLocations' => $eval['belowLocations'],
-            'lowest' => $eval['lowest'], 'equilibriumPct' => $eqPct, 'equilibriumOk' => $eqOk, 'equilibriumRequired' => $eqRequired,
+            'lowest' => $eval['lowest'], 'equilibriumPct' => $stage === 'start_point' ? $eqPct : null, 'equilibriumOk' => $eqOk, 'equilibriumRequired' => $eqRequired,
             'containers' => $containers, 'containerMeets' => $containerMeets,
         ];
         if ($stage === 'start_point') {
@@ -333,7 +333,7 @@ final class ApTreatments
             $permit = ApResult::endOfExposureTopUp((int)$sched['topups_allowed'] === 1 && $band !== null, $topUpDone, $eval['lowest'], $standard, $band ? $band['min'] : INF);
             $allowed = $stage === 'end_exposure' && $permit['allowed'];
             $grams = 0.0;
-            if ($allowed) { $grams = ApDose::topUpGrams($volume, $band['max'], $eval['lowest'], $mb); }
+            if ($permit['allowed']) { $grams = ApDose::topUpGrams($volume, $band['max'], $eval['lowest'], $mb); }   // also worked out at the midpoint so the technician can see it; it is recorded at the end point
             $verdict['topUp'] = ['possible' => $eval['topUpPossible'], 'allowed' => $allowed, 'extensionHours' => $allowed ? $permit['extensionHours'] : 0.0, 'grams' => $grams];
         }
 
@@ -342,7 +342,7 @@ final class ApTreatments
         try {
             $db->insert('ap_reading_sets', [
                 'id' => $setId, 'treatment_id' => $treatmentId, 'client_uuid' => $clientUuid, 'stage' => $stage, 'taken_at' => self::utcString($at), 'initials' => $initials,
-                'standard' => $standard, 'equilibrium_pct' => $eqPct, 'result_json' => json_encode($verdict), 'created_by' => (string)$t['technician_id'], 'created_at' => gmdate('Y-m-d H:i:s'),
+                'standard' => $standard, 'equilibrium_pct' => $stage === 'start_point' ? $eqPct : null, 'result_json' => json_encode($verdict), 'created_by' => (string)$t['technician_id'], 'created_at' => gmdate('Y-m-d H:i:s'),
             ]);
             foreach ($containers as $cid => $locs) {
                 foreach ($locs as $label => $r) {
