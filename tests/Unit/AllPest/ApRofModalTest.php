@@ -172,4 +172,10 @@ final class ApRofModalTest extends TestCase
         foreach (['not permitted at this hour', 'whenD(', 'function topUpNote', 'TOP-UP IS PERMITTED', 'FAILED fumigation'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
         $this->assertFalse(str_contains($s, 'when(e.toISOString())'), 'no double Z date');
     }
+
+    public function testExtensionRuleIsShown(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['extended by 4 hours', 'still below the initial end point standard', 'end_standard'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
+    }
 }
