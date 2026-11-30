@@ -91,4 +91,15 @@ final class ApRofModalTest extends TestCase
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
         $this->assertTrue(str_contains($s, 'lookups_public.php') && str_contains($s, 'countrySelect'), 'country dropdown is fed from the list');
     }
+
+    public function testEditButtonsAreWiredInsideRenderAndNoStaleCodeRemains(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        $a = strpos($s, 'function render()'); $b = strpos($s, 'function openEditor');
+        $seg = substr($s, $a, $b - $a);
+        $this->assertTrue(str_contains($seg, "querySelectorAll('[data-edit]')"), 'handlers are attached inside render()');
+        $this->assertTrue(substr_count($seg, "$('doc').innerHTML = h") === 1, 'render writes the page once');
+        $this->assertTrue(!str_contains($s, 'saveDetails') && !str_contains($s, 'saveDet'), 'old inline save code is gone');
+        $this->assertTrue(substr_count($s, 'function radio') === 1, 'one radio helper');
+    }
 }

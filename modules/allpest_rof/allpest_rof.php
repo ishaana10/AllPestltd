@@ -145,19 +145,6 @@ window.apLoadModal = function () {
     $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('newcard').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
     var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }
-    var sd = $('saveDet'); if (sd) { sd.onclick = saveDetails; }
-    var at = $('addTemp'); if (at) { at.onclick = addTemp; }
-  }
-  function radio(n) { var el = document.querySelector('input[name="' + n + '"]:checked'); return el ? el.value : ''; }
-  function saveDetails() {
-    var f = {consignment_description: $('f_consignment_description').value, loc_street: $('f_loc_street').value, loc_suburb: $('f_loc_suburb').value, loc_country: $('f_loc_country').value, loc_postcode: $('f_loc_postcode').value, port_of_loading: $('f_port_of_loading').value,
-      target_other: $('f_target_other').value, enclosure_other: $('f_enclosure_other').value, remedial_action: $('f_remedial_action').value, suitable: radio('f_suitable'), heaters_used: radio('f_heaters_used'),
-      min_enclosure_temp_c: $('f_min_enclosure_temp_c').value, target_of_fumigation: Array.prototype.map.call(document.querySelectorAll('.tg:checked'), function (c) { return c.value; })};
-    h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + '</p>';
-    h += '<p class="noprint">' + (dis ? '' : '<button class="ap-btn" id="goWork">Record dosing, readings, top-up and TLV</button> ') + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
-    $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('newcard').hidden = true; $('bar').hidden = false;
-    var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
-    var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }
     [].forEach.call(document.querySelectorAll('[data-edit]'), function (b) { b.onclick = function () { openEditor(b.getAttribute('data-edit')); }; });
   }
 
