@@ -55,6 +55,14 @@ final class ApRofListTest extends TestCase
         $this->assertSame(1, ApRof::listRecords(true, '', $ref, '', 1, 20)['total']);
     }
 
+    public function testListShowsAndSearchesContainerNumbers(): void
+    {
+        $rows = ApRof::listRecords(true, '', '', '', 1, 20)['rows'];
+        $this->assertSame('MSKU0000013', $rows[0]['container_nos']);
+        $this->assertSame(1, ApRof::listRecords(true, '', 'TCLU7654321', '', 1, 20)['total']);
+        $this->assertTrue(str_contains((string)file_get_contents(__DIR__ . '/../../../modules/allpest_rof/allpest_rof.php'), '<th align="left">Container no.</th>'));
+    }
+
     public function testListFiltersByStatusAndTreatsPercentSignsLiterally(): void
     {
         $this->assertSame(3, ApRof::listRecords(true, '', '', 'planned', 1, 20)['total']);

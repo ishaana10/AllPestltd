@@ -25,7 +25,7 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
   <div class="ap-card noprint" id="pick">
     <p><button class="ap-btn" id="newbtn" type="button">+ New fumigation</button></p>
     <div class="ap-grid">
-      <label class="ap-field"><span>Search</span><input id="q" type="search" placeholder="Reference, client or site"></label>
+      <label class="ap-field"><span>Search</span><input id="q" type="search" placeholder="Reference, client, site or container no."></label>
       <label class="ap-field"><span>Status</span><select id="stf"><option value="">All</option><option value="planned">Planned</option><option value="prechecked">Checked</option><option value="dosed">Dosed</option><option value="exposure">Exposure</option><option value="ventilating">Ventilating</option><option value="closed">Closed</option></select></label>
     </div>
     <div id="mine">Loading…</div>
@@ -452,8 +452,8 @@ window.apLoadModal = function () {
     var url = TAPI + '?list=1&page=' + page + '&per=' + PER + '&q=' + encodeURIComponent($('q').value) + '&status=' + encodeURIComponent($('stf').value);
     fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
       var rows = j.rows || [], pages = Math.max(1, Math.ceil((j.total || 0) / PER));
-      $('mine').innerHTML = rows.length ? '<table style="width:100%;border-collapse:collapse"><tr><th align="left">Reference</th><th align="left">Client</th><th align="left">Site</th><th align="left">Type</th><th align="left">Status</th><th align="left">Planned start</th></tr>' +
-        rows.map(function (t) { return '<tr><td><a href="#" data-id="' + esc(t.id) + '"><strong>' + esc(t.reference) + '</strong></a></td><td>' + esc(t.customer_name) + '</td><td>' + esc(t.site_address) + '</td><td>' + esc(t.rof_type) + '</td><td><span class="ap-badge">' + esc(t.status) + '</span></td><td>' + esc(when(t.scheduled_start)) + '</td></tr>'; }).join('') + '</table>' : '<p class="ap-muted">No records match.</p>';
+      $('mine').innerHTML = rows.length ? '<table style="width:100%;border-collapse:collapse"><tr><th align="left">Reference</th><th align="left">Client</th><th align="left">Site</th><th align="left">Container no.</th><th align="left">Type</th><th align="left">Status</th><th align="left">Planned start</th></tr>' +
+        rows.map(function (t) { return '<tr><td><a href="#" data-id="' + esc(t.id) + '"><strong>' + esc(t.reference) + '</strong></a></td><td>' + esc(t.customer_name) + '</td><td>' + esc(t.site_address) + '</td><td>' + esc(t.container_nos || '') + '</td><td>' + esc(t.rof_type) + '</td><td><span class="ap-badge">' + esc(t.status) + '</span></td><td>' + esc(when(t.scheduled_start)) + '</td></tr>'; }).join('') + '</table>' : '<p class="ap-muted">No records match.</p>';
       $('pginfo').textContent = 'Page ' + page + ' of ' + pages + ' (' + (j.total || 0) + ' records)';
       $('pgprev').disabled = page <= 1; $('pgnext').disabled = page >= pages;
     }).catch(function () { say('Could not load the records.', true); });
