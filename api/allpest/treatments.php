@@ -92,6 +92,10 @@ try {
             $values = json_decode((string)($_POST['values'] ?? ''), true);
             echo json_encode(ApTreatments::recordReadingSet($tid, (string)($_POST['client_uuid'] ?? ''), (string)($_POST['stage'] ?? ''), $when('at'), is_array($values) ? $values : [], (array)($_POST['file_ids'] ?? []), (string)($_POST['initials'] ?? ''), (isset($_POST['standard']) && trim((string)$_POST['standard']) !== '') ? ApNum::strict($_POST['standard'], 'Standard') : null));
             break;
+        case 'applied':
+            ApTreatments::updateApplied($tid, $when('injected_at'), ApNum::strict($_POST['grams'] ?? '', 'Grams'), (string)($_POST['lot_id'] ?? ''), (string)($_SESSION['nu_user_id'] ?? ''));
+            echo json_encode(['ok' => true]);
+            break;
         case 'topup':
             ApTreatments::recordTopUp($tid, $when('at'), ApNum::strict($_POST['grams'] ?? '', 'Grams'), (string)($_POST['lot_id'] ?? ''));
             echo json_encode(['ok' => true]);

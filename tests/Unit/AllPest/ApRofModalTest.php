@@ -138,11 +138,11 @@ final class ApRofModalTest extends TestCase
     {
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
         $a = strpos($s, 'Section C: Fumigation details'); $hdr = substr($s, $a, 700);
-        $this->assertTrue(str_contains($hdr, 'EDIT_ATTR.P') && str_contains($hdr, 'Methyl bromide applied') && !str_contains($hdr, 'EDIT_ATTR.R'), 'Section C header has the applied-amount button and not the reading button');
+        $this->assertTrue(str_contains($hdr, 'EDIT_ATTR.P') && str_contains($hdr, 'Methyl bromide applied') && !str_contains($hdr, 'EDIT_ATTR.R') && !str_contains($hdr, "prechecked' ?"), 'Section C header has the applied-amount button and not the reading button');
         $dp = strpos($s, 'Section D: Concentration'); $d = substr($s, $dp - 900, 1000);
         $this->assertTrue(str_contains($d, 'EDIT_ATTR.R') && str_contains($d, 'Add concentration reading'), 'the reading button is in Section D');
         $this->assertTrue(str_contains($s, "lbl('Time applied'"), 'applied time is shown in Section C');
-        foreach (['function addDose', "action: 'dose'", 'm_std', 'dirty', 'reckoner.php', '&at=', 'm_reset', 'Lowest reading'] as $n) { $this->assertTrue(str_contains($s, $n), "modal has $n"); }
+        foreach (['function addDose', "action: 'applied'", 'm_std', 'dirty', 'reckoner.php', '&at=', 'm_reset', 'Lowest reading'] as $n) { $this->assertTrue(str_contains($s, $n), "modal has $n"); }
         $q = $this->src('assets/js/allpest/queue.js');
         $this->assertTrue(str_contains($q, "append('standard'"), 'an edited standard is sent with the reading');
         $api = $this->src('api/allpest/treatments.php');
