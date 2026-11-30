@@ -102,4 +102,10 @@ final class ApRofModalTest extends TestCase
         $this->assertTrue(!str_contains($s, 'saveDetails') && !str_contains($s, 'saveDet'), 'old inline save code is gone');
         $this->assertTrue(substr_count($s, 'function radio') === 1, 'one radio helper');
     }
+
+    public function testSavedReadingsOpenInAReadOnlyModalOnTheRecord(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        $this->assertTrue(str_contains($s, 'data-view=') && str_contains($s, 'function viewReading') && str_contains($s, 'readOnly: true'), 'reading sets have a View button opening a read-only modal');
+    }
 }
