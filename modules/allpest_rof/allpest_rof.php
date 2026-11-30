@@ -18,7 +18,7 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
 .ap-scope .rof table{width:100%;border-collapse:collapse;margin:0 0 12px}.ap-scope .rof td,.ap-scope .rof th{border:1px solid #94a3b8;padding:5px 7px;vertical-align:top;font-size:13px}
 .ap-scope .rof th.sec{background:#e2e8f0;text-align:left}.ap-scope .rof .lbl{color:#475569;font-size:11px;display:block}.ap-scope .rof input,.ap-scope .rof select,.ap-scope .rof textarea{width:100%;box-sizing:border-box}
 .ap-scope .rof input[type=checkbox],.ap-scope .rof input[type=radio]{width:auto}.ap-scope .rof .ro{background:#f8fafc}
-@media print{.ap-scope .noprint{display:none!important}}
+@media print{.ap-scope .noprint{display:none!important}.ap-scope table.ap-folded tr:not(:first-child){display:table-row!important}}
 </style>
 <div class="ap-scope">
   <h1>Record of fumigation</h1>
@@ -75,6 +75,7 @@ window.apLoadModal = function () {
     fetch(API + '?id=' + encodeURIComponent(id), {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not found'); } return j; }); })
       .then(function (d) { doc = d; render(); }).catch(function (e) { say(e.message, true); });
   }
+  var FOLDED = {};   // which sections are minimised, kept while the record is open
   var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', P: 'data-edit="P"'};
   var LISTS = {countries: [], movement: [], purpose: []};
   function loadLists() {
@@ -104,8 +105,8 @@ window.apLoadModal = function () {
     var targets = {commodity: 'Commodity', container: 'Container', packaging: 'Packaging', other: 'Other'};
     var encs = {sheeted: 'Sheeted enclosure', chamber: 'Fumigation chamber', container: 'Un-sheeted container(s)', container_stack: 'Stack of containers under sheet', other: 'Other'};
     h += '<h2>' + esc(d.title) + '</h2>' + (dis ? '<p class="ap-alert">This record is signed and read-only.</p>' : '<p class="ap-muted noprint">Use the Edit buttons to change a section. Everything stays editable until the record is signed.</p>');
-    h += '<table><tr><th class="sec" colspan="2">Section A: Fumigator in charge</th></tr><tr>' + lbl('Full name', v(A.full_name)) + lbl('Accreditation number', v(A.accreditation_no)) + '</tr></table>';
-    h += '<table><tr><th class="sec" colspan="2">Section B: Job details' + edit('B') + '</th></tr><tr>' + lbl('Treatment provider ID', v(B.provider_id)) + lbl('Client name / details', '<span style="white-space:pre-line">' + v(B.client) + '</span>') + '</tr>' +
+    h += '<table><tr><th class="sec" colspan="2"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section A: Fumigator in charge</th></tr><tr>' + lbl('Full name', v(A.full_name)) + lbl('Accreditation number', v(A.accreditation_no)) + '</tr></table>';
+    h += '<table><tr><th class="sec" colspan="2"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section B: Job details' + edit('B') + '</th></tr><tr>' + lbl('Treatment provider ID', v(B.provider_id)) + lbl('Client name / details', '<span style="white-space:pre-line">' + v(B.client) + '</span>') + '</tr>' +
       '<tr>' + lbl('Job identification number (this record)', v(B.job_no)) + lbl('Description of consignment', '<span style="white-space:pre-line">' + v(B.description) + '</span>') + '</tr>' +
       '<tr>' + lbl('Street address', v(B.street)) + lbl('Target of fumigation', Object.keys(targets).map(function (k) { return box(B.targets.indexOf(k) >= 0, targets[k] + (k === 'other' && B.target_other ? ': ' + B.target_other : '')); }).join('  ')) + '</tr>' +
       '<tr>' + lbl('Suburb / town / city', v(B.suburb)) + lbl('Country / postcode', v(B.country) + ' ' + v(B.postcode)) + '</tr>' +
@@ -113,7 +114,7 @@ window.apLoadModal = function () {
       '<tr><td colspan="2"><span class="lbl">Consignment identification / container numbers</span><table>' + B.containers.map(function (c) {
         return '<tr><td>' + v(c.container_no) + (c.seal_no ? ' (seal ' + v(c.seal_no) + ')' : '') + '</td><td>' + v(c.commodity) + ' ' + v(c.quantity) + '</td><td>' + v(c.origin) + ' → ' + v(c.destination) + '</td><td>' + v(c.movement) + ' ' + v(c.purpose) + '</td></tr>';
       }).join('') + '</table></td></tr></table>';
-    h += '<table><tr><th class="sec" colspan="4">Section C: Fumigation details' + edit('C') + (!dis ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.P + '>Methyl bromide applied</button>' : '') + '</th></tr>' +
+    h += '<table><tr><th class="sec" colspan="4"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section C: Fumigation details' + edit('C') + (!dis ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.P + '>Gas applied</button>' : '') + '</th></tr>' +
       '<tr>' + lbl('Specified treatment schedule', v(C.schedule.name)) + lbl('Dose rate (g/m3)', v(C.schedule.dose_rate)) + lbl('Exposure period (hrs)', v(C.schedule.exposure_hours)) + lbl('Temperature (°C)', v(C.schedule.min_temp_c)) + '</tr>' +
       '<tr>' + lbl('Enclosure type', esc(encs[C.enclosure_type] || '') + (C.enclosure_other ? ': ' + v(C.enclosure_other) : '')) + lbl('Length / height / width (m)', v(C.length_m) + ' / ' + v(C.height_m) + ' / ' + v(C.width_m)) + lbl('Total volume (m3)', v(C.volume_m3)) + '<td></td></tr>' +
       '<tr>' + lbl('Was the consignment suitable for fumigation?', C.suitable === 1 ? 'Yes' : (C.suitable === 0 ? 'No' : '')) + lbl('If no, what action?', v(C.remedial_action)) + lbl('Dose rate used (g/m3)', v(C.dose_rate_used)) + lbl('Calculated dose (g)', v(C.calculated_dose_g)) + '</tr>' +
@@ -124,7 +125,7 @@ window.apLoadModal = function () {
     var multi = B.containers.length > 1, cn = {}; B.containers.forEach(function (c) { cn[c.id] = c.container_no; });
     var canRead = !dis && (d.status === 'dosed' || d.status === 'exposure'), canTlv = !dis && d.status === 'ventilating', showTlv = d.status === 'ventilating' || d.status === 'closed' || D.tlv.some(function (t) { return t.ppm != null; });
     var addBtns = (canRead ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.R + '>Add concentration reading</button>' : '') + (canTlv ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.T + '>Add TLV reading</button>' : '');
-    h += '<table><tr><th class="sec" colspan="6">Section D: Concentration' + (per ? ' and temperature' : '') + ' readings' + addBtns + '</th></tr><tr><td colspan="6"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
+    h += '<table><tr><th class="sec" colspan="6"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section D: Concentration' + (per ? ' and temperature' : '') + ' readings' + addBtns + '</th></tr><tr><td colspan="6"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
       '<tr><td colspan="6"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
       '<tr><th>Stage</th><th>Date and time</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Initials</th></tr>';
     D.reading_sets.forEach(function (s, si) {
@@ -137,12 +138,12 @@ window.apLoadModal = function () {
       '<tr><td colspan="6"><span class="lbl">Enclosure ventilation start</span>' + when(D.ventilation_at) + '</td></tr>' +
       (showTlv ? '<tr><td colspan="6"><span class="lbl">Final TLV readings (ppm)</span>' + D.tlv.map(function (t) { return (multi ? v(t.container_no) + ': ' : '') + (t.ppm == null ? '-' : v(t.ppm)) + (t.at ? ' at ' + when(t.at) : ''); }).join('; ') + '</td></tr>' : '') + '</table>';
     if (per) {
-      h += '<table><tr><th class="sec" colspan="10">Temperature readings (°C), probes 1 to 7' + edit('D', 'Add temperature row') + '</th></tr><tr><th>Date and time</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>Initials</th></tr>';
+      h += '<table><tr><th class="sec" colspan="10"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Temperature readings (°C), probes 1 to 7' + edit('D', 'Add temperature row') + '</th></tr><tr><th>Date and time</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>Initials</th></tr>';
       D.temperatures.forEach(function (t) { h += '<tr><td>' + when(t.taken_at) + '</td>' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<td>' + v(t.values[n]) + '</td>'; }).join('') + '<td>' + v(t.initials) + '</td></tr>'; });
       if (!D.temperatures.length) { h += '<tr><td colspan="9" class="ap-muted">No temperature readings yet.</td></tr>'; }
       h += '</table>';
     }
-    h += '<table><tr><th class="sec" colspan="3">Section E: Fumigator declaration</th></tr><tr><td colspan="3">I, the fumigator-in-charge declare that the fumigation was conducted in accordance with the treatment schedule and all the requirements in the Methyl Bromide Fumigation Methodology, and the information I have provided is true and correct.</td></tr>' +
+    h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section E: Fumigator declaration</th></tr><tr><td colspan="3">I, the fumigator-in-charge declare that the fumigation was conducted in accordance with the treatment schedule and all the requirements in the Methyl Bromide Fumigation Methodology, and the information I have provided is true and correct.</td></tr>' +
       E.signatures.map(function (s) { return '<tr><td>' + v(s.role) + '</td><td>' + v(s.signer_name) + (s.signer_designation ? ', ' + v(s.signer_designation) : '') + '</td><td>' + when(s.signed_at) + '</td></tr>'; }).join('') +
       (E.signatures.length ? '' : '<tr><td colspan="3" class="ap-muted">Not signed yet. Signing is in the Treatment Workspace.</td></tr>') +
       '<tr><td>Fumigation result</td><td colspan="2">' + E.results.map(function (r) { return v(r.container_no) + ': ' + (r.result ? v(r.result) : 'pending'); }).join('; ') + '</td></tr>' +
@@ -153,6 +154,11 @@ window.apLoadModal = function () {
     $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('newcard').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
     var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }
+    [].forEach.call(document.querySelectorAll('th.sec'), function (th, i) {
+      var tb = th.closest('table'), b = th.querySelector('[data-fold]'); if (!tb || !b) { return; }
+      if (FOLDED[i]) { tb.classList.add('ap-folded'); b.innerHTML = '&#9656;'; }
+      b.onclick = function () { var on = tb.classList.toggle('ap-folded'); FOLDED[i] = on; b.innerHTML = on ? '&#9656;' : '&#9662;'; };
+    });
     [].forEach.call(document.querySelectorAll('[data-view]'), function (b) { b.onclick = function () { viewReading(+b.getAttribute('data-view')); }; });
     [].forEach.call(document.querySelectorAll('[data-edit]'), function (b) { b.onclick = function () { openEditor(b.getAttribute('data-edit')); }; });
   }
@@ -261,7 +267,7 @@ window.apLoadModal = function () {
     return Promise.all([fetch(TAPI + '?id=' + encodeURIComponent(tid), {credentials: 'same-origin'}).then(function (r) { return r.json(); }), fetch(TAPI + '?lots=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); })]).then(function (a) {
       var T = a[0], LOTS = a[1] || [], per = doc.variant === 'perishable';
       if (['planned', 'prechecked', 'dosed'].indexOf(T.status) < 0) {
-        window.ApModal.open({title: 'Methyl bromide applied', readOnly: true, body: '<p><strong>' + v(T.applied_g) + ' g</strong> applied at ' + when(T.injected_at) + '.</p><p class="ap-muted">It cannot be changed once the exposure has started, because every reading standard is measured from the time the gas went in.</p>'});
+        window.ApModal.open({title: 'Gas applied', readOnly: true, body: '<p><strong>' + v(T.applied_g) + ' g</strong> applied at ' + when(T.injected_at) + '.</p><p class="ap-muted">It cannot be changed once the exposure has started, because every reading standard is measured from the time the gas went in.</p>'});
         return;
       }
       var had = T.applied_g != null, localAt = T.injected_at ? (function () { var d = new Date(String(T.injected_at).replace(' ', 'T') + 'Z'); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); })() : nowLocal();
@@ -270,7 +276,7 @@ window.apLoadModal = function () {
         fld('Gas lot', '<select id="m_lot">' + LOTS.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === T.lot_id ? ' selected' : '') + '>' + esc(l.lot_ref) + ' (' + esc(l.balance) + ' g)</option>'; }).join('') + '</select>') +
         fld('Grams applied', '<input id="m_g" type="number" step="any" inputmode="decimal" value="' + v(had ? T.applied_g : T.dose_g) + '">') +
         fld('Time the gas went in (injection finished)', '<input id="m_dat" type="datetime-local" value="' + localAt + '">') + '<p class="ap-muted">This records the actual gas applied; it does not need the Section C check to have passed. Changing it later returns the earlier amount to stock.</p>';
-      window.ApModal.open({title: 'Methyl bromide applied', saveLabel: had ? 'Update amount and time' : 'Save amount and time', body: body, onSave: function () {
+      window.ApModal.open({title: 'Gas applied', saveLabel: had ? 'Update amount and time' : 'Save amount and time', body: body, onSave: function () {
         var at = val('m_dat'); if (!at) { return Promise.reject(new Error('Enter the time the gas went in.')); }
         var p = Promise.resolve(); [].forEach.call(document.querySelectorAll('.m_core'), function (i) { if (i.value !== '') { p = p.then(function () { return tpost({action: 'core_temp', container_id: i.dataset.id, temp_c: i.value}); }); } });
         return p.then(function () { return tpost({action: 'applied', injected_at: new Date(at).toISOString(), grams: val('m_g'), lot_id: val('m_lot')}); }).then(saved);
@@ -283,7 +289,7 @@ window.apLoadModal = function () {
     var liveAt = function (iso) { return fetch(TAPI + '?id=' + encodeURIComponent(tid) + '&live=1' + (iso ? '&at=' + encodeURIComponent(iso) : ''), {credentials: 'same-origin'}).then(function (r) { return r.json(); }); };
     return liveAt('').then(function (T) {
       var L = T.live || {}, n = L.required_locations || 3, cs = doc.B.containers, multi = cs.length > 1, calc = L.standard, dirty = false;
-      var stages = L.stage === 'start_point' ? [['start_point', 'Start point']] : [['exposure', 'During exposure'], ['end_exposure', 'End of exposure']];
+      var stages = L.stage === 'start_point' ? [['start_point', 'Start point']] : [['exposure', 'Mid point'], ['end_exposure', 'End point']];
       var rows = cs.map(function (c) {
         var cid = (T.containers.filter(function (x) { return x.consignment_id === c.consignment_id; })[0] || {}).id, f = '';
         for (var i = 1; i <= n; i++) { f += fld('Reading ' + i, '<input class="m_rd" data-c="' + esc(cid) + '" data-l="L' + i + '" inputmode="decimal" autocomplete="off">'); }
@@ -312,7 +318,10 @@ window.apLoadModal = function () {
           return new Promise(function (res, rej) {
             window.ApQueue.flush(function (it, r, err) { if (err) { rej(err); } else { res(r); } }).then(function () { if (window.ApQueue.size()) { res(null); } });
           });
-        }).then(saved);
+        }).then(function (r) {
+          saved();
+          if (r && r.topUp && r.topUp.grams > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Mid point' : 'End point') + ' top-up calculation: about ' + Number(r.topUp.grams).toFixed(0) + ' g would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
+        });
       }});
       function showCalc(l) {
         calc = l.standard; var mins = l.elapsed_minutes;

@@ -407,6 +407,27 @@ final class ApTreatmentsTest extends TestCase
         $this->assertTrue($r['topUp']['possible']);          // 14 >= 9.4
     }
 
+    public function testMidpointAndEndpointNeedNoEquilibriumAndMidpointGivesATopUpCalculation(): void
+    {
+        $this->started();                                     // start point 06:30
+        $std = ApStandards::standardAt(48.0, 12.0, false);
+        $band = ApStandards::topUpBand(48.0, $std);
+        $low = (string)round($band['min'] + 0.3, 1);
+        $mid = $this->set('mid1', 'exposure', '2026-12-10 18:30:00', $this->all('60', $low, '50'));   // wildly uneven on purpose
+        $this->assertFalse($mid['equilibriumRequired']);
+        $this->assertTrue($mid['topUp']['possible']);
+        $this->assertFalse($mid['topUp']['allowed'], 'a top-up is recorded at the end point, not at the midpoint');
+        $this->assertGreaterThan(0.0, $mid['topUp']['grams'], 'the amount that would be needed is calculated');
+        $end = $this->set('end1', 'end_exposure', '2026-12-11 06:30:00', $this->all('60', '14.5', '50'));
+        $this->assertFalse($end['equilibriumRequired']);
+        foreach (['mid1', 'end1'] as $u) {
+            $row = $this->db->fetchOne('SELECT equilibrium_pct FROM ap_reading_sets WHERE client_uuid = ?', [$u]);
+            $this->assertTrue($row['equilibrium_pct'] === null, "$u stores no equilibrium");
+        }
+        $sp = $this->db->fetchOne("SELECT equilibrium_pct FROM ap_reading_sets WHERE client_uuid = 'sp1'");
+        $this->assertTrue($sp['equilibrium_pct'] !== null, 'the start point keeps its equilibrium');
+    }
+
     public function testEndOfExposureTopUpAmountAndOnlyOnce(): void
     {
         $this->started();
