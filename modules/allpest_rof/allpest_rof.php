@@ -113,7 +113,7 @@ window.apLoadModal = function () {
       '<tr><td colspan="2"><span class="lbl">Consignment identification / container numbers</span><table>' + B.containers.map(function (c) {
         return '<tr><td>' + v(c.container_no) + (c.seal_no ? ' (seal ' + v(c.seal_no) + ')' : '') + '</td><td>' + v(c.commodity) + ' ' + v(c.quantity) + '</td><td>' + v(c.origin) + ' → ' + v(c.destination) + '</td><td>' + v(c.movement) + ' ' + v(c.purpose) + '</td></tr>';
       }).join('') + '</table></td></tr></table>';
-    h += '<table><tr><th class="sec" colspan="4">Section C: Fumigation details' + edit('C') + (!dis && d.status === 'prechecked' ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.P + '>Methyl bromide applied</button>' : '') + '</th></tr>' +
+    h += '<table><tr><th class="sec" colspan="4">Section C: Fumigation details' + edit('C') + (!dis ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.P + '>Methyl bromide applied</button>' : '') + '</th></tr>' +
       '<tr>' + lbl('Specified treatment schedule', v(C.schedule.name)) + lbl('Dose rate (g/m3)', v(C.schedule.dose_rate)) + lbl('Exposure period (hrs)', v(C.schedule.exposure_hours)) + lbl('Temperature (°C)', v(C.schedule.min_temp_c)) + '</tr>' +
       '<tr>' + lbl('Enclosure type', esc(encs[C.enclosure_type] || '') + (C.enclosure_other ? ': ' + v(C.enclosure_other) : '')) + lbl('Length / height / width (m)', v(C.length_m) + ' / ' + v(C.height_m) + ' / ' + v(C.width_m)) + lbl('Total volume (m3)', v(C.volume_m3)) + '<td></td></tr>' +
       '<tr>' + lbl('Was the consignment suitable for fumigation?', C.suitable === 1 ? 'Yes' : (C.suitable === 0 ? 'No' : '')) + lbl('If no, what action?', v(C.remedial_action)) + lbl('Dose rate used (g/m3)', v(C.dose_rate_used)) + lbl('Calculated dose (g)', v(C.calculated_dose_g)) + '</tr>' +
@@ -260,6 +260,13 @@ window.apLoadModal = function () {
   function addDose() {
     return Promise.all([fetch(TAPI + '?id=' + encodeURIComponent(tid), {credentials: 'same-origin'}).then(function (r) { return r.json(); }), fetch(TAPI + '?lots=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); })]).then(function (a) {
       var T = a[0], LOTS = a[1] || [], per = doc.variant === 'perishable';
+      if (T.status !== 'prechecked') {
+        var done = T.injected_at != null;
+        window.ApModal.open({title: 'Methyl bromide applied', readOnly: true, body: done
+          ? '<p><strong>' + v(T.applied_g) + ' g</strong> applied at ' + when(T.injected_at) + '.</p><p class="ap-muted">Dosing is recorded once, because it takes the gas out of stock and starts the clock for the reading standards.</p>'
+          : '<p>The amount can be recorded once the check in Section C has passed (use Edit, then Save and calculate). It is not passed yet.</p>'});
+        return;
+      }
       var core = per ? '<h3>Core temperatures (&deg;C)</h3>' + T.containers.map(function (c) { return fld('Core temperature, ' + v((doc.B.containers.filter(function (x) { return x.id === c.id; })[0] || {}).container_no), '<input class="m_core" data-id="' + esc(c.id) + '" type="number" step="any" value="' + v(c.core_temp_c) + '">'); }).join('') : '';
       var body = '<p class="ap-muted">Calculated dose ' + v(T.dose_g) + ' g (dose rate used ' + v(T.dose_rate_used) + ' g/m3 on ' + v(T.volume_m3) + ' m3).</p>' + core +
         fld('Gas lot', '<select id="m_lot">' + LOTS.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.lot_ref) + ' (' + esc(l.balance) + ' g)</option>'; }).join('') + '</select>') +
