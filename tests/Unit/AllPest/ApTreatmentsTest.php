@@ -179,6 +179,36 @@ final class ApTreatmentsTest extends TestCase
         ApTreatments::recordDosing($this->tid, $this->utc('2026-12-10 06:00:00'), 3700.0, $this->lot);
     }
 
+    public function testAppliedAmountCanBeRecordedBeforeTheCheckPassesWithoutStartingTheTreatment(): void
+    {
+        ApTreatments::updateApplied($this->tid, $this->utc('2026-12-10 06:00:00'), 3600.0, $this->lot, 'u1');
+        $t = $this->db->fetchOne('SELECT status, injected_at, applied_g FROM ap_treatments WHERE id = ?', [$this->tid]);
+        $this->assertSame('planned', $t['status'], 'the check still decides when dosing counts as started');
+        $this->assertEquals(3600.0, (float)$t['applied_g']);
+        $this->assertSame('2026-12-10 06:00:00', $t['injected_at']);
+        $this->assertEquals(100000 - 3600.0, ApStock::balance($this->lot));
+    }
+
+    public function testUpdatingTheAppliedAmountReturnsTheOldGasToStockAndTakesTheNew(): void
+    {
+        $this->precheck();
+        ApTreatments::recordDosing($this->tid, $this->utc('2026-12-10 06:00:00'), 3700.0, $this->lot);
+        ApTreatments::updateApplied($this->tid, $this->utc('2026-12-10 06:05:00'), 3650.0, $this->lot, 'u1');
+        $t = $this->db->fetchOne('SELECT status, injected_at, applied_g FROM ap_treatments WHERE id = ?', [$this->tid]);
+        $this->assertSame('dosed', $t['status']);
+        $this->assertEquals(3650.0, (float)$t['applied_g']);
+        $this->assertSame('2026-12-10 06:05:00', $t['injected_at']);
+        $this->assertEquals(100000 - 3650.0, ApStock::balance($this->lot), 'old 3700 returned, new 3650 taken');
+        $this->assertContains('treatment.applied_updated', array_column($this->audit, 0));
+    }
+
+    public function testAppliedAmountCannotChangeOnceReadingsHaveStartedTheExposure(): void
+    {
+        $this->started();
+        $this->expectException(ApTreatmentError::class);
+        ApTreatments::updateApplied($this->tid, $this->utc('2026-12-10 06:00:00'), 3000.0, $this->lot, 'u1');
+    }
+
     public function testDosingConsumesStockAndStartsTheRequest(): void
     {
         $this->precheck();

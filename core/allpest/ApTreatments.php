@@ -181,6 +181,41 @@ final class ApTreatments
         self::audit('treatment.dosed', $treatmentId, ['injected_at' => self::utcString($injectedAt), 'grams_applied' => $gramsApplied, 'lot_id' => $lotId]);
     }
 
+    /**
+     * Record or correct the actual gas applied and when, with no pre-treatment check needed. The first record of a checked treatment is the normal dosing
+     * (it starts the treatment); on an unchecked one it only stores the amount and time. A change returns the earlier gas to stock and takes the new amount.
+     * Not possible once the exposure has started, because every reading standard is measured from the injection time.
+     */
+    public static function updateApplied(string $treatmentId, DateTimeImmutable $injectedAt, float $gramsApplied, string $lotId, string $userId): void
+    {
+        $db = ApDb::get();
+        $t = self::load($treatmentId);
+        self::assertEditable($t);
+        if (!in_array($t['status'], ['planned', 'prechecked', 'dosed'], true)) {
+            throw new ApTreatmentError('The gas applied cannot be changed once the exposure has started.');
+        }
+        if ($t['status'] === 'prechecked' && $t['applied_g'] === null) {
+            self::recordDosing($treatmentId, $injectedAt, $gramsApplied, $lotId);
+            return;
+        }
+        if (!is_finite($gramsApplied) || $gramsApplied <= 0) { throw new InvalidArgumentException('Grams applied must be greater than 0.'); }
+        if (!$db->fetchOne('SELECT id FROM ap_stock_lots WHERE id = ?', [$lotId])) { throw new InvalidArgumentException('Unknown gas lot.'); }
+        self::notInFuture($injectedAt, 'The injection time');
+        $oldG = $t['applied_g'] === null ? null : (float)$t['applied_g'];
+        $oldLot = (string)($t['lot_id'] ?? '');
+        $db->beginTransaction();
+        try {
+            if ($oldG !== null && $oldLot !== '') { ApStock::adjust($oldLot, $oldG, 'Applied amount updated on a treatment record', $userId !== '' ? $userId : (string)$t['technician_id']); }
+            ApStock::consume($lotId, $treatmentId, $gramsApplied, $userId !== '' ? $userId : (string)$t['technician_id']);
+            $db->update('ap_treatments', ['injected_at' => self::utcString($injectedAt), 'applied_g' => $gramsApplied, 'lot_id' => $lotId, 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$treatmentId]);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollback();
+            throw $e;
+        }
+        self::audit('treatment.applied_updated', $treatmentId, ['injected_at' => self::utcString($injectedAt), 'grams_applied' => $gramsApplied, 'lot_id' => $lotId, 'previous_g' => $oldG, 'user' => $userId]);
+    }
+
     // ---- readings ------------------------------------------------------------------------------------------------
 
     /**
