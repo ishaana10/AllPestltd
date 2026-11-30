@@ -508,7 +508,8 @@ final class ApTreatments
         return [
             'stage' => $stage, 'standard' => $standard, 'elapsed_minutes' => $elapsedMin,
             // The exposure period runs from the start point (the reading where equilibrium was met); the end point reading cannot be earlier than its end.
-            'start_point_at' => $t['start_point_at'], 'exposure_end_at' => $t['start_point_at'] === null ? null : self::exposureEnd($t)->format('Y-m-d H:i:s'), 'topup_min' => $band['min'] ?? null, 'topup_max' => $band['max'] ?? null,
+            'start_point_at' => $t['start_point_at'], 'topup_done' => $t['topup_at'] !== null, 'exposure_hours' => (float)$sched['exposure_hours'], 'dose_rate_used' => $rate,
+            'end_standard' => $rate > 0 ? ApStandards::standardAt($rate, (float)$sched['exposure_hours'], (int)$t['whole_gram'] === 1) : null, 'exposure_end_at' => $t['start_point_at'] === null ? null : self::exposureEnd($t)->format('Y-m-d H:i:s'), 'topup_min' => $band['min'] ?? null, 'topup_max' => $band['max'] ?? null,
             'required_locations' => max(3, $required), 'topups_allowed' => (int)$sched['topups_allowed'] === 1,
             'readings_due_hours' => ApReadings::readingsDue((float)$sched['exposure_hours']),
         ];

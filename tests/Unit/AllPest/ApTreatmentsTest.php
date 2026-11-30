@@ -343,6 +343,8 @@ final class ApTreatmentsTest extends TestCase
         $v = ApTreatments::liveView($this->tid, $this->utc('2026-12-10 12:00:00'));
         $this->assertSame('2026-12-10 06:30:00', $v['start_point_at']);
         $this->assertSame('2026-12-11 06:30:00', $v['exposure_end_at']);
+        $this->assertFalse($v['topup_done']);
+        $this->assertEqualsWithDelta(ApStandards::standardAt((float)$v['dose_rate_used'], (float)$v['exposure_hours'], (int)ApDb::get()->fetchOne('SELECT whole_gram AS w FROM ap_treatments WHERE id = ?', [$this->tid])['w'] === 1), $v['end_standard'], 0.0001, 'the end point is always judged against the initial end standard');
         $threw = false;
         try { $this->set('tooearly', 'end_exposure', '2026-12-11 06:29:00', $this->all('45', '45', '45')); } catch (InvalidArgumentException $e) { $threw = str_contains($e->getMessage(), 'full exposure period'); }
         $this->assertTrue($threw, 'an end point reading before the exposure period has run is refused');

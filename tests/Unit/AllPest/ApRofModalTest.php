@@ -165,4 +165,17 @@ final class ApRofModalTest extends TestCase
         $this->assertTrue(str_contains($s, '<th>Standard (g/m3)</th><th>Date and time</th><th>Initials</th>'), 'column order');
         foreach (['exposure_end_at', 'function endAllowed', 'm_rule', 'cannot be taken before'] as $n) { $this->assertTrue(str_contains($s, $n), "end point rule: $n"); }
     }
+
+    public function testEndPointAlertAndTopUpVerdictAreShown(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['not permitted at this hour', 'whenD(', 'function topUpNote', 'TOP-UP IS PERMITTED', 'FAILED fumigation'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
+        $this->assertFalse(str_contains($s, 'when(e.toISOString())'), 'no double Z date');
+    }
+
+    public function testExtensionRuleIsShown(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['extended by 4 hours', 'still below the initial end point standard', 'end_standard'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
+    }
 }
