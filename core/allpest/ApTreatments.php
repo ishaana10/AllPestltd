@@ -190,7 +190,7 @@ final class ApTreatments
      * @param string[] $fileIds photos of the instrument readings (at least one)
      * @return array<string,mixed> verdicts; 'replayed' is true when the set already existed
      */
-    public static function recordReadingSet(string $treatmentId, string $clientUuid, string $stage, DateTimeImmutable $at, array $valuesByContainerLocation, array $fileIds, string $initials): array
+    public static function recordReadingSet(string $treatmentId, string $clientUuid, string $stage, DateTimeImmutable $at, array $valuesByContainerLocation, array $fileIds, string $initials, ?float $standardOverride = null): array
     {
         $db = ApDb::get();
         $existing = $db->fetchOne('SELECT treatment_id, result_json FROM ap_reading_sets WHERE client_uuid = ?', [$clientUuid]);
@@ -251,6 +251,14 @@ final class ApTreatments
             }
             $standard = ApStandards::standardAt($rate, $hours, (int)$t['whole_gram'] === 1);
         }
+        // The technician may replace the calculated standard (for example after reading the ready reckoner); both values are kept.
+        $calculatedStandard = $standard;
+        $overridden = false;
+        if ($standardOverride !== null) {
+            if (!is_finite($standardOverride) || $standardOverride <= 0 || $standardOverride > 1000) { throw new InvalidArgumentException('The standard must be a number above 0 and up to 1000 g/m3.'); }
+            $overridden = abs($standardOverride - $calculatedStandard) > 1e-9;
+            $standard = $standardOverride;
+        }
         try { $band = ApStandards::topUpBand($rate, $standard); } catch (InvalidArgumentException $e) { $band = null; }
         $flat = [];
         foreach ($parsed as $cid => $locs) { foreach ($locs as $label => $v) { $flat[$cid . '|' . $label] = $v; } }
@@ -276,7 +284,7 @@ final class ApTreatments
             $containerMeets[$cid] = $meets;
         }
         $verdict = [
-            'stage' => $stage, 'standard' => $standard, 'hoursSinceStartPoint' => $hours, 'allMeet' => $eval['allMeet'], 'belowLocations' => $eval['belowLocations'],
+            'stage' => $stage, 'standard' => $standard, 'calculatedStandard' => $calculatedStandard, 'standardOverridden' => $overridden, 'hoursSinceStartPoint' => $hours, 'allMeet' => $eval['allMeet'], 'belowLocations' => $eval['belowLocations'],
             'lowest' => $eval['lowest'], 'equilibriumPct' => $eqPct, 'equilibriumOk' => $eqOk, 'equilibriumRequired' => $eqRequired,
             'containers' => $containers, 'containerMeets' => $containerMeets,
         ];
@@ -319,7 +327,7 @@ final class ApTreatments
             if ($raced) { return self::replay($raced, $treatmentId); } // two submissions of the same set arrived together
             throw $e;
         }
-        self::audit('treatment.readings', $treatmentId, ['reading_set_id' => $setId, 'client_uuid' => $clientUuid, 'stage' => $stage, 'standard' => $standard, 'all_meet' => $eval['allMeet'], 'equilibrium_pct' => $eqPct]);
+        self::audit('treatment.readings', $treatmentId, ['reading_set_id' => $setId, 'client_uuid' => $clientUuid, 'stage' => $stage, 'standard' => $standard, 'calculated_standard' => $calculatedStandard, 'overridden' => $overridden, 'all_meet' => $eval['allMeet'], 'equilibrium_pct' => $eqPct]);
         return $verdict + ['reading_set_id' => $setId, 'replayed' => false];
     }
 
@@ -445,6 +453,8 @@ final class ApTreatments
         $rate = (float)$t['dose_rate_used'];
         $stage = $t['start_point_at'] === null ? 'start_point' : 'exposure';
         $standard = null;
+        $elapsedMin = null;
+        if ($t['injected_at'] !== null) { $elapsedMin = ($now->getTimestamp() - (new DateTimeImmutable((string)$t['injected_at'], new DateTimeZone('UTC')))->getTimestamp()) / 60; }
         if ($rate > 0 && $t['injected_at'] !== null) {
             $utc = new DateTimeZone('UTC');
             if ($stage === 'start_point') {
@@ -461,7 +471,7 @@ final class ApTreatments
         $tcs = (int)ApDb::get()->fetchOne('SELECT COUNT(*) AS n FROM ap_treatment_containers WHERE treatment_id = ?', [$treatmentId])['n'];
         $required = $volume > 0 ? ApReadings::requiredLocations((string)$t['rof_type'], $volume, 1, $tcs > 1) : 1;
         return [
-            'stage' => $stage, 'standard' => $standard, 'topup_min' => $band['min'] ?? null, 'topup_max' => $band['max'] ?? null,
+            'stage' => $stage, 'standard' => $standard, 'elapsed_minutes' => $elapsedMin, 'topup_min' => $band['min'] ?? null, 'topup_max' => $band['max'] ?? null,
             'required_locations' => max(3, $required), 'topups_allowed' => (int)$sched['topups_allowed'] === 1,
             'readings_due_hours' => ApReadings::readingsDue((float)$sched['exposure_hours']),
         ];

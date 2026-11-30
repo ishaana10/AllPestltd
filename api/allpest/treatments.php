@@ -61,7 +61,11 @@ try {
         ApAccess::guard('treatment.view', (string)($_GET['id'] ?? ''));
         $t = $db->fetchOne('SELECT * FROM ap_treatments WHERE id = ?', [(string)($_GET['id'] ?? '')]);
         if (!$t) { http_response_code(404); echo json_encode(['error' => 'Not found']); exit; }
-        if (!empty($_GET['live'])) { $t['live'] = ApTreatments::liveView($t['id'], new DateTimeImmutable('now', $utc)); }
+        if (!empty($_GET['live'])) {
+            $liveAt = new DateTimeImmutable('now', $utc);
+            if (!empty($_GET['at'])) { try { $liveAt = (new DateTimeImmutable((string)$_GET['at']))->setTimezone($utc); } catch (Throwable $e) { /* keep now */ } }
+            $t['live'] = ApTreatments::liveView($t['id'], $liveAt);
+        }
         $t['containers'] = $db->fetchAll('SELECT tc.*, c.container_no, c.seal_no, c.stated_volume_m3 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$t['id']]);
         echo json_encode($t);
         exit;
@@ -86,7 +90,7 @@ try {
             break;
         case 'readings':
             $values = json_decode((string)($_POST['values'] ?? ''), true);
-            echo json_encode(ApTreatments::recordReadingSet($tid, (string)($_POST['client_uuid'] ?? ''), (string)($_POST['stage'] ?? ''), $when('at'), is_array($values) ? $values : [], (array)($_POST['file_ids'] ?? []), (string)($_POST['initials'] ?? '')));
+            echo json_encode(ApTreatments::recordReadingSet($tid, (string)($_POST['client_uuid'] ?? ''), (string)($_POST['stage'] ?? ''), $when('at'), is_array($values) ? $values : [], (array)($_POST['file_ids'] ?? []), (string)($_POST['initials'] ?? ''), (isset($_POST['standard']) && trim((string)$_POST['standard']) !== '') ? ApNum::strict($_POST['standard'], 'Standard') : null));
             break;
         case 'topup':
             ApTreatments::recordTopUp($tid, $when('at'), ApNum::strict($_POST['grams'] ?? '', 'Grams'), (string)($_POST['lot_id'] ?? ''));

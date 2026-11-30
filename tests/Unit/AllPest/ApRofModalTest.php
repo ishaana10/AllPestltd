@@ -112,7 +112,7 @@ final class ApRofModalTest extends TestCase
     public function testAddReadingModalOnTheRecordHasNoContainerColumnEquilibriumOnlyAtStartAndTlvOnlyAtEnd(): void
     {
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
-        foreach (['data-edit="R"', 'data-edit="T"', 'function addReading', 'function addTlv', 'Add reading', 'Add TLV reading', 'Type of reading', 'Time of reading'] as $n) { $this->assertTrue(str_contains($s, $n), "record screen has $n"); }
+        foreach (['data-edit="R"', 'data-edit="T"', 'function addReading', 'function addTlv', 'Add concentration reading', 'Add TLV reading', 'Type of reading', 'Time of reading'] as $n) { $this->assertTrue(str_contains($s, $n), "record screen has $n"); }
         $a = strpos($s, 'Section D: Concentration'); $b = strpos($s, 'Temperature readings (');
         $d = substr($s, $a, $b - $a);
         $this->assertTrue(!str_contains($d, '<th>Container</th>'), 'no container column in the monitoring table');
@@ -132,5 +132,17 @@ final class ApRofModalTest extends TestCase
         $w = $this->src('assets/js/allpest/rof.js');
         $this->assertTrue(!str_contains($w, "action: 'precheck'") && str_contains($w, 'goC'), 'the workspace no longer collects the check inputs');
         $this->assertTrue(!str_contains($s . $w, 'locked_calc') , 'no lock mode added');
+    }
+
+    public function testSectionCHeaderHasDosageAndConcentrationReadingButtonsWithAnEditableCalculatedStandard(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        $a = strpos($s, 'Section C: Fumigation details'); $hdr = substr($s, $a, 700);
+        foreach (['EDIT_ATTR.P', 'Add applied dosage', 'EDIT_ATTR.R', 'Add concentration reading'] as $n) { $this->assertTrue(str_contains($hdr, $n), "Section C header has $n"); }
+        foreach (['function addDose', "action: 'dose'", 'm_std', 'dirty', 'reckoner.php', '&at=', 'm_reset', 'Lowest reading'] as $n) { $this->assertTrue(str_contains($s, $n), "modal has $n"); }
+        $q = $this->src('assets/js/allpest/queue.js');
+        $this->assertTrue(str_contains($q, "append('standard'"), 'an edited standard is sent with the reading');
+        $api = $this->src('api/allpest/treatments.php');
+        $this->assertTrue(str_contains($api, "_POST['standard']") && str_contains($api, "_GET['at']"), 'API takes the standard and the reading time');
     }
 }

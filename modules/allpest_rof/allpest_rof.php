@@ -75,7 +75,7 @@ window.apLoadModal = function () {
     fetch(API + '?id=' + encodeURIComponent(id), {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not found'); } return j; }); })
       .then(function (d) { doc = d; render(); }).catch(function (e) { say(e.message, true); });
   }
-  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"'};
+  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', P: 'data-edit="P"'};
   var LISTS = {countries: [], movement: [], purpose: []};
   function loadLists() {
     return fetch('api/allpest/lookups_public.php').then(function (r) { return r.json(); }).then(function (j) { LISTS = {countries: j.countries || [], movement: j.movement || [], purpose: j.purpose || []}; }).catch(function () {});
@@ -113,7 +113,7 @@ window.apLoadModal = function () {
       '<tr><td colspan="2"><span class="lbl">Consignment identification / container numbers</span><table>' + B.containers.map(function (c) {
         return '<tr><td>' + v(c.container_no) + (c.seal_no ? ' (seal ' + v(c.seal_no) + ')' : '') + '</td><td>' + v(c.commodity) + ' ' + v(c.quantity) + '</td><td>' + v(c.origin) + ' → ' + v(c.destination) + '</td><td>' + v(c.movement) + ' ' + v(c.purpose) + '</td></tr>';
       }).join('') + '</table></td></tr></table>';
-    h += '<table><tr><th class="sec" colspan="4">Section C: Fumigation details' + edit('C') + '</th></tr>' +
+    h += '<table><tr><th class="sec" colspan="4">Section C: Fumigation details' + edit('C') + (!dis && d.status === 'prechecked' ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.P + '>Add applied dosage</button>' : '') + (!dis && (d.status === 'dosed' || d.status === 'exposure') ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.R + '>Add concentration reading</button>' : '') + '</th></tr>' +
       '<tr>' + lbl('Specified treatment schedule', v(C.schedule.name)) + lbl('Dose rate (g/m3)', v(C.schedule.dose_rate)) + lbl('Exposure period (hrs)', v(C.schedule.exposure_hours)) + lbl('Temperature (°C)', v(C.schedule.min_temp_c)) + '</tr>' +
       '<tr>' + lbl('Enclosure type', esc(encs[C.enclosure_type] || '') + (C.enclosure_other ? ': ' + v(C.enclosure_other) : '')) + lbl('Length / height / width (m)', v(C.length_m) + ' / ' + v(C.height_m) + ' / ' + v(C.width_m)) + lbl('Total volume (m3)', v(C.volume_m3)) + '<td></td></tr>' +
       '<tr>' + lbl('Was the consignment suitable for fumigation?', C.suitable === 1 ? 'Yes' : (C.suitable === 0 ? 'No' : '')) + lbl('If no, what action?', v(C.remedial_action)) + lbl('Dose rate used (g/m3)', v(C.dose_rate_used)) + lbl('Calculated dose (g)', v(C.calculated_dose_g)) + '</tr>' +
@@ -123,7 +123,7 @@ window.apLoadModal = function () {
       (per ? '<tr>' + lbl('Temperature probe location', C.probe_location === 'pulp' ? 'Inserted into pulp' : (C.probe_location === 'inside_packaging' ? 'Inside packaging' : '')) + lbl('Load factor maximum (%)', v(C.load_factor_max)) + lbl('Load factor estimated (%)', v(C.load_factor_est)) + '<td></td></tr>' : '') + '</table>';
     var multi = B.containers.length > 1, cn = {}; B.containers.forEach(function (c) { cn[c.id] = c.container_no; });
     var canRead = !dis && (d.status === 'dosed' || d.status === 'exposure'), canTlv = !dis && d.status === 'ventilating', showTlv = d.status === 'ventilating' || d.status === 'closed' || D.tlv.some(function (t) { return t.ppm != null; });
-    var addBtns = (canRead ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.R + '>Add reading</button>' : '') + (canTlv ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.T + '>Add TLV reading</button>' : '');
+    var addBtns = (canTlv ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.T + '>Add TLV reading</button>' : '');
     h += '<table><tr><th class="sec" colspan="6">Section D: Concentration' + (per ? ' and temperature' : '') + ' readings' + addBtns + '</th></tr><tr><td colspan="6"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
       '<tr><td colspan="6"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
       '<tr><th>Stage</th><th>Date and time</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Initials</th></tr>';
@@ -172,6 +172,7 @@ window.apLoadModal = function () {
       if (sec === 'B') { return editB(); }
       if (sec === 'C') { return editC(); }
       if (sec === 'R') { return addReading(); }
+      if (sec === 'P') { return addDose(); }
       if (sec === 'T') { return addTlv(); }
       return editD();
     }).catch(function () { say('Could not open the editor.', true); });
@@ -255,43 +256,85 @@ window.apLoadModal = function () {
   }
   function nowLocal() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
 
-  // Add a concentration reading: type, time, one value per location (per container when there are several), equilibrium at the start only, photo, initials.
+  // Record the applied dosage: grams and the time the gas went in. The time starts the clock for the standard.
+  function addDose() {
+    return Promise.all([fetch(TAPI + '?id=' + encodeURIComponent(tid), {credentials: 'same-origin'}).then(function (r) { return r.json(); }), fetch(TAPI + '?lots=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); })]).then(function (a) {
+      var T = a[0], LOTS = a[1] || [], per = doc.variant === 'perishable';
+      var core = per ? '<h3>Core temperatures (&deg;C)</h3>' + T.containers.map(function (c) { return fld('Core temperature, ' + v((doc.B.containers.filter(function (x) { return x.id === c.id; })[0] || {}).container_no), '<input class="m_core" data-id="' + esc(c.id) + '" type="number" step="any" value="' + v(c.core_temp_c) + '">'); }).join('') : '';
+      var body = '<p class="ap-muted">Calculated dose ' + v(T.dose_g) + ' g (dose rate used ' + v(T.dose_rate_used) + ' g/m3 on ' + v(T.volume_m3) + ' m3).</p>' + core +
+        fld('Gas lot', '<select id="m_lot">' + LOTS.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.lot_ref) + ' (' + esc(l.balance) + ' g)</option>'; }).join('') + '</select>') +
+        fld('Grams applied', '<input id="m_g" type="number" step="any" inputmode="decimal" value="' + v(T.dose_g) + '">') +
+        fld('Time the gas went in (injection finished)', '<input id="m_dat" type="datetime-local" value="' + nowLocal() + '">');
+      window.ApModal.open({title: 'Add applied dosage', saveLabel: 'Record dosage', body: body, onSave: function () {
+        var at = val('m_dat'); if (!at) { return Promise.reject(new Error('Enter the time the gas went in.')); }
+        var p = Promise.resolve(); [].forEach.call(document.querySelectorAll('.m_core'), function (i) { if (i.value !== '') { p = p.then(function () { return tpost({action: 'core_temp', container_id: i.dataset.id, temp_c: i.value}); }); } });
+        return p.then(function () { return tpost({action: 'dose', injected_at: new Date(at).toISOString(), grams: val('m_g'), lot_id: val('m_lot')}); }).then(saved);
+      }});
+    });
+  }
+
+  // Add a concentration reading. The standard is calculated from the time since the dosage (ready reckoner, Table 6) and can be changed by the technician until the reading is saved.
   function addReading() {
-    return fetch(TAPI + '?id=' + encodeURIComponent(tid) + '&live=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (T) {
-      var L = T.live || {}, n = L.required_locations || 3, cs = doc.B.containers, multi = cs.length > 1;
+    var liveAt = function (iso) { return fetch(TAPI + '?id=' + encodeURIComponent(tid) + '&live=1' + (iso ? '&at=' + encodeURIComponent(iso) : ''), {credentials: 'same-origin'}).then(function (r) { return r.json(); }); };
+    return liveAt('').then(function (T) {
+      var L = T.live || {}, n = L.required_locations || 3, cs = doc.B.containers, multi = cs.length > 1, calc = L.standard, dirty = false;
       var stages = L.stage === 'start_point' ? [['start_point', 'Start point']] : [['exposure', 'During exposure'], ['end_exposure', 'End of exposure']];
       var rows = cs.map(function (c) {
         var cid = (T.containers.filter(function (x) { return x.consignment_id === c.consignment_id; })[0] || {}).id, f = '';
         for (var i = 1; i <= n; i++) { f += fld('Reading ' + i, '<input class="m_rd" data-c="' + esc(cid) + '" data-l="L' + i + '" inputmode="decimal" autocomplete="off">'); }
         return multi ? '<fieldset><legend>' + v(c.container_no) + '</legend>' + f + '</fieldset>' : f;
       }).join('');
-      var body = fld('Type of reading', '<select id="m_stage">' + stages.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select>') +
+      var body = '<p class="ap-muted">Gas applied: ' + v(T.applied_g) + ' g at ' + when(T.injected_at) + ' &middot; dose rate ' + v(T.dose_rate_used) + ' g/m3</p>' +
+        fld('Type of reading', '<select id="m_stage">' + stages.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select>') +
         fld('Time of reading', '<input id="m_at" type="datetime-local" value="' + nowLocal() + '">') +
-        fld('Standard (g/m3)', '<input id="m_std" value="' + (L.standard == null ? 'n/a' : esc(Number(L.standard).toFixed(1))) + '" readonly>') + rows +
-        '<div id="m_eqw">' + fld('Equilibrium (%)', '<input id="m_eq" readonly placeholder="calculated from the readings">') + '</div><div id="m_alert"></div>' +
+        '<div class="ap-card" id="m_calc"></div>' +
+        fld('Standard (g/m3), calculated from the dosage time; change it if the ready reckoner says otherwise', '<input id="m_std" type="number" step="any" inputmode="decimal">') + '<p><button type="button" class="ap-btn alt" id="m_reset">Use the calculated standard</button></p>' +
+        '<details id="m_rr" class="ap-card"><summary>Ready reckoner (Table 6)</summary><div id="m_rrb" class="ap-muted">Loading...</div></details>' + rows +
+        '<div id="m_sum" class="ap-card"></div><div id="m_eqw">' + fld('Equilibrium (%), start point only', '<input id="m_eq" readonly placeholder="calculated from the readings">') + '</div>' +
         fld('Photo of the instrument (required)', '<input id="m_photo" type="file" accept="image/*" capture="environment">') + fld('Your initials', '<input id="m_ini" maxlength="10">');
-      var mo = window.ApModal.open({title: 'Add concentration reading', saveLabel: 'Save reading', body: body, onSave: function () {
+      window.ApModal.open({title: 'Add concentration reading', saveLabel: 'Save reading', body: body, onSave: function () {
         var values = {}, empty = false;
         [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { if (i.value.trim() === '') { empty = true; } (values[i.dataset.c] = values[i.dataset.c] || {})[i.dataset.l] = i.value.trim(); });
         if (empty) { return Promise.reject(new Error('Fill in every reading.')); }
         var file = $('m_photo').files[0]; if (!file) { return Promise.reject(new Error('Take a photo of the instrument.')); }
         if (!val('m_ini').trim()) { return Promise.reject(new Error('Enter your initials.')); }
         if (!val('m_at')) { return Promise.reject(new Error('Enter the time of the reading.')); }
+        var std = val('m_std'); if (std === '' ) { return Promise.reject(new Error('Enter the standard.')); }
         return window.ApCompress.image(file).then(window.ApCompress.toDataUrl).then(function (dataUrl) {
-          window.ApQueue.enqueue({client_uuid: window.ApQueue.uuid(), treatment_id: tid, stage: val('m_stage'), at: new Date(val('m_at')).toISOString(), values: values, initials: val('m_ini').trim(), photos: [dataUrl], file_ids: []});
+          var item = {client_uuid: window.ApQueue.uuid(), treatment_id: tid, stage: val('m_stage'), at: new Date(val('m_at')).toISOString(), values: values, initials: val('m_ini').trim(), photos: [dataUrl], file_ids: []};
+          if (dirty) { item.standard = std; }   // only a standard the technician changed is sent; otherwise the server calculates it
+          window.ApQueue.enqueue(item);
           return new Promise(function (res, rej) {
             window.ApQueue.flush(function (it, r, err) { if (err) { rej(err); } else { res(r); } }).then(function () { if (window.ApQueue.size()) { res(null); } });
           });
         }).then(saved);
       }});
-      function check() {
-        var all = [].map.call(document.querySelectorAll('.m_rd'), function (i) { return parseFloat(String(i.value).replace(',', '.')); }).filter(isFinite), low = 0;
-        [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { var x = parseFloat(String(i.value).replace(',', '.')); i.classList.remove('low', 'ok'); if (isFinite(x) && L.standard != null) { if (x < L.standard) { i.classList.add('low'); low++; } else { i.classList.add('ok'); } } });
-        var eq = $('m_eq'); if (eq) { eq.value = all.length > 1 ? (((Math.max.apply(null, all) - Math.min.apply(null, all)) / Math.min.apply(null, all)) * 100).toFixed(1) : ''; }
-        $('m_alert').innerHTML = low ? '<div class="ap-alert">' + low + ' reading(s) below the standard of ' + Number(L.standard).toFixed(1) + ' g/m3.</div>' : '';
+      function showCalc(l) {
+        calc = l.standard; var mins = l.elapsed_minutes;
+        $('m_calc').innerHTML = '<strong>Calculation</strong><br>Time since the gas went in: ' + (mins == null ? 'n/a' : Math.floor(mins / 60) + ' h ' + Math.round(mins % 60) + ' min') + '<br>Calculated standard: <strong>' + (calc == null ? 'not available yet (start-point readings start 15 minutes after injection)' : Number(calc).toFixed(1) + ' g/m3') + '</strong>';
+        if (!dirty && calc != null) { $('m_std').value = Number(calc).toFixed(1); }
+        check();
       }
-      function stageChange() { $('m_eqw').hidden = val('m_stage') !== 'start_point'; }
-      [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { i.oninput = check; }); $('m_stage').onchange = stageChange; stageChange();
+      function refresh() { var t = val('m_at'); if (!t) { return; } liveAt(new Date(t).toISOString()).then(function (j) { if (j.live) { showCalc(j.live); } }); }
+      function check() {
+        var std = parseFloat(val('m_std')), vals = [].map.call(document.querySelectorAll('.m_rd'), function (i) { return parseFloat(String(i.value).replace(',', '.')); }), good = vals.filter(isFinite), low = 0;
+        [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { var x = parseFloat(String(i.value).replace(',', '.')); i.classList.remove('low', 'ok'); if (isFinite(x) && isFinite(std)) { if (x < std) { i.classList.add('low'); low++; } else { i.classList.add('ok'); } } });
+        var lowest = good.length ? Math.min.apply(null, good) : null, eq = good.length > 1 ? ((Math.max.apply(null, good) - Math.min.apply(null, good)) / Math.min.apply(null, good)) * 100 : null;
+        if ($('m_eq')) { $('m_eq').value = eq == null || !isFinite(eq) ? '' : eq.toFixed(1); }
+        $('m_sum').innerHTML = good.length ? 'Lowest reading <strong>' + lowest + '</strong> g/m3 against the standard ' + (isFinite(std) ? std.toFixed(1) : 'n/a') + ' &middot; ' + (low ? '<strong>' + low + ' reading(s) below the standard</strong>' : 'all readings meet the standard') + (val('m_stage') === 'start_point' && eq != null && isFinite(eq) ? ' &middot; equilibrium ' + eq.toFixed(1) + '% (must be 15% or less)' : '') : '<span class="ap-muted">Enter the readings to see the checks.</span>';
+      }
+      $('m_std').oninput = function () { dirty = true; check(); };
+      $('m_reset').onclick = function () { dirty = false; if (calc != null) { $('m_std').value = Number(calc).toFixed(1); } check(); };
+      $('m_at').onchange = refresh;
+      $('m_stage').onchange = function () { $('m_eqw').hidden = val('m_stage') !== 'start_point'; check(); };
+      $('m_eqw').hidden = val('m_stage') !== 'start_point';
+      [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { i.oninput = check; });
+      $('m_rr').addEventListener('toggle', function () {
+        if (!$('m_rr').open || $('m_rr').dataset.loaded) { return; }
+        fetch('api/allpest/reckoner.php?dose=' + encodeURIComponent(T.dose_rate_used), {credentials: 'same-origin'}).then(function (r) { return r.json(); })
+          .then(function (j) { $('m_rrb').className = ''; $('m_rrb').innerHTML = j.html || 'Not available.'; $('m_rr').dataset.loaded = '1'; }, function () { $('m_rrb').textContent = 'Could not load the ready reckoner.'; });
+      });
+      showCalc(L);
     });
   }
 
