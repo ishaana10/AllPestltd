@@ -177,7 +177,7 @@ window.apLoadModal = function () {
     var x = doc.D.reading_sets[i], names = {}, by = {};
     doc.B.containers.forEach(function (c) { names[c.id] = c.container_no; });
     x.values.forEach(function (r) { (by[r.container_id] = by[r.container_id] || []).push(esc(r.location) + ': ' + esc(r.value)); });
-    var body = '<p><strong>' + esc(x.stage) + '</strong> &middot; ' + when(x.taken_at) + '<br>Standard ' + esc(x.standard == null ? 'n/a' : x.standard) + ' g/m3 &middot; equilibrium ' + esc(x.equilibrium_pct == null ? 'n/a' : x.equilibrium_pct) + '% &middot; initials ' + esc(x.initials || '') + '</p>' +
+    var body = '<p><strong>' + esc(x.stage) + '</strong> &middot; ' + when(x.taken_at) + '<br>Standard ' + esc(x.standard == null ? 'n/a' : x.standard) + ' g/m3' + (x.stage === 'start_point' ? ' &middot; equilibrium ' + eqBadge(x.equilibrium_pct) : '') + ' &middot; initials ' + esc(x.initials || '') + '</p>' +
       Object.keys(by).map(function (cid) { return '<p><strong>' + esc(names[cid] || cid.slice(0, 8)) + '</strong><br>' + by[cid].join('<br>') + '</p>'; }).join('') + '<p class="ap-muted">Saved readings cannot be edited.</p>';
     window.apLoadModal().then(function () { window.ApModal.open({title: 'Concentration reading (view only)', body: body, readOnly: true}); }, function () { say('Could not open the reading.', true); });
   }
