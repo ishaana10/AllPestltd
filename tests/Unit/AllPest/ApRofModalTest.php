@@ -158,4 +158,11 @@ final class ApRofModalTest extends TestCase
         $this->assertTrue(str_contains($s, "['exposure', 'Mid point']") && str_contains($s, "['end_exposure', 'End point']"), 'mid point and end point can be chosen');
         $this->assertTrue(str_contains($s, "val('m_stage') !== 'start_point'"), 'equilibrium only for the start point');
     }
+
+    public function testDateTimeColumnSitsBetweenStandardAndInitialsAndEndPointRuleIsShown(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        $this->assertTrue(str_contains($s, '<th>Standard (g/m3)</th><th>Date and time</th><th>Initials</th>'), 'column order');
+        foreach (['exposure_end_at', 'function endAllowed', 'm_rule', 'cannot be taken before'] as $n) { $this->assertTrue(str_contains($s, $n), "end point rule: $n"); }
+    }
 }

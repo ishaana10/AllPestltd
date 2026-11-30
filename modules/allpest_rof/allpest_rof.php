@@ -138,11 +138,11 @@ window.apLoadModal = function () {
     var addBtns = (canRead ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.R + '>Add concentration reading</button>' : '') + (canTlv ? ' <button type="button" class="ap-btn noprint" ' + EDIT_ATTR.T + '>Add TLV reading</button>' : '');
     h += '<table><tr><th class="sec" colspan="6"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section D: Concentration' + (per ? ' and temperature' : '') + ' readings' + addBtns + '</th></tr><tr><td colspan="6"><span class="lbl">Serial number(s) of monitoring device(s)</span>' + D.serials.map(v).join(', ') + '</td></tr>' +
       '<tr><td colspan="6"><span class="lbl">Fumigant injection finished</span>' + when(D.injected_at) + '</td></tr>' +
-      '<tr><th>Stage</th><th>Date and time</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Initials</th></tr>';
+      '<tr><th>Stage</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Date and time</th><th>Initials</th></tr>';
     D.reading_sets.forEach(function (s, si) {
       var by = {}; s.values.forEach(function (x) { (by[x.container_id] = by[x.container_id] || []).push(x.location + ': ' + x.value); });
       var locs = Object.keys(by).map(function (id) { return (multi ? esc(cn[id] || '') + ' ' : '') + by[id].map(esc).join('; '); }).join('<br>');
-      h += '<tr><td>' + v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + when(s.taken_at) + '</td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? eqBadge(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + v(s.initials) + '</td></tr>';
+      h += '<tr><td>' + v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? eqBadge(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + when(s.taken_at) + '</td><td>' + v(s.initials) + '</td></tr>';
     });
     if (!D.reading_sets.length) { h += '<tr><td colspan="6" class="ap-muted">No readings recorded yet.</td></tr>'; }
     h += '<tr><td colspan="6"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
@@ -330,7 +330,7 @@ window.apLoadModal = function () {
       var body = '<p class="ap-muted">Gas applied: ' + v(T.applied_g) + ' g at ' + when(T.injected_at) + ' &middot; dose rate ' + v(T.dose_rate_used) + ' g/m3</p>' +
         fld('Type of reading', '<select id="m_stage">' + stages.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select>') +
         fld('Time of reading', '<input id="m_at" type="datetime-local" value="' + nowLocal() + '">') +
-        '<div class="ap-card" id="m_calc"></div>' +
+        '<div class="ap-card" id="m_calc"></div><div id="m_rule" class="ap-muted"></div>' +
         fld('Standard (g/m3), calculated from the dosage time; change it if the ready reckoner says otherwise', '<input id="m_std" type="number" step="any" inputmode="decimal">') + '<p><button type="button" class="ap-btn alt" id="m_reset">Use the calculated standard</button></p>' +
         '<details id="m_rr" class="ap-card"><summary>Ready reckoner (Table 6)</summary><div id="m_rrb" class="ap-muted">Loading...</div></details>' + rows +
         '<div id="m_sum" class="ap-card"></div><div id="m_eqw">' + fld('Equilibrium (%), start point only', '<input id="m_eq" readonly placeholder="calculated from the readings">') + '</div>' +
@@ -342,6 +342,7 @@ window.apLoadModal = function () {
         if (!val('m_ini').trim()) { return Promise.reject(new Error('Enter your initials.')); }
         if (!val('m_at')) { return Promise.reject(new Error('Enter the time of the reading.')); }
         var std = val('m_std'); if (std === '' ) { return Promise.reject(new Error('Enter the standard.')); }
+        var endAt = endAllowed(); if (val('m_stage') === 'end_exposure' && endAt && new Date(val('m_at')) < endAt) { return Promise.reject(new Error('The end point reading cannot be taken before ' + when(endAt.toISOString()) + ': the exposure period runs from the start point, when equilibrium was reached.')); }
         return Promise.resolve().then(function () {
           var item = {client_uuid: window.ApQueue.uuid(), treatment_id: tid, stage: val('m_stage'), at: new Date(val('m_at')).toISOString(), values: values, initials: val('m_ini').trim(), photos: [], file_ids: []};
           if (dirty) { item.standard = std; }   // only a standard the technician changed is sent; otherwise the server calculates it
@@ -354,6 +355,12 @@ window.apLoadModal = function () {
           if (r && r.topUp && r.topUp.grams > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Mid point' : 'End point') + ' top-up calculation: about ' + Number(r.topUp.grams).toFixed(0) + ' g would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
         });
       }});
+      function endAllowed() { return L.exposure_end_at ? new Date(String(L.exposure_end_at).replace(' ', 'T') + 'Z') : null; }
+      function ruleNote() {
+        var e = endAllowed(), end = val('m_stage') === 'end_exposure';
+        $('m_rule').innerHTML = end && e ? 'Exposure began at the start point (' + when(L.start_point_at) + ', equilibrium reached). The end point reading can be taken from <strong>' + when(e.toISOString()) + '</strong>.' : '';
+        var t = $('m_at'); if (t) { t.min = end && e ? (function () { var d = new Date(e); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); })() : ''; }
+      }
       function showCalc(l) {
         calc = l.standard; var mins = l.elapsed_minutes;
         $('m_calc').innerHTML = '<strong>Calculation</strong><br>Time since the gas went in: ' + (mins == null ? 'n/a' : Math.floor(mins / 60) + ' h ' + Math.round(mins % 60) + ' min') + '<br>Calculated standard: <strong>' + (calc == null ? 'not available yet (start-point readings start 15 minutes after injection)' : Number(calc).toFixed(1) + ' g/m3') + '</strong>';
@@ -371,7 +378,7 @@ window.apLoadModal = function () {
       $('m_std').oninput = function () { dirty = true; check(); };
       $('m_reset').onclick = function () { dirty = false; if (calc != null) { $('m_std').value = Number(calc).toFixed(1); } check(); };
       $('m_at').onchange = refresh;
-      $('m_stage').onchange = function () { $('m_eqw').hidden = val('m_stage') !== 'start_point'; check(); };
+      $('m_stage').onchange = function () { $('m_eqw').hidden = val('m_stage') !== 'start_point'; ruleNote(); check(); };
       $('m_eqw').hidden = val('m_stage') !== 'start_point';
       [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { i.oninput = check; });
       $('m_rr').addEventListener('toggle', function () {
@@ -379,7 +386,7 @@ window.apLoadModal = function () {
         fetch('api/allpest/reckoner.php?dose=' + encodeURIComponent(T.dose_rate_used), {credentials: 'same-origin'}).then(function (r) { return r.json(); })
           .then(function (j) { $('m_rrb').className = ''; $('m_rrb').innerHTML = j.html || 'Not available.'; $('m_rr').dataset.loaded = '1'; }, function () { $('m_rrb').textContent = 'Could not load the ready reckoner.'; });
       });
-      showCalc(L);
+      showCalc(L); ruleNote();
     });
   }
 

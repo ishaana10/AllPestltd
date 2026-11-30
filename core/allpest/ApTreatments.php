@@ -506,7 +506,9 @@ final class ApTreatments
         $tcs = (int)ApDb::get()->fetchOne('SELECT COUNT(*) AS n FROM ap_treatment_containers WHERE treatment_id = ?', [$treatmentId])['n'];
         $required = $volume > 0 ? ApReadings::requiredLocations((string)$t['rof_type'], $volume, 1, $tcs > 1) : 1;
         return [
-            'stage' => $stage, 'standard' => $standard, 'elapsed_minutes' => $elapsedMin, 'topup_min' => $band['min'] ?? null, 'topup_max' => $band['max'] ?? null,
+            'stage' => $stage, 'standard' => $standard, 'elapsed_minutes' => $elapsedMin,
+            // The exposure period runs from the start point (the reading where equilibrium was met); the end point reading cannot be earlier than its end.
+            'start_point_at' => $t['start_point_at'], 'exposure_end_at' => $t['start_point_at'] === null ? null : self::exposureEnd($t)->format('Y-m-d H:i:s'), 'topup_min' => $band['min'] ?? null, 'topup_max' => $band['max'] ?? null,
             'required_locations' => max(3, $required), 'topups_allowed' => (int)$sched['topups_allowed'] === 1,
             'readings_due_hours' => ApReadings::readingsDue((float)$sched['exposure_hours']),
         ];
