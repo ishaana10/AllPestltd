@@ -241,7 +241,7 @@ final class ApTreatments
             throw new ApTreatmentError($stage === 'start_point' ? 'Start-point readings are taken after dosing and before the exposure begins.' : 'Exposure readings are taken once the start point has been reached.');
         }
         $fileIds = array_values(array_unique(array_map('strval', $fileIds)));
-        if (!$fileIds) { throw new InvalidArgumentException('Attach a photo of the instrument readings.'); }
+        // Photos are optional on a reading; the record carries its attachments in one place (ApRof attachments).
         foreach ($fileIds as $fid) {
             if (!$db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$fid])) { throw new InvalidArgumentException('A photo was not uploaded correctly. Upload it again.'); }
         }

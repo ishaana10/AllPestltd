@@ -101,7 +101,7 @@
     $('read').innerHTML = '<p>Standard now: <strong id="std">' + (L.standard == null ? 'n/a' : U.esc(L.standard.toFixed(1))) + ' g/m3</strong> <span class="ap-muted">(minimum ' + n + ' locations per container)</span></p>' +
       '<label class="ap-field"><span>Reading round</span><select id="stage">' + stages.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + '</option>'; }).join('') + '</select></label>' + rows +
       '<details id="rr" class="ap-card"><summary>Ready reckoner (Table 6)</summary><div id="rrbody" class="ap-muted">Loading...</div></details>' +
-      '<div id="alert"></div><label class="ap-field"><span>Photo of the instrument (required)</span><input id="photo" type="file" accept="image/*" capture="environment"></label>' +
+      '<div id="alert"></div>' +
       '<label class="ap-field"><span>Your initials</span><input id="ini" maxlength="10"></label><button class="ap-btn" id="saveset">Save readings</button><div id="verdict"></div>';
     $('rr').addEventListener('toggle', function () {
       if (!$('rr').open || $('rr').dataset.loaded) { return; }
@@ -122,11 +122,10 @@
       var values = {}, empty = false;
       document.querySelectorAll('.rd').forEach(function (i) { if (i.value.trim() === '') { empty = true; } (values[i.dataset.c] = values[i.dataset.c] || {})[i.dataset.l] = i.value.trim(); });
       if (empty) { U.toast('Fill in every reading', true); return; }
-      var f = $('photo').files[0]; if (!f) { U.toast('Take a photo of the instrument', true); return; }
       if (!$('ini').value.trim()) { U.toast('Enter your initials', true); return; }
       var btn = $('saveset'); btn.disabled = true;
-      ApCompress.image(f).then(ApCompress.toDataUrl).then(function (d) {
-        var item = { client_uuid: ApQueue.uuid(), treatment_id: id, stage: $('stage').value, at: U.nowIso(), values: values, initials: $('ini').value.trim(), photos: [d], file_ids: [] };
+      Promise.resolve().then(function () {
+        var item = { client_uuid: ApQueue.uuid(), treatment_id: id, stage: $('stage').value, at: U.nowIso(), values: values, initials: $('ini').value.trim(), photos: [], file_ids: [] };
         ApQueue.enqueue(item);
         return ApQueue.flush(function (it, res, err) {
           if (err) { U.toast(err.message, true); return; }

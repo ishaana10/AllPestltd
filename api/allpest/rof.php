@@ -67,6 +67,10 @@ try {
             try { $at = (new DateTimeImmutable((string)($_POST['at'] ?? '')))->setTimezone(new DateTimeZone('UTC')); } catch (Throwable $e) { throw new InvalidArgumentException('A valid date and time is required.'); }
             echo json_encode(['id' => ApRof::temperatures($tid, $at, is_array($values) ? $values : [], (string)($_POST['initials'] ?? ''), $uid)]);
             break;
+        case 'attach':
+            ApRof::attach($tid, (string)($_POST['file_id'] ?? ''), $uid);
+            echo json_encode(['attached' => true]);
+            break;
         case 'container':
             $in = json_decode((string)($_POST['fields'] ?? ''), true);
             ApRof::saveContainer($tid, (string)($_POST['consignment_id'] ?? ''), is_array($in) ? $in : [], $uid);
