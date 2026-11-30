@@ -162,7 +162,7 @@ final class ApRofModalTest extends TestCase
     public function testDateTimeColumnSitsBetweenStandardAndInitialsAndEndPointRuleIsShown(): void
     {
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
-        $this->assertTrue(str_contains($s, '<th>Standard (g/m3)</th><th>Date and time</th><th>Initials</th>'), 'column order');
+        $this->assertTrue(str_contains($s, '<th>Stage</th><th>Locations (as taken)</th><th>Equilibrium %</th><th>Standard (g/m3)</th><th>Date and time</th><th>Initials</th>'), 'column order');
         foreach (['exposure_end_at', 'function endAllowed', 'm_rule', 'cannot be taken before'] as $n) { $this->assertTrue(str_contains($s, $n), "end point rule: $n"); }
     }
 

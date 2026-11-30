@@ -133,14 +133,19 @@ final class ApRof
         $q = trim($q);
         if ($q !== '') {
             $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $q) . '%';   // '!' is the escape character, which works the same on MySQL and SQLite
-            $where[] = "(r.reference LIKE ? ESCAPE '!' OR r.customer_name LIKE ? ESCAPE '!' OR r.site_address LIKE ? ESCAPE '!')";
-            array_push($args, $like, $like, $like);
+            $where[] = "(r.reference LIKE ? ESCAPE '!' OR r.customer_name LIKE ? ESCAPE '!' OR r.site_address LIKE ? ESCAPE '!' OR EXISTS (SELECT 1 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = t.id AND c.container_no LIKE ? ESCAPE '!'))";
+            array_push($args, $like, $like, $like, $like);
         }
         if ($status !== '') { $where[] = 't.status = ?'; $args[] = $status; }
         $w = $where ? ' WHERE ' . implode(' AND ', $where) : '';
         $from = ' FROM ap_treatments t JOIN ap_requests r ON r.id = t.request_id' . $w;
         $total = (int)($db->fetchOne('SELECT COUNT(*) AS n' . $from, $args)['n'] ?? 0);
         $rows = $db->fetchAll('SELECT t.id, t.status, t.rof_type, t.scheduled_start, r.reference, r.customer_name, r.site_address' . $from . ' ORDER BY t.scheduled_start DESC, t.id LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), $args);
+        foreach ($rows as &$row) {
+            $cs = $db->fetchAll('SELECT c.container_no FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$row['id']]);
+            $row['container_nos'] = implode(', ', array_filter(array_map(static fn($c) => (string)$c['container_no'], $cs), static fn($x) => $x !== ''));
+        }
+        unset($row);
         return ['rows' => $rows, 'total' => $total];
     }
 
