@@ -107,7 +107,7 @@ final class ApForms
                 ],
                 'browse' => [self::col('full_name', 'Name', '200px'), self::col('registration_no', 'Registration', '140px'), self::col('registration_expiry', 'Expires', '120px'), self::col('status', 'Status', '100px', 'badge', 'center')]],
             'ap_officers' => ['table' => 'ap_officers', 'name' => 'Supervising Officers', 'description' => 'Biosecurity officers who sign off treatments (they sign on the tablet, no account needed).', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 60,
-                'layout' => [self::row(self::req(self::t('full_name', 'Full name')), self::t('designation', 'Designation')), self::row(self::sel('status', 'Status', $status, 6, ['default_value' => 'active']))],
+                'layout' => [self::row(self::req(self::t('full_name', 'Full name')), self::t('designation', 'Designation')), self::row(['name' => 'email', 'label' => 'Email (for certificate signing links)', 'type' => 'email', 'col' => 6], self::sel('status', 'Status', $status, 6, ['default_value' => 'active']))],
                 'browse' => [self::col('full_name', 'Name', '200px'), self::col('designation', 'Designation', '200px'), self::col('status', 'Status', '100px', 'badge', 'center')]],
             'ap_equipment' => ['table' => 'ap_equipment', 'name' => 'Equipment', 'description' => 'Detectors, gauges and other equipment used on treatments.', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 70,
                 'layout' => [

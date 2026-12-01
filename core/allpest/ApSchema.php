@@ -29,6 +29,7 @@ final class ApSchema
                 'target_of_fumigation' => 'VARCHAR(100) NULL', 'target_other' => 'VARCHAR(200) NULL', 'enclosure_other' => 'VARCHAR(200) NULL', 'consignment_description' => 'TEXT NULL',
                 'loc_street' => 'VARCHAR(200) NULL', 'loc_suburb' => 'VARCHAR(100) NULL', 'loc_country' => 'VARCHAR(100) NULL', 'loc_postcode' => 'VARCHAR(20) NULL',
                 'probe_location' => 'VARCHAR(20) NULL', 'load_factor_max' => 'DECIMAL(5,1) NULL', 'load_factor_est' => 'DECIMAL(5,1) NULL', 'retention_pct' => 'DECIMAL(5,1) NULL', 'ct_product' => 'DECIMAL(8,2) NULL'],
+            'officers' => ['email' => 'VARCHAR(200) NULL'],
         ] as $table => $cols) {
             foreach ($cols as $col => $def) {
                 try { $db->exec("ALTER TABLE ap_{$table} ADD COLUMN {$col} {$def}"); } catch (Throwable $e) { /* already there */ }
@@ -81,7 +82,7 @@ final class ApSchema
             'technicians' => [$id . ', user_id CHAR(36) NULL, full_name VARCHAR(150) NOT NULL, registration_no VARCHAR(80) NULL, registration_expiry DATE NULL, '
                 . 'accreditation_no VARCHAR(80) NULL, signature_file_id CHAR(36) NULL, status VARCHAR(20) NOT NULL DEFAULT \'active\', ' . $created . ', ' . $updated, ['user_id']],
             'technician_files' => [$id . ', technician_id CHAR(36) NOT NULL, file_id CHAR(36) NOT NULL, label VARCHAR(100) NULL, ' . $created, ['technician_id']],
-            'officers' => [$id . ', full_name VARCHAR(150) NOT NULL, designation VARCHAR(150) NULL, status VARCHAR(20) NOT NULL DEFAULT \'active\', ' . $created, []],
+            'officers' => [$id . ', full_name VARCHAR(150) NOT NULL, designation VARCHAR(150) NULL, email VARCHAR(200) NULL, status VARCHAR(20) NOT NULL DEFAULT \'active\', ' . $created, []],
             'equipment' => [$id . ', kind VARCHAR(40) NOT NULL, name VARCHAR(150) NOT NULL, serial_no VARCHAR(100) NULL, status VARCHAR(20) NOT NULL DEFAULT \'in_service\', '
                 . 'next_audit_due DATE NULL, expiry_date DATE NULL, notes TEXT NULL, ' . $created . ', ' . $updated, ['status']],
             'equipment_log' => [$id . ', equipment_id CHAR(36) NOT NULL, kind VARCHAR(20) NOT NULL, note TEXT NULL, user_id VARCHAR(64) NULL, ' . $created, ['equipment_id']],

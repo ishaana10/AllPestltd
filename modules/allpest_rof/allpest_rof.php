@@ -176,7 +176,7 @@ window.apLoadModal = function () {
       (F.length ? '' : '<tr><td colspan="3" class="ap-muted">Nothing attached yet.</td></tr>') +
       (dis && d.status !== 'closed' ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><button type="button" class="ap-btn" id="attgo">Upload</button></td></tr>') + '</table>';
     var nextStep = {planned: 'Do the pre-treatment check.', prechecked: 'Apply the gas and record the dose.', dosed: 'Take the start-point readings.', exposure: 'Take exposure readings, then top-up if needed and start ventilation.', ventilating: 'Record the TLV readings, then close the treatment.', closed: 'Sign the record and issue certificates.'}[d.status] || '';
-    h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + '</p>';
+    h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + ' &middot; Signed by: ' + (E.signatures.length ? E.signatures.map(function (x) { return esc(x.signer_name) + ' (' + esc(x.role === 'officer' ? 'officer' : 'fumigator') + ')'; }).join(', ') : '<span class="ap-muted">nobody yet</span>') + ' &middot; Certificates: <strong id="certst">' + (d.status === 'closed' ? '...' : 'not yet') + '</strong></p>';
     var acts = dis ? '' : ((d.status === 'planned' || d.status === 'prechecked' ? '<button type="button" class="ap-btn" id="goWork">Do the pre-treatment check</button> ' : '') +
       (d.status === 'prechecked' || d.status === 'dosed' ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.P + '>Gas applied</button> ' : '') +
       (canRead ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.R + '>Add concentration reading</button> ' : '') +
@@ -188,7 +188,15 @@ window.apLoadModal = function () {
     }
     if (d.status === 'closed' && signed.fumigator) { acts += '<button type="button" class="ap-btn" ' + EDIT_ATTR.K + '>Certificates</button> '; }
     h += '<p class="noprint ap-actions">' + acts + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
-    $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('bar').hidden = false;
+    $('doc').innerHTML = h; $('doc').hidden = false;
+    if (d.status === 'closed') {
+      fetch('api/allpest/sign.php?treatment_id=' + encodeURIComponent(tid) + '&certs=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
+        var el = $('certst'); if (!el || !Array.isArray(rows)) { return; }
+        var st = rows.filter(function (c) { return c.status === 'stamped'; }).length;
+        el.textContent = !rows.length ? 'not issued' : (st === rows.length ? 'issued, all stamped by the officer (' + st + ')' : 'issued (' + rows.length + '), ' + st + ' of ' + rows.length + ' stamped by the officer');
+      }).catch(function () { var el = $('certst'); if (el) { el.textContent = 'unknown'; } });
+    }
+ $('pick').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
     var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }
     [].forEach.call(document.querySelectorAll('th.sec'), function (th, i) {
@@ -483,7 +491,7 @@ window.apLoadModal = function () {
       var list = (rows || []).map(function (c) { return '<tr><td>' + esc(c.number) + '</td><td>' + esc(c.container_no) + '</td><td>' + esc(c.status) + (c.emailed ? ' &middot; customer emailed' : '') + '</td></tr>'; }).join('');
       window.ApModal.open({title: 'Certificates', saveLabel: rows && rows.length ? 'Send to officer' : 'Issue certificates', body:
         (list ? '<table>' + list + '</table>' : '<p>No certificates issued yet. Issuing creates one for each container that passed.</p>') +
-        (rows && rows.length ? fld('Officer email (optional, otherwise you get a link to copy)', '<input id="m_oem" type="email" autocomplete="off"><div id="m_olink"></div>') + '<p class="ap-muted">The officer stamps each certificate in Acrobat and uploads it back. The customer is emailed once all are stamped.</p>' : ''),
+        (rows && rows.length ? fld('Officer email (filled in from the officer record when we have it; leave blank to get a link to copy)', '<input id="m_oem" type="email" autocomplete="off" value="' + esc((doc.E.officer && doc.E.officer.email) || '') + '"><div id="m_olink"></div>') + '<p class="ap-muted">The officer stamps each certificate in Acrobat and uploads it back. The customer is emailed once all are stamped.</p>' : ''),
         onSave: function () {
           if (!rows || !rows.length) { return spost({action: 'issue_certs'}).then(function () { saved(); say('Certificates issued.'); }); }
           return spost({action: 'officer_link', email: val('m_oem')}).then(function (r) {
