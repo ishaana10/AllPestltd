@@ -79,6 +79,20 @@ final class ApSigning
         return true;
     }
 
+    /** The officer signs from a private link on their own device; the link (checked by ApOfficerLinks) is the authority, not a technician's session. */
+    public function officerSignRemote(string $treatmentId, string $name, string $designation, string $pngDataUrl, string $who, DateTimeImmutable $now): bool
+    {
+        $t = $this->signable($treatmentId);
+        $name = trim($name);
+        $designation = trim($designation);
+        if ($name === '' || $designation === '') { throw new ApSigningRefused('Enter the officer\'s name and designation.'); }
+        $png = $this->decodePng($pngDataUrl);
+        if ($this->existing($treatmentId, 'officer', (int)$t['version'])) { return false; }
+        $file = ApUploads::storePng($png, 'signature', $who, self::device());
+        $this->record($t, 'officer', mb_substr($name, 0, 150), mb_substr($designation, 0, 150), $who, $file['file_id'], $now);
+        return true;
+    }
+
     public function isLocked(string $treatmentId): bool
     {
         $t = ApDb::get()->fetchOne('SELECT locked_at FROM ap_treatments WHERE id = ?', [$treatmentId]);

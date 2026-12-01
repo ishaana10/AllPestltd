@@ -5,7 +5,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
 foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTechnicians', 'ApEquipment', 'ApSchedules', 'ApStock',
-          'ApStandards', 'ApDose', 'ApReadings', 'ApTemperature', 'ApResult', 'ApTreatments', 'ApCertificateRenderer', 'ApCertificates', 'ApUploads', 'ApBranding'] as $c) {
+          'ApStandards', 'ApDose', 'ApReadings', 'ApTemperature', 'ApResult', 'ApTreatments', 'ApCertificateRenderer', 'ApCertificates', 'ApUploads', 'ApBranding', 'ApSigning', 'ApOfficerLinks'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 
@@ -74,6 +74,16 @@ final class ApCertificatesTest extends TestCase
             'user_id' => 'user-1', 'signed_at' => '2026-12-11 12:00:00', 'version' => $version]);
     }
 
+    private function officerCopies(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_cert_' . bin2hex(random_bytes(4)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        foreach ($this->db->fetchAll('SELECT id, number FROM ap_certificates WHERE officer_file_id IS NULL ORDER BY number') as $c) {
+            $f = $dir . '/' . $c['number'] . '.pdf'; file_put_contents($f, '%PDF-1.4 stamped ' . $c['number']);
+            ApCertificates::attachOfficerCopy((string)$c['id'], ['tmp_name' => $f, 'name' => 'c.pdf', 'error' => 0], 'J Naidu', 'Biosecurity Officer', 'link', 'test');
+        }
+    }
+
     private function certCount(): int { return (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_certificates')['n']; }
 
     // ---- releasable -----------------------------------------------------------------------------------------------
@@ -83,10 +93,10 @@ final class ApCertificatesTest extends TestCase
         $this->assertSame(['ok' => true, 'missing' => []], ApCertificates::releasable($this->tcs[0], false));
     }
 
-    public function testMissingOfficerSignatureIsListed(): void
+    public function testOfficerSignatureIsNotNeededToIssueBecauseTheOfficerStampsTheCertificate(): void
     {
         $this->db->exec("DELETE FROM ap_signatures WHERE role = 'officer'");
-        $this->assertSame(['ok' => false, 'missing' => ['officer_signature']], ApCertificates::releasable($this->tcs[0], false));
+        $this->assertSame(['ok' => true, 'missing' => []], ApCertificates::releasable($this->tcs[0], false));
     }
 
     public function testMissingFumigatorSignatureIsListed(): void
@@ -120,7 +130,7 @@ final class ApCertificatesTest extends TestCase
     public function testSignaturesFromAnEarlierVersionDoNotCount(): void
     {
         $this->db->exec("UPDATE ap_treatments SET version = 2 WHERE id = '{$this->tid}'");
-        $this->assertSame(['fumigator_signature', 'officer_signature'], ApCertificates::releasable($this->tcs[0], false)['missing']);
+        $this->assertSame(['fumigator_signature'], ApCertificates::releasable($this->tcs[0], false)['missing']);
     }
 
     // ---- issuing --------------------------------------------------------------------------------------------------
@@ -142,7 +152,7 @@ final class ApCertificatesTest extends TestCase
         $this->assertSame([], $again['issued']);
         $this->assertSame(2, $this->certCount());
         $this->assertSame(2, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_certificate_numbers')['n']);
-        $this->assertCount(1, $this->mails);
+        $this->assertCount(0, $this->mails, 'the customer waits for the officer-stamped copies');
     }
 
     public function testNumbersFollowTheFormatAndIncrease(): void
@@ -231,13 +241,15 @@ final class ApCertificatesTest extends TestCase
     public function testCustomerGetsOneEmailWithAPdfPerCertificate(): void
     {
         ApCertificates::issueEligible($this->tid, $this->utc('2026-12-11 13:00:00'));
+        $this->assertCount(0, $this->mails);
+        $this->officerCopies();
         $this->assertCount(1, $this->mails);
         $m = $this->mails[0];
         $this->assertSame('buyer@example.com', $m['to']);
         $this->assertCount(2, $m['attachments']);
         foreach ($m['attachments'] as $a) {
             $this->assertSame('application/pdf', $a['mimetype']);
-            $this->assertStringStartsWith('%PDF', $a['data']);
+            $this->assertStringStartsWith('%PDF-1.4 stamped', $a['data'], 'the officer-stamped copy is what goes out');
             $this->assertMatchesRegularExpression('/^Certificate-AP-2026-0000[12]\.pdf$/', $a['filename']);
         }
         $this->assertSame(0, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_certificates WHERE email_pending = 1')['n']);
@@ -249,6 +261,7 @@ final class ApCertificatesTest extends TestCase
         $this->mailFails = true;
         $r = ApCertificates::issueEligible($this->tid, $this->utc('2026-12-11 13:00:00'));
         $this->assertCount(2, $r['issued']);
+        $this->officerCopies();
         $this->assertSame(2, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_certificates WHERE email_pending = 1')['n']);
         $this->assertNull($this->db->fetchOne('SELECT emailed_at FROM ap_certificates LIMIT 1')['emailed_at']);
     }
@@ -257,6 +270,7 @@ final class ApCertificatesTest extends TestCase
     {
         $this->mailFails = true;
         ApCertificates::issueEligible($this->tid, $this->utc('2026-12-11 13:00:00'));
+        $this->officerCopies();
         $before = array_column($this->db->fetchAll('SELECT number FROM ap_certificates ORDER BY number'), 'number');
         $this->mailFails = false;
         $this->assertSame(2, ApCertificates::sendPending());
@@ -270,6 +284,7 @@ final class ApCertificatesTest extends TestCase
     {
         $this->mailFails = true;
         ApCertificates::issueEligible($this->tid, $this->utc('2026-12-11 13:00:00'));
+        $this->officerCopies();
         $this->mailFails = false;
         $this->db->exec("UPDATE ap_treatments SET applied_g = applied_g + 100");          // data altered after issue (e.g. a later correction)
         $this->assertSame(0, ApCertificates::sendPending());
@@ -277,9 +292,9 @@ final class ApCertificatesTest extends TestCase
         $this->assertSame(2, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_certificates WHERE email_pending = 1')['n']);
     }
 
-    public function testNothingIsIssuedUntilBothSignaturesExist(): void
+    public function testNothingIsIssuedUntilTheFumigatorHasSigned(): void
     {
-        $this->db->exec("DELETE FROM ap_signatures WHERE role = 'officer'");
+        $this->db->exec("DELETE FROM ap_signatures WHERE role = 'fumigator'");
         $r = ApCertificates::issueEligible($this->tid, $this->utc('2026-12-11 13:00:00'));
         $this->assertSame([], $r['issued']);
         $this->assertSame(0, $this->certCount());
@@ -337,5 +352,149 @@ final class ApCertificatesTest extends TestCase
         $this->assertStringContainsString('/Subtype /Image', ApCertificateRenderer::render($d2));
         foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } }
         @rmdir($dir);
+    }
+
+    // ---- officer stamp flow, QR verification and the officer link -----------------------------------------------
+
+    private function issued(): array
+    {
+        ApCertificates::issueEligible($this->tid, $this->utc('2026-12-11 13:00:00'));
+        return $this->db->fetchAll('SELECT * FROM ap_certificates ORDER BY number');
+    }
+
+    private function png(): string
+    {
+        $im = imagecreatetruecolor(200, 80); imagesavealpha($im, true); imagealphablending($im, false);
+        $clear = imagecolorallocatealpha($im, 0, 0, 0, 127); imagefill($im, 0, 0, $clear);
+        $ink = imagecolorallocate($im, 0, 0, 0); imagesetthickness($im, 4); imageline($im, 10, 10, 190, 70, $ink); imageline($im, 10, 70, 190, 10, $ink);
+        ob_start(); imagepng($im); return 'data:image/png;base64,' . base64_encode((string)ob_get_clean());
+    }
+
+    public function testQrPageIsAwaitingUntilTheOfficerCopyThenValidAndShowsNoCustomerDetails(): void
+    {
+        $c = $this->issued()[0];
+        $h = substr((string)$c['content_sha256'], 0, 12);
+        $this->assertSame('awaiting_officer', ApCertificates::publicStatus((string)$c['number'], $h)['status']);
+        $this->officerCopies();
+        $st = ApCertificates::publicStatus((string)$c['number'], $h);
+        $this->assertSame('valid', $st['status']);
+        $this->assertSame('MSKU0000001', $st['container_no']);
+        $this->assertSame('J Naidu', $st['officer']);
+        $flat = json_encode($st);
+        $this->assertFalse(str_contains((string)$flat, 'Pacific Timber') || str_contains((string)$flat, 'buyer@example.com') || str_contains((string)$flat, 'Lautoka'), 'no customer details on the public page');
+    }
+
+    public function testQrPageRejectsAWrongCodeAndShowsRevokedAndSuperseded(): void
+    {
+        $c = $this->issued()[0];
+        $h = substr((string)$c['content_sha256'], 0, 12);
+        $this->assertSame('not_found', ApCertificates::publicStatus((string)$c['number'], 'aaaaaaaaaaaa')['status']);
+        $this->assertSame('not_found', ApCertificates::publicStatus('AP-2026-99999', $h)['status']);
+        $this->assertSame('not_found', ApCertificates::publicStatus((string)$c['number'], '')['status']);
+        $this->db->exec("UPDATE ap_treatments SET applied_g = applied_g + 100");
+        $this->assertSame('superseded', ApCertificates::publicStatus((string)$c['number'], $h)['status']);
+        $this->db->exec("UPDATE ap_treatments SET applied_g = applied_g - 100");
+        ApCertificates::revoke((string)$c['number'], 'Issued in error', 'admin1');
+        $st = ApCertificates::publicStatus((string)$c['number'], $h);
+        $this->assertSame('revoked', $st['status']);
+        $this->assertSame('Issued in error', $st['revoked_reason']);
+    }
+
+    public function testOnlyAPdfCanBeUploadedAsTheStampedCopy(): void
+    {
+        $c = $this->issued()[0];
+        $dir = sys_get_temp_dir() . '/ap_cert_' . bin2hex(random_bytes(4)); mkdir($dir); ApUploads::configure($this->db, $dir);
+        $f = $dir . '/x.jpg'; file_put_contents($f, "\xFF\xD8\xFF\xE0 not a pdf");
+        $threw = false;
+        try { ApCertificates::attachOfficerCopy((string)$c['id'], ['tmp_name' => $f, 'name' => 'x.jpg', 'error' => 0], 'J Naidu', 'Officer', 'link', 'test'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw);
+        $g = $dir . '/y.pdf'; file_put_contents($g, '%PDF-1.4 x');
+        $threw = false;
+        try { ApCertificates::attachOfficerCopy((string)$c['id'], ['tmp_name' => $g, 'name' => 'y.pdf', 'error' => 0], '', '', 'link', 'test'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'officer name and designation are required');
+    }
+
+    public function testVerifyUrlCarriesTheNumberAndTheShortCode(): void
+    {
+        ApSettings::set('public_base_url', 'https://ict-fj.com/allpestltd/');
+        $this->assertSame('https://ict-fj.com/allpestltd/verify_allpest_certificate.php?c=AP-2026-00001&h=abcdef123456', ApCertificates::verifyUrl('AP-2026-00001', 'abcdef1234567890'));
+    }
+
+    public function testCertificatePdfCarriesAQrAndAnEmptyOfficerBox(): void
+    {
+        $this->issued();
+        $d = ApCertificates::data($this->tcs[0]);
+        $this->assertStringContainsString('verify_allpest_certificate.php?c=' . $d['number'], $d['_verify_url']);
+        $with = ApCertificateRenderer::render($d);
+        $d['_verify_url'] = '';
+        $without = ApCertificateRenderer::render($d);
+        $this->assertStringStartsWith('%PDF', $with);
+        $this->assertGreaterThan(strlen($without), strlen($with), 'the QR adds to the page');
+    }
+
+    public function testOfficerLinkNeedsASignedRofAndCertificatesAndOnlyTheHashIsStored(): void
+    {
+        $threw = false;
+        try { ApOfficerLinks::create($this->tid, 'user-1'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'no certificates yet');
+        $this->issued();
+        $l = ApOfficerLinks::create($this->tid, 'user-1', 'officer@example.com');
+        $this->assertSame(48, strlen($l['token']));
+        $this->assertSame(hash('sha256', $l['token']), $this->db->fetchOne('SELECT token_sha256 FROM ap_officer_links')['token_sha256']);
+        $this->assertFalse(str_contains(json_encode($this->db->fetchAll('SELECT * FROM ap_officer_links')), $l['token']), 'the raw token is not stored');
+        $this->db->exec("DELETE FROM ap_signatures WHERE role = 'fumigator'");
+        $threw = false;
+        try { ApOfficerLinks::create($this->tid, 'user-1'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'the fumigator signs first');
+    }
+
+    public function testOfficerLinkExpiresAndRejectsGuesses(): void
+    {
+        $this->issued();
+        $l = ApOfficerLinks::create($this->tid, 'user-1', '', 48, $this->utc('2026-12-11 13:00:00'));
+        $this->assertSame('2026-12-13 13:00:00', $l['expires_at']);
+        $ok = ApOfficerLinks::page($l['token'], '203.0.113.5', $this->utc('2026-12-12 13:00:00'));
+        $this->assertCount(2, $ok['certificates']);
+        foreach ([$l['token'] . '0', str_repeat('a', 48), '', 'x'] as $bad) {
+            $threw = false;
+            try { ApOfficerLinks::resolve($bad); } catch (ApOfficerLinkInvalid $e) { $threw = true; }
+            $this->assertTrue($threw, "bad token '$bad' refused");
+        }
+        $threw = false;
+        try { ApOfficerLinks::resolve($l['token'], $this->utc('2026-12-13 13:00:01')); } catch (ApOfficerLinkInvalid $e) { $threw = true; }
+        $this->assertTrue($threw, 'expired');
+        $this->assertSame('203.0.113.5', $this->db->fetchOne('SELECT last_ip FROM ap_officer_links')['last_ip']);
+    }
+
+    public function testOfficerSignsTheRofAndStampsEachCertificateThroughTheLink(): void
+    {
+        $this->db->exec("DELETE FROM ap_signatures WHERE role = 'officer'");
+        $this->issued();
+        $l = ApOfficerLinks::create($this->tid, 'user-1', '', 48, $this->utc('2026-12-11 13:00:00'));
+        $pdf = ApOfficerLinks::certificatePdf($l['token'], (string)$this->db->fetchOne('SELECT id FROM ap_certificates ORDER BY number LIMIT 1')['id']);
+        $this->assertStringStartsWith('%PDF', $pdf['data']);
+        $dir = sys_get_temp_dir() . '/ap_cert_' . bin2hex(random_bytes(4)); mkdir($dir); ApUploads::configure($this->db, $dir);
+        $this->assertTrue(ApOfficerLinks::signRof($l['token'], 'J Naidu', 'Biosecurity Officer', $this->png(), '203.0.113.5', $this->utc('2026-12-11 14:00:00')));
+        $this->assertFalse(ApOfficerLinks::signRof($l['token'], 'J Naidu', 'Biosecurity Officer', $this->png(), '203.0.113.5'), 'the first officer signature stands');
+        $this->assertSame(1, (int)$this->db->fetchOne("SELECT COUNT(*) AS n FROM ap_signatures WHERE role = 'officer'")['n']);
+        foreach ($this->db->fetchAll('SELECT id, number FROM ap_certificates ORDER BY number') as $c) {
+            $f = $dir . '/' . $c['number'] . '.pdf'; file_put_contents($f, '%PDF-1.4 stamped ' . $c['number']);
+            ApOfficerLinks::upload($l['token'], (string)$c['id'], ['tmp_name' => $f, 'name' => 'c.pdf', 'error' => 0], 'J Naidu', 'Biosecurity Officer', '203.0.113.5');
+        }
+        $this->assertCount(1, $this->mails, 'the customer gets one email once all certificates are stamped');
+        $page = ApOfficerLinks::page($l['token']);
+        $this->assertTrue($page['rof_signed']);
+        foreach ($page['certificates'] as $c) { $this->assertTrue($c['done']); }
+        $again = ApOfficerLinks::certificatePdf($l['token'], $page['certificates'][0]['id']);
+        $this->assertStringStartsWith('%PDF-1.4 stamped', $again['data'], 'after stamping the officer sees the stamped copy');
+    }
+
+    public function testALinkCannotTouchAnotherTreatmentsCertificate(): void
+    {
+        $this->issued();
+        $l = ApOfficerLinks::create($this->tid, 'user-1');
+        $threw = false;
+        try { ApOfficerLinks::certificatePdf($l['token'], ApId::uuid()); } catch (ApOfficerLinkInvalid $e) { $threw = true; }
+        $this->assertTrue($threw);
     }
 }

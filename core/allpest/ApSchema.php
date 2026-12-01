@@ -23,6 +23,8 @@ final class ApSchema
             'invoices' => ['sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
             'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL'],
             // Record of fumigation fields the methodology templates ask for (section B and C of the ROF).
+            // The officer stamps the certificate PDF in Acrobat and uploads it back; the QR page reads these.
+            'certificates' => ['officer_file_id' => 'CHAR(36) NULL', 'officer_sha256' => 'CHAR(64) NULL', 'officer_signed_at' => 'DATETIME NULL', 'officer_name' => 'VARCHAR(150) NULL', 'officer_designation' => 'VARCHAR(150) NULL', 'revoked_at' => 'DATETIME NULL', 'revoked_reason' => 'VARCHAR(200) NULL'],
             'treatments' => ['rof_no' => 'VARCHAR(40) NULL', 'suitable' => 'TINYINT NULL', 'remedial_action' => 'TEXT NULL', 'heaters_used' => 'TINYINT NULL', 'min_enclosure_temp_c' => 'DECIMAL(5,1) NULL',
                 'target_of_fumigation' => 'VARCHAR(100) NULL', 'target_other' => 'VARCHAR(200) NULL', 'enclosure_other' => 'VARCHAR(200) NULL', 'consignment_description' => 'TEXT NULL',
                 'loc_street' => 'VARCHAR(200) NULL', 'loc_suburb' => 'VARCHAR(100) NULL', 'loc_country' => 'VARCHAR(100) NULL', 'loc_postcode' => 'VARCHAR(20) NULL',
@@ -116,6 +118,7 @@ final class ApSchema
                 . 'image_file_id CHAR(36) NULL, signed_at DATETIME NOT NULL, device VARCHAR(255) NULL, version INTEGER NOT NULL DEFAULT 1', ['treatment_id']],
             'certificates' => [$id . ', treatment_id CHAR(36) NOT NULL, container_id CHAR(36) NOT NULL UNIQUE, number VARCHAR(30) NOT NULL, content_sha256 CHAR(64) NOT NULL, '
                 . 'issued_at DATETIME NULL, emailed_at DATETIME NULL, email_pending TINYINT NOT NULL DEFAULT 0, verified_by VARCHAR(64) NULL, verified_at DATETIME NULL, ' . $created, ['treatment_id']],
+            'officer_links' => [$id . ', treatment_id CHAR(36) NOT NULL, token_sha256 CHAR(64) NOT NULL UNIQUE, officer_email VARCHAR(200) NULL, expires_at DATETIME NOT NULL, created_by VARCHAR(64) NULL, created_at DATETIME NULL, last_used_at DATETIME NULL, last_ip VARCHAR(64) NULL', ['treatment_id']],
             'certificate_numbers' => [$id . ', number VARCHAR(30) NOT NULL UNIQUE, container_id CHAR(36) NULL, allocated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP', []],
             'invoice_links' => [$id . ', request_id CHAR(36) NOT NULL UNIQUE, state VARCHAR(12) NOT NULL DEFAULT \'pending\', erpx_invoice_id INTEGER NULL, erpx_invoice_no VARCHAR(60) NULL, '
                 . 'attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NULL, next_attempt_at DATETIME NULL, ' . $created . ', ' . $updated, []],

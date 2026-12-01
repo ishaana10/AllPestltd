@@ -66,7 +66,11 @@ final class ApCertificateRenderer
         $osig = $d['signatures']['officer'] ?? [];
         if ($osig) {
             $oimg = $d['_assets']['officer_png'] ?? null;
-            $html .= '<p><b>Supervising Biosecurity officer</b><br/>' . ($oimg && is_file($oimg) ? '<img src="' . $e($oimg) . '" height="40"/><br/>' : '') . $e($osig['name'] ?? '') . ', ' . $e($osig['designation'] ?? '') . ' - signed ' . $e($osig['signed_at'] ?? '') . ' (Fiji time)</p>';
+            $html .= '<p><b>Supervising Biosecurity officer</b><br/>' . ($oimg && is_file($oimg) ? '<img src="' . $e($oimg) . '" height="40"/><br/>' : '') . $e($osig['name'] ?? '') . ', ' . $e($osig['designation'] ?? '') . '<br/>' . $e(self::dmy($osig['signed_at'] ?? '')) . '</p>';
+        } else {
+            // Left empty on purpose: the officer signs and applies the official stamp in Acrobat after the technician issues the certificate.
+            $html .= '<table border="1" cellpadding="3"><tr><td width="30%" align="right" style="background-color:#f2f2f2">' . $lab('Supervising Biosecurity officer: signature and official stamp') . '</td><td width="70%" height="70"></td></tr>'
+                . '<tr><td align="right" style="background-color:#f2f2f2">' . $lab('Name, designation and date') . '</td><td></td></tr></table>';
         }
         $html .= $sec('Additional declarations') . '<p>' . nl2br($e($d['additional_declarations'] ?? '')) . '</p><hr/><p></p><hr/>';
 
@@ -80,6 +84,15 @@ final class ApCertificateRenderer
         $pdf->SetFont('helvetica', '', 8, '', true);
         $pdf->AddPage();
         $pdf->writeHTML($html, true, false, true, false, '');
+        if (!empty($d['_verify_url'])) {
+            // The QR points at the live verification page, so a printed or forwarded copy can always be checked.
+            if ($pdf->GetY() > 255) { $pdf->AddPage(); }
+            $y = $pdf->GetY() + 2;
+            $pdf->write2DBarcode((string)$d['_verify_url'], 'QRCODE,M', 15, $y, 26, 26, ['border' => 0, 'padding' => 0, 'fgcolor' => [0, 0, 0], 'bgcolor' => false], 'N');
+            $pdf->SetFont('helvetica', '', 8, '', true);
+            $pdf->SetXY(44, $y + 4);
+            $pdf->MultiCell(140, 4, 'Scan to verify this certificate (' . ($d['number'] ?? '') . ') live. A certificate is valid only while the verification page confirms it.', 0, 'L', false, 1);
+        }
         return $pdf->Output('', 'S');
     }
 }
