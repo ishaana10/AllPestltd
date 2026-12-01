@@ -163,8 +163,11 @@ window.apLoadModal = function () {
       h += '</table>';
     }
     h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section E: Fumigator declaration</th></tr><tr><td colspan="3">I, the fumigator-in-charge declare that the fumigation was conducted in accordance with the treatment schedule and all the requirements in the Methyl Bromide Fumigation Methodology, and the information I have provided is true and correct.</td></tr>' +
-      E.signatures.map(function (s) { return '<tr><td>' + v(s.role) + '</td><td>' + v(s.signer_name) + (s.signer_designation ? ', ' + v(s.signer_designation) : '') + '</td><td>' + when(s.signed_at) + '</td></tr>'; }).join('') +
-      (E.signatures.length ? '' : '<tr><td colspan="3" class="ap-muted">Not signed yet. Use the signing buttons under the record once the treatment is closed.</td></tr>') +
+      [['fumigator', 'Fumigator-in-charge'], ['officer', 'Supervising officer']].map(function (role) {
+        var sg = E.signatures.filter(function (x) { return x.role === role[0]; })[0];
+        return '<tr><td>' + role[1] + '</td><td>' + (sg ? v(sg.signer_name) + (sg.signer_designation ? ', ' + v(sg.signer_designation) : '') : '<span class="ap-muted">Awaiting signature</span>') + '</td><td>' + (sg ? '<strong>Signed ' + when(sg.signed_at) + '</strong> <span class="ap-muted">(recorded automatically)</span>' : '') + '</td></tr>';
+      }).join('') +
+
       '<tr><td>Fumigation result</td><td colspan="2">' + E.results.map(function (r) { return v(r.container_no) + ': ' + resBadge(r.result); }).join('&nbsp; ') + '</td></tr>' +
       '<tr><td>Government officer if supervised</td><td colspan="2">' + v(E.officer.full_name || '') + (E.officer.designation ? ', ' + v(E.officer.designation) : '') + '</td></tr></table>';
     var F = (d.F && d.F.attachments) || [];
@@ -183,7 +186,7 @@ window.apLoadModal = function () {
     if (d.status === 'closed') {
       acts += (signed.fumigator ? '' : '<button type="button" class="ap-btn" ' + EDIT_ATTR.S + '>Sign as fumigator</button> ') + (signed.officer ? '' : '<button type="button" class="ap-btn" ' + EDIT_ATTR.O + '>Officer signs (sign pad)</button> ');
     }
-    h += '<p class="noprint">' + acts + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
+    h += '<p class="noprint ap-actions">' + acts + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
     $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
     var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }

@@ -203,4 +203,12 @@ final class ApRofModalTest extends TestCase
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
         foreach (["start_point: 'Start Point'", "exposure: 'Midpoint'", "end_exposure: 'End Point'", 'function resBadge', "'eq-ok'", "'eq-bad'", 'stageName(s.stage)'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
     }
+
+    public function testSigningTimesShownAutomaticallyAndLayoutIsTouchFriendly(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['recorded automatically', 'Awaiting signature', 'ap-actions'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
+        $css = $this->src('assets/css/allpest-studio.css');
+        foreach (['.ap-scope .rof table .ap-btn', '@media (max-width:820px)', '@media (max-width:560px)', '.ap-actions'] as $n) { $this->assertTrue(str_contains($css, $n), $n); }
+    }
 }
