@@ -30,7 +30,7 @@ final class ApStandards
                 $percent = $p;
             }
         }
-        $value = round($initialDose * $percent / 100, 2);
+        $value = self::roundUp2($initialDose * $percent / 100);
         return $wholeGram ? (float)ceil($value - 1e-9) : $value;
     }
 
@@ -68,6 +68,12 @@ final class ApStandards
         } else {
             $percent = 70.0;
         }
-        return round($initialDose * $percent / 100, 2);
+        return self::roundUp2($initialDose * $percent / 100);
+    }
+
+    /** Nothing is rounded along the way; the final figure is rounded UP to 2 decimals (the tiny allowance only absorbs floating point noise). */
+    public static function roundUp2(float $v): float
+    {
+        return ceil($v * 100 - 1e-7) / 100;
     }
 }

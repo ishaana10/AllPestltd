@@ -365,21 +365,21 @@ window.apLoadModal = function () {
         else { box.innerHTML = 'Exposure began at ' + when(L.start_point_at) + '. End point readings are permitted from ' + whenD(e) + '.'; }
         var t = $('m_at'); if (t) { t.min = end && e ? (function () { var d = new Date(e); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); })() : ''; }
       }
-      function topKg(lowest) { var mx = L.topup_max, vol = L.volume_m3; return mx != null && vol && mx > lowest ? (vol * (mx - lowest) / 1000).toFixed(2) : 'n/a'; }
+      function topKg(lowest) { var mx = L.topup_max, vol = L.volume_m3; return mx != null && vol && mx > lowest ? (Math.ceil(vol * (mx - lowest) / 1000 * 100 - 1e-7) / 100).toFixed(2) : 'n/a'; }
       function topUpNote(lowest, std) {
         var st = val('m_stage'); if (st === 'start_point' || lowest == null || !isFinite(std) || lowest >= std) { return ''; }
         var box = function (ok, txt) { return '<div style="margin-top:6px;border-radius:6px;padding:8px;font-weight:bold;border:1px solid ' + (ok ? '#b26a00;background:#fff4e0;color:#8a5200' : '#b71c1c;background:#fdecea;color:#b71c1c') + '">' + txt + '</div>'; };
         var min = L.topup_min;
-        if (st === 'end_exposure' && L.topup_done) { return box(false, 'FAILED fumigation: after the extended exposure period the lowest reading ' + lowest + ' g/m3 is still below the initial end point standard (' + Number(std).toFixed(1) + ' g/m3). No further top-up is permitted.'); }
+        if (st === 'end_exposure' && L.topup_done) { return box(false, 'FAILED fumigation: after the extended exposure period the lowest reading ' + lowest + ' g/m3 is still below the initial end point standard (' + Number(std).toFixed(2) + ' g/m3). No further top-up is permitted.'); }
         if (!L.topups_allowed || min == null) { return box(false, 'Below the standard and this schedule does not allow a top-up: FAILED fumigation.'); }
-        if (lowest < min) { return box(false, 'Lowest reading ' + lowest + ' g/m3 is below the minimum (' + Number(min).toFixed(1) + ' g/m3): FAILED fumigation, a top-up is not permitted.'); }
+        if (lowest < min) { return box(false, 'Lowest reading ' + lowest + ' g/m3 is below the minimum (' + Number(min).toFixed(2) + ' g/m3): FAILED fumigation, a top-up is not permitted.'); }
         var ext = L.start_point_at ? new Date(new Date(String(L.start_point_at).replace(' ', 'T') + 'Z').getTime() + ((L.exposure_hours || 0) + 4) * 3600000) : null;
-        return box(true, 'Lowest reading ' + lowest + ' g/m3 is below the standard but not below the minimum (' + Number(min).toFixed(1) + ' g/m3): a TOP-UP IS PERMITTED. Top-up amount: ' + topKg(lowest) + ' kg.' + (st === 'exposure' ? ' Record it at the end point.' : ' Record the top-up; the exposure period is extended by 4 hours' + (ext ? ' to ' + whenD(ext) : '') + '. If the reading after the extension is still below ' + Number(std).toFixed(1) + ' g/m3 the fumigation has failed.'));
+        return box(true, 'Lowest reading ' + lowest + ' g/m3 is below the standard but not below the minimum (' + Number(min).toFixed(2) + ' g/m3): a TOP-UP IS PERMITTED. Top-up amount: ' + topKg(lowest) + ' kg.' + (st === 'exposure' ? ' Record it at the end point.' : ' Record the top-up; the exposure period is extended by 4 hours' + (ext ? ' to ' + whenD(ext) : '') + '. If the reading after the extension is still below ' + Number(std).toFixed(2) + ' g/m3 the fumigation has failed.'));
       }
       function showCalc(l) {
         calc = val('m_stage') === 'end_exposure' && l.end_standard != null ? l.end_standard : l.standard; var mins = l.elapsed_minutes;
-        $('m_calc').innerHTML = '<strong>Calculation</strong>' + (val('m_stage') === 'end_exposure' ? '<br><em>The end point is judged against the initial end-of-exposure standard, also after a top-up extension.</em>' : '') + '<br>Time since the gas went in: ' + (mins == null ? 'n/a' : Math.floor(mins / 60) + ' h ' + Math.round(mins % 60) + ' min') + '<br>Calculated standard: <strong>' + (calc == null ? 'not available yet (start-point readings start 15 minutes after injection)' : Number(calc).toFixed(1) + ' g/m3') + '</strong>';
-        if (!dirty && calc != null) { $('m_std').value = Number(calc).toFixed(1); }
+        $('m_calc').innerHTML = '<strong>Calculation</strong>' + (val('m_stage') === 'end_exposure' ? '<br><em>The end point is judged against the initial end-of-exposure standard, also after a top-up extension.</em>' : '') + '<br>Time since the gas went in: ' + (mins == null ? 'n/a' : Math.floor(mins / 60) + ' h ' + Math.round(mins % 60) + ' min') + '<br>Calculated standard: <strong>' + (calc == null ? 'not available yet (start-point readings start 15 minutes after injection)' : Number(calc).toFixed(2) + ' g/m3') + '</strong>';
+        if (!dirty && calc != null) { $('m_std').value = Number(calc).toFixed(2); }
         check();
       }
       function refresh() { var t = val('m_at'); if (!t) { return; } liveAt(new Date(t).toISOString()).then(function (j) { if (j.live) { showCalc(j.live); } }); }
@@ -388,10 +388,10 @@ window.apLoadModal = function () {
         [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { var x = parseFloat(String(i.value).replace(',', '.')); i.classList.remove('low', 'ok'); if (isFinite(x) && isFinite(std)) { if (x < std) { i.classList.add('low'); low++; } else { i.classList.add('ok'); } } });
         var lowest = good.length ? Math.min.apply(null, good) : null, eq = good.length > 1 ? ((Math.max.apply(null, good) - Math.min.apply(null, good)) / Math.min.apply(null, good)) * 100 : null;
         if ($('m_eq')) { $('m_eq').value = eq == null || !isFinite(eq) ? '' : eq.toFixed(1); }
-        $('m_sum').innerHTML = good.length ? 'Lowest reading <strong>' + lowest + '</strong> g/m3 against the standard ' + (isFinite(std) ? std.toFixed(1) : 'n/a') + ' &middot; ' + (low ? '<strong>' + low + ' reading(s) below the standard</strong>' : 'all readings meet the standard') + (val('m_stage') === 'start_point' && eq != null && isFinite(eq) ? ' &middot; equilibrium ' + eqBadge(eq) + ' (must be 15% or less)' : '') + topUpNote(lowest, std) : '<span class="ap-muted">Enter the readings to see the checks.</span>';
+        $('m_sum').innerHTML = good.length ? 'Lowest reading <strong>' + lowest + '</strong> g/m3 against the standard ' + (isFinite(std) ? std.toFixed(2) : 'n/a') + ' &middot; ' + (low ? '<strong>' + low + ' reading(s) below the standard</strong>' : 'all readings meet the standard') + (val('m_stage') === 'start_point' && eq != null && isFinite(eq) ? ' &middot; equilibrium ' + eqBadge(eq) + ' (must be 15% or less)' : '') + topUpNote(lowest, std) : '<span class="ap-muted">Enter the readings to see the checks.</span>';
       }
       $('m_std').oninput = function () { dirty = true; check(); };
-      $('m_reset').onclick = function () { dirty = false; if (calc != null) { $('m_std').value = Number(calc).toFixed(1); } check(); };
+      $('m_reset').onclick = function () { dirty = false; if (calc != null) { $('m_std').value = Number(calc).toFixed(2); } check(); };
       $('m_at').onchange = function () { refresh(); ruleNote(); };
       $('m_at').oninput = ruleNote;
       $('m_stage').onchange = function () { $('m_eqw').hidden = val('m_stage') !== 'start_point'; ruleNote(); showCalc(L); refresh(); };

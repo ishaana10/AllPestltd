@@ -56,7 +56,7 @@ final class ApStandardsTest extends TestCase
     public function testReadingBetweenRowsUsesThePrecedingHour(): void
     {
         $this->assertEqualsWithDelta(28.8, ApStandards::standardAt(48, 2.5), 0.001);
-        $this->assertEqualsWithDelta(13.99, ApStandards::standardAt(48, 30), 0.001);
+        $this->assertEqualsWithDelta(14.0, ApStandards::standardAt(48, 30), 0.001);
     }
 
     public function testStartPointStandardByTimeSinceInjection(): void
@@ -79,5 +79,13 @@ final class ApStandardsTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         ApStandards::topUpBand(20, 5.0);
+    }
+
+    public function testNothingIsRoundedAlongTheWayAndTheFinalFigureIsRoundedUp(): void
+    {
+        $this->assertEqualsWithDelta(23.34, ApStandards::startPointStandard(33.33, 90, false), 1e-9, '23.331 rounds up, not to the nearest');
+        $this->assertEqualsWithDelta(14.4, ApStandards::standardAt(48.0, 24.0, false), 1e-9, 'an exact figure stays exact');
+        $this->assertEqualsWithDelta(0.56, ApStandards::roundUp2(0.5551), 1e-9);
+        $this->assertEqualsWithDelta(0.55, ApStandards::roundUp2(0.55), 1e-9);
     }
 }
