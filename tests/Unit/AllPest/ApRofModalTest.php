@@ -184,4 +184,11 @@ final class ApRofModalTest extends TestCase
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
         foreach (['r.failed', 'function topKg', 'Top-up amount: ', '<option value="failed">'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
     }
+
+    public function testBottomButtonsOpenModalsAndTopUpIsRecordedFromTheReadingModal(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['function startVent', 'function closeTreatment', "V: 'data-edit=\"V\"'", "X: 'data-edit=\"X\"'", 'id="m_tu"', "action: 'topup'", 'Record the top-up now'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
+        $this->assertFalse(str_contains($s, 'Record dosing, readings, top-up and TLV'), 'the bottom button no longer sends the technician to the workspace');
+    }
 }
