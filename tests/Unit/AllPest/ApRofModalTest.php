@@ -178,4 +178,10 @@ final class ApRofModalTest extends TestCase
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
         foreach (['extended by 4 hours', 'still below the initial end point standard', 'end_standard'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
     }
+
+    public function testFailedStatusAndTopUpKgAreShown(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['r.failed', 'function topKg', 'Top-up amount: ', '<option value="failed">'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
+    }
 }

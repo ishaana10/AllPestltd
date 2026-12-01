@@ -30,7 +30,7 @@ final class ApStandards
                 $percent = $p;
             }
         }
-        $value = round($initialDose * $percent / 100, 2);
+        $value = round($initialDose * $percent / 100, 6)   /* only floating point noise is removed; nothing is rounded until the final figure */;
         return $wholeGram ? (float)ceil($value - 1e-9) : $value;
     }
 
@@ -44,7 +44,7 @@ final class ApStandards
         } else {
             throw new InvalidArgumentException('No published top-up band for an initial dose of ' . $initialDose . ' g/m3.');
         }
-        return ['min' => round($standard - $step, 2), 'max' => round($standard + $step, 2)];
+        return ['min' => round($standard - $step, 6), 'max' => round($standard + $step, 6)];
     }
 
     /**
@@ -68,6 +68,18 @@ final class ApStandards
         } else {
             $percent = 70.0;
         }
-        return round($initialDose * $percent / 100, 2);
+        return round($initialDose * $percent / 100, 6)   /* only floating point noise is removed; nothing is rounded until the final figure */;
+    }
+
+    /** Rounded UP to 1 decimal (0.555 -> 0.6, 1.23 -> 1.3); used for the top-up amount in kg. */
+    public static function roundUp1(float $v): float
+    {
+        return ceil($v * 10 - 1e-7) / 10;
+    }
+
+    /** Nothing is rounded along the way; the final figure is rounded UP to 2 decimals (the tiny allowance only absorbs floating point noise). */
+    public static function roundUp2(float $v): float
+    {
+        return ceil($v * 100 - 1e-7) / 100;
     }
 }
