@@ -379,7 +379,7 @@ window.apLoadModal = function () {
       function showCalc(l) {
         calc = val('m_stage') === 'end_exposure' && l.end_standard != null ? l.end_standard : l.standard; var mins = l.elapsed_minutes;
         $('m_calc').innerHTML = '<strong>Calculation</strong>' + (val('m_stage') === 'end_exposure' ? '<br><em>The end point is judged against the initial end-of-exposure standard, also after a top-up extension.</em>' : '') + '<br>Time since the gas went in: ' + (mins == null ? 'n/a' : Math.floor(mins / 60) + ' h ' + Math.round(mins % 60) + ' min') + '<br>Calculated standard: <strong>' + (calc == null ? 'not available yet (start-point readings start 15 minutes after injection)' : Number(calc).toFixed(2) + ' g/m3') + '</strong>';
-        if (!dirty && calc != null) { $('m_std').value = Number(calc).toFixed(2); }
+        if (!dirty && calc != null) { $('m_std').value = String(Number(Number(calc).toFixed(4))); }
         check();
       }
       function refresh() { var t = val('m_at'); if (!t) { return; } liveAt(new Date(t).toISOString()).then(function (j) { if (j.live) { showCalc(j.live); } }); }
@@ -391,7 +391,7 @@ window.apLoadModal = function () {
         $('m_sum').innerHTML = good.length ? 'Lowest reading <strong>' + lowest + '</strong> g/m3 against the standard ' + (isFinite(std) ? std.toFixed(2) : 'n/a') + ' &middot; ' + (low ? '<strong>' + low + ' reading(s) below the standard</strong>' : 'all readings meet the standard') + (val('m_stage') === 'start_point' && eq != null && isFinite(eq) ? ' &middot; equilibrium ' + eqBadge(eq) + ' (must be 15% or less)' : '') + topUpNote(lowest, std) : '<span class="ap-muted">Enter the readings to see the checks.</span>';
       }
       $('m_std').oninput = function () { dirty = true; check(); };
-      $('m_reset').onclick = function () { dirty = false; if (calc != null) { $('m_std').value = Number(calc).toFixed(2); } check(); };
+      $('m_reset').onclick = function () { dirty = false; if (calc != null) { $('m_std').value = String(Number(Number(calc).toFixed(4))); } check(); };
       $('m_at').onchange = function () { refresh(); ruleNote(); };
       $('m_at').oninput = ruleNote;
       $('m_stage').onchange = function () { $('m_eqw').hidden = val('m_stage') !== 'start_point'; ruleNote(); showCalc(L); refresh(); };

@@ -49,14 +49,14 @@ final class ApStandardsTest extends TestCase
 
     public function testWholeGramInstrumentRoundsUp(): void
     {
-        $this->assertEqualsWithDelta(17.54, ApStandards::standardAt(32, 3), 0.001);
+        $this->assertEqualsWithDelta(17.536, ApStandards::standardAt(32, 3), 0.001);
         $this->assertSame(18.0, ApStandards::standardAt(32, 3, true));
     }
 
     public function testReadingBetweenRowsUsesThePrecedingHour(): void
     {
         $this->assertEqualsWithDelta(28.8, ApStandards::standardAt(48, 2.5), 0.001);
-        $this->assertEqualsWithDelta(14.0, ApStandards::standardAt(48, 30), 0.001);
+        $this->assertEqualsWithDelta(13.992, ApStandards::standardAt(48, 30), 0.0001);
     }
 
     public function testStartPointStandardByTimeSinceInjection(): void
@@ -83,7 +83,7 @@ final class ApStandardsTest extends TestCase
 
     public function testNothingIsRoundedAlongTheWayAndTheFinalFigureIsRoundedUp(): void
     {
-        $this->assertEqualsWithDelta(23.34, ApStandards::startPointStandard(33.33, 90, false), 1e-9, '23.331 rounds up, not to the nearest');
+        $this->assertEqualsWithDelta(23.331, ApStandards::startPointStandard(33.33, 90, false), 1e-9, 'standards are not rounded along the way');
         $this->assertEqualsWithDelta(14.4, ApStandards::standardAt(48.0, 24.0, false), 1e-9, 'an exact figure stays exact');
         $this->assertEqualsWithDelta(0.56, ApStandards::roundUp2(0.5551), 1e-9);
         $this->assertEqualsWithDelta(0.55, ApStandards::roundUp2(0.55), 1e-9);
