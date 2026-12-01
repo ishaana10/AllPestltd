@@ -448,7 +448,7 @@ final class ApTreatmentsTest extends TestCase
         $r = $this->set('x24', 'end_exposure', '2026-12-11 06:30:00', $this->all('13', '12', '12.5'));
         $this->assertTrue($r['topUp']['allowed']);
         $this->assertEquals(4.0, $r['topUp']['extensionHours']);
-        $this->assertEqualsWithDelta(75 * (19.4 - 12.0) / 0.98, $r['topUp']['grams'], 0.01);
+        $this->assertEqualsWithDelta(75 * (19.4 - 12.0), $r['topUp']['grams'], 0.01);
         ApTreatments::recordTopUp($this->tid, $this->utc('2026-12-11 06:45:00'), 570.0, $this->lot);
         $t = $this->db->fetchOne('SELECT topup_at, topup_g, topup_extension_h FROM ap_treatments WHERE id = ?', [$this->tid]);
         $this->assertSame('2026-12-11 06:45:00', $t['topup_at']);
@@ -477,7 +477,7 @@ final class ApTreatmentsTest extends TestCase
         $r = $this->set('x24', 'end_exposure', '2026-12-11 06:30:00', $this->all('13', '12', '12.5'));
         $this->assertFalse($r['failed'], 'a top-up can still rescue it');
         $this->assertSame('exposure', $this->db->fetchOne('SELECT status FROM ap_treatments WHERE id = ?', [$this->tid])['status']);
-        $this->assertEqualsWithDelta(round(75 * (19.4 - 12.0) / 0.98 / 1000, 2), $r['topUp']['kg'], 0.0001, 'top-up amount in kg, 2 decimals');
+        $this->assertEqualsWithDelta(round(75 * (19.4 - 12.0) / 1000, 2), $r['topUp']['kg'], 0.0001, 'top-up amount in kg, 2 decimals');
         ApTreatments::recordTopUp($this->tid, $this->utc('2026-12-11 06:45:00'), 570.0, $this->lot);
         $again = $this->set('x24b', 'end_exposure', '2026-12-11 10:45:00', $this->all('13', '12', '12.5'));
         $this->assertTrue($again['failed']);
