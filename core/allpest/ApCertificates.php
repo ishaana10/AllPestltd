@@ -94,17 +94,27 @@ final class ApCertificates
         return $pending && self::deliver($pending) ? count($pending) : 0;
     }
 
+    /** The public base URL of this install (setting `public_base_url`, otherwise worked out from the request). */
+    public static function publicBase(): string
+    {
+        $base = rtrim((string)ApSettings::get('public_base_url', ''), '/');
+        if ($base !== '') { return $base; }
+        $host = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
+        $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+        $dir = preg_replace('#/(api/allpest|modules/[^/]+)(/.*)?$#', '', (string)dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/')));
+        return ($https ? 'https://' : 'http://') . $host . rtrim((string)$dir, '/');
+    }
+
     /** Where the QR code points: the public verification page. */
     public static function verifyUrl(string $number, string $sha): string
     {
-        $base = rtrim((string)ApSettings::get('public_base_url', ''), '/');
-        if ($base === '') {
-            $host = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
-            $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-            $dir = preg_replace('#/(api/allpest|modules/[^/]+)(/.*)?$#', '', (string)dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/')));
-            $base = ($https ? 'https://' : 'http://') . $host . rtrim((string)$dir, '/');
-        }
-        return $base . '/verify_allpest_certificate.php?c=' . rawurlencode($number) . '&h=' . substr($sha, 0, 12);
+        return self::publicBase() . '/verify_allpest_certificate.php?c=' . rawurlencode($number) . '&h=' . substr($sha, 0, 12);
+    }
+
+    /** A plain email with no attachment (used for the officer's link). Throws when mail cannot be sent. */
+    public static function notify(string $to, string $subject, string $htmlBody): void
+    {
+        self::send($to, $subject, $htmlBody, []);
     }
 
     /** What the public QR page may show. Never includes customer details. @return array<string,mixed> */
