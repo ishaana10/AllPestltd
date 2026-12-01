@@ -34,11 +34,11 @@ $tid = (string)($_POST['treatment_id'] ?? $_GET['treatment_id'] ?? '');
 ApAccess::guard(($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' ? 'treatment.view' : 'treatment.sign', $tid);
 
 try {
-    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['certs'])) {
         echo json_encode(['locked' => $signing->isLocked($tid), 'fully_signed' => $signing->isFullySigned($tid), 'signatures' => array_map(fn ($s) => ['role' => $s['role'], 'name' => $s['signer_name'], 'signed_at' => $s['signed_at']], array_values($signing->signatures($tid)))]);
         exit;
     }
-    if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['certs'])) {   // this ROF's certificates, for the record page
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {   // this ROF's certificates, for the record page
         $rows = $db->fetchAll('SELECT ce.number, ce.officer_file_id, ce.officer_name, ce.revoked_at, ce.emailed_at, c.container_no FROM ap_certificates ce JOIN ap_treatment_containers tc ON tc.id = ce.container_id JOIN ap_consignments c ON c.id = tc.consignment_id WHERE ce.treatment_id = ? ORDER BY ce.number', [$tid]);
         echo json_encode(array_map(fn ($r) => ['number' => $r['number'], 'container_no' => $r['container_no'], 'status' => !empty($r['revoked_at']) ? 'withdrawn' : (!empty($r['officer_file_id']) ? 'stamped' : 'awaiting officer'), 'officer' => (string)($r['officer_name'] ?? ''), 'emailed' => !empty($r['emailed_at'])], $rows));
         exit;

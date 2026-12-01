@@ -479,6 +479,7 @@ window.apLoadModal = function () {
   function certificates() {
     var url = 'api/allpest/sign.php?treatment_id=' + encodeURIComponent(tid) + '&certs=1';
     fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
+      if (!Array.isArray(rows)) { throw new Error('bad'); }
       var list = (rows || []).map(function (c) { return '<tr><td>' + esc(c.number) + '</td><td>' + esc(c.container_no) + '</td><td>' + esc(c.status) + (c.emailed ? ' &middot; customer emailed' : '') + '</td></tr>'; }).join('');
       window.ApModal.open({title: 'Certificates', saveLabel: rows && rows.length ? 'Send to officer' : 'Issue certificates', body:
         (list ? '<table>' + list + '</table>' : '<p>No certificates issued yet. Issuing creates one for each container that passed.</p>') +
@@ -490,7 +491,7 @@ window.apLoadModal = function () {
             $('m_olink').textContent = r.url; throw new Error(r.emailed ? 'Link emailed. You can close this window.' : 'Link created, copy it above.');
           });
         }});
-    }, function () { say('Could not load certificates.', true); });
+    }).catch(function () { say('Could not load certificates.', true); });
   }
   function startVent() {
     window.ApModal.open({title: 'Start ventilation', saveLabel: 'Start ventilation', body: fld('Date and time ventilation started', '<input id="m_vat" type="datetime-local" value="' + nowLocal() + '">') + '<p class="ap-muted">Ventilation can start once the full exposure period (including any top-up extension) has run.</p>',
