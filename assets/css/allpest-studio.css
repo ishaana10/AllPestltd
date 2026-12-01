@@ -56,3 +56,20 @@
 .ap-scope table.ap-folded tr:not(:first-child) { display: none; }
 .ap-scope .ap-badge.eq-ok{background:#16a34a;color:#fff}
 .ap-scope .ap-badge.eq-bad{background:#dc2626;color:#fff}
+
+/* Compact buttons inside the record tables, comfortable touch targets for the action bars and modals, and a layout that works on tablets and phones. */
+.ap-scope .rof table .ap-btn{min-height:34px;padding:4px 12px;font-size:14px;font-weight:600;margin:2px 6px 2px 0;border-radius:8px}
+.ap-scope .rof .ap-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.ap-scope .rof .ap-actions .ap-btn,.ap-scope .ap-modal-foot .ap-btn{min-height:46px;padding:8px 20px;font-size:16px;margin:0;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.ap-scope .rof th.sec .ap-btn{vertical-align:middle}
+@media (max-width:820px){
+  .ap-scope input,.ap-scope select,.ap-scope textarea{font-size:16px;min-height:44px}
+  .ap-scope .rof table .ap-btn{min-height:40px;padding:6px 14px}
+  .ap-scope .rof table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .ap-scope .ap-modal-back{padding:0;align-items:flex-end}
+  .ap-scope .ap-modal{width:100%;max-height:94vh;border-radius:14px 14px 0 0}
+}
+@media (max-width:560px){
+  .ap-scope .rof .ap-actions .ap-btn,.ap-scope .ap-modal-foot .ap-btn{flex:1 1 100%;min-height:50px}
+  .ap-scope .ap-modal-foot{flex-direction:column-reverse;align-items:stretch}
+}

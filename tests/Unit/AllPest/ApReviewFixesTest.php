@@ -65,7 +65,7 @@ final class ApReviewFixesTest extends TestCase
         $this->assertStringContainsString("'allpest_work'", (string)file_get_contents($root . '/assets/js/nubuilder-next.js'));
         foreach (preg_split('/}/', (string)file_get_contents($root . '/assets/css/allpest-studio.css')) as $rule) {
             $sel = trim((string)strstr($rule, '{', true));
-            if ($sel === '' || str_starts_with($sel, '/*') || str_starts_with($sel, '.ap-toast')) { continue; }
+            if ($sel === '' || str_starts_with($sel, '/*') || str_starts_with($sel, '@media') || str_starts_with($sel, '.ap-toast')) { continue; }
             $this->assertStringStartsWith('.ap-scope', $sel, 'unscoped rule: ' . $sel);
         }
     }
