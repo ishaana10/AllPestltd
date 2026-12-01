@@ -61,6 +61,10 @@ window.apLoadReadingLibs = function () {
   function one(f) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.async = false; s.src = 'assets/js/allpest/' + f + '?v=' + ver; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
   return (window.ApCompress ? Promise.resolve() : one('compress.js')).then(function () { return window.ApQueue ? null : one('queue.js'); });
 };
+window.apLoadSignPad = function () {
+  var v = document.getElementById('apv'), ver = v ? v.getAttribute('data-v') : '';
+  return window.ApSignPad ? Promise.resolve() : new Promise(function (res, rej) { var s = document.createElement('script'); s.src = 'assets/js/allpest/signpad.js?v=' + ver; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+};
 window.apLoadModal = function () {
   return window.ApModal ? Promise.resolve() : new Promise(function (res, rej) {
     var s = document.createElement('script'); var v = document.getElementById('apv'); s.src = 'assets/js/allpest/modal.js?v=' + (v ? v.getAttribute('data-v') : ''); s.onload = res; s.onerror = rej; document.head.appendChild(s);
@@ -88,7 +92,7 @@ window.apLoadModal = function () {
       .then(function (d) { doc = d; render(); }).catch(function (e) { say(e.message, true); });
   }
   var FOLDED = {};   // which sections are minimised, kept while the record is open
-  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', V: 'data-edit="V"', X: 'data-edit="X"', P: 'data-edit="P"'};
+  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', V: 'data-edit="V"', S: 'data-edit="S"', O: 'data-edit="O"', X: 'data-edit="X"', P: 'data-edit="P"'};
   var LISTS = {countries: [], movement: [], purpose: []};
   function loadLists() {
     return fetch('api/allpest/lookups_public.php').then(function (r) { return r.json(); }).then(function (j) { LISTS = {countries: j.countries || [], movement: j.movement || [], purpose: j.purpose || []}; }).catch(function () {});
@@ -157,14 +161,14 @@ window.apLoadModal = function () {
     }
     h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section E: Fumigator declaration</th></tr><tr><td colspan="3">I, the fumigator-in-charge declare that the fumigation was conducted in accordance with the treatment schedule and all the requirements in the Methyl Bromide Fumigation Methodology, and the information I have provided is true and correct.</td></tr>' +
       E.signatures.map(function (s) { return '<tr><td>' + v(s.role) + '</td><td>' + v(s.signer_name) + (s.signer_designation ? ', ' + v(s.signer_designation) : '') + '</td><td>' + when(s.signed_at) + '</td></tr>'; }).join('') +
-      (E.signatures.length ? '' : '<tr><td colspan="3" class="ap-muted">Not signed yet. Signing is in the Treatment Workspace.</td></tr>') +
+      (E.signatures.length ? '' : '<tr><td colspan="3" class="ap-muted">Not signed yet. Use the signing buttons under the record once the treatment is closed.</td></tr>') +
       '<tr><td>Fumigation result</td><td colspan="2">' + E.results.map(function (r) { return v(r.container_no) + ': ' + (r.result ? v(r.result) : 'pending'); }).join('; ') + '</td></tr>' +
       '<tr><td>Government officer if supervised</td><td colspan="2">' + v(E.officer.full_name || '') + (E.officer.designation ? ', ' + v(E.officer.designation) : '') + '</td></tr></table>';
     var F = (d.F && d.F.attachments) || [];
     h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section F: Attachments (photos and documents)</th></tr>' +
       F.map(function (a, i) { return '<tr><td>' + v(a.name) + '</td><td>' + (a.source === 'reading' ? 'taken with a reading' : 'attached') + (a.at ? ' &middot; ' + when(a.at) : '') + '</td><td><button type="button" class="ap-btn alt noprint" data-att="' + i + '">View</button></td></tr>'; }).join('') +
       (F.length ? '' : '<tr><td colspan="3" class="ap-muted">Nothing attached yet.</td></tr>') +
-      (dis ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><button type="button" class="ap-btn" id="attgo">Upload</button></td></tr>') + '</table>';
+      (dis && d.status !== 'closed' ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><button type="button" class="ap-btn" id="attgo">Upload</button></td></tr>') + '</table>';
     var nextStep = {planned: 'Do the pre-treatment check.', prechecked: 'Apply the gas and record the dose.', dosed: 'Take the start-point readings.', exposure: 'Take exposure readings, then top-up if needed and start ventilation.', ventilating: 'Record the TLV readings, then close the treatment.', closed: 'Sign the record and issue certificates.'}[d.status] || '';
     h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + '</p>';
     var acts = dis ? '' : ((d.status === 'planned' || d.status === 'prechecked' ? '<button type="button" class="ap-btn" id="goWork">Do the pre-treatment check</button> ' : '') +
@@ -172,6 +176,10 @@ window.apLoadModal = function () {
       (canRead ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.R + '>Add concentration reading</button> ' : '') +
       (d.status === 'exposure' ? '<button type="button" class="ap-btn alt" ' + EDIT_ATTR.V + '>Start ventilation</button> ' : '') +
       (canTlv ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.T + '>Add TLV reading</button> <button type="button" class="ap-btn alt" ' + EDIT_ATTR.X + '>Close treatment</button> ' : ''));
+    var signed = {}; E.signatures.forEach(function (x) { signed[x.role] = true; });
+    if (d.status === 'closed') {
+      acts += (signed.fumigator ? '' : '<button type="button" class="ap-btn" ' + EDIT_ATTR.S + '>Sign as fumigator</button> ') + (signed.officer ? '' : '<button type="button" class="ap-btn" ' + EDIT_ATTR.O + '>Officer signs (sign pad)</button> ');
+    }
     h += '<p class="noprint">' + acts + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
     $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
@@ -219,6 +227,8 @@ window.apLoadModal = function () {
       if (sec === 'P') { return addDose(); }
       if (sec === 'T') { return addTlv(); }
       if (sec === 'V') { return startVent(); }
+      if (sec === 'S') { return signFumigator(); }
+      if (sec === 'O') { return signOfficer(); }
       if (sec === 'X') { return closeTreatment(); }
       return editD();
     }).catch(function () { say('Could not open the editor.', true); });
@@ -433,6 +443,30 @@ window.apLoadModal = function () {
   }
 
   // TLV is recorded at the end only, after ventilation, one value per container.
+  function spost(data) {
+    data.treatment_id = tid;
+    return fetch('api/allpest/sign.php', {method: 'POST', body: new URLSearchParams(data), credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not signed'); } return j; }); });
+  }
+  // The fumigator signs with the signature saved on their profile; only a click and a password check are needed.
+  function signFumigator() {
+    var has = doc.E.fumigator_has_signature;
+    window.ApModal.open({title: 'Sign as fumigator-in-charge', saveLabel: 'Sign the ROF', body: '<p>' + (has ? 'Your saved signature will be applied to this record.' : 'You have no saved signature image on your profile, so the signature is recorded by name. Ask the office to add yours.') + '</p><p class="ap-muted">Signing locks the record. The supervising officer then signs on the sign pad.</p>' +
+        fld('Your password', '<input id="m_pw" type="password" autocomplete="current-password">') + fld('Authenticator code (only if your account uses an authenticator app)', '<input id="m_mfa" inputmode="numeric" autocomplete="one-time-code">'),
+      onSave: function () { return spost({action: 'fumigator_sign', password: val('m_pw'), mfa_code: val('m_mfa')}).then(function (r) { saved(); say(r && r.recorded === false ? 'Your signature is already on this record.' : 'Signed. The record is now locked; the supervising officer signs next.'); }); }});
+  }
+  // The supervising officer draws on the technician's device.
+  function signOfficer() {
+    window.apLoadSignPad().then(function () {
+      var pad = null;
+      window.ApModal.open({title: 'Supervising officer signature', saveLabel: 'Record signature', body: fld('Officer name', '<input id="m_on">') + fld('Designation', '<input id="m_od" value="Biosecurity Officer">') +
+        '<p class="ap-muted">Sign in the box below.</p><canvas id="m_pad" style="width:100%;height:180px;border:1px solid #888;border-radius:6px;background:#fff"></canvas><p><button type="button" class="ap-btn alt" id="m_padclr">Clear</button></p>',
+        onSave: function () {
+          var png = pad && pad.toPng(); if (!png) { return Promise.reject(new Error('The officer has not signed yet: draw the signature first.')); }
+          return spost({action: 'officer_sign', name: val('m_on'), designation: val('m_od'), png: png}).then(function (r) { saved(); say(r && r.recorded === false ? 'An officer signature is already recorded.' : 'Officer signature recorded.'); });
+        }});
+      pad = window.ApSignPad($('m_pad')); $('m_padclr').onclick = function () { pad.clear(); };
+    }, function () { say('Could not open the sign pad.', true); });
+  }
   function startVent() {
     window.ApModal.open({title: 'Start ventilation', saveLabel: 'Start ventilation', body: fld('Date and time ventilation started', '<input id="m_vat" type="datetime-local" value="' + nowLocal() + '">') + '<p class="ap-muted">Ventilation can start once the full exposure period (including any top-up extension) has run.</p>',
       onSave: function () { var at = val('m_vat'); if (!at) { return Promise.reject(new Error('Enter the date and time.')); } return tpost({action: 'ventilation', at: new Date(at).toISOString()}).then(saved); }});

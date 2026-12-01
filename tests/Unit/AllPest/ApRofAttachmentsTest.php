@@ -74,6 +74,13 @@ final class ApRofAttachmentsTest extends TestCase
         $this->assertTrue($threw, 'locked record refused');
     }
 
+    public function testClosedRecordStillTakesAttachmentsEvenWhenSigned(): void
+    {
+        $this->db->update('ap_treatments', ['status' => 'closed', 'locked_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$this->tid]);
+        ApRof::attach($this->tid, $this->file('after.jpg'), 'u1');
+        $this->assertCount(1, ApRof::document($this->tid)['F']['attachments']);
+    }
+
     public function testViewerEndpointAndRecordScreenWiring(): void
     {
         $api = $this->src('api/allpest/file.php');

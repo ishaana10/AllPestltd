@@ -153,9 +153,10 @@ final class ApRof
     public static function attach(string $treatmentId, string $fileId, string $userId = ''): void
     {
         $db = ApDb::get();
-        $t = $db->fetchOne('SELECT id, locked_at FROM ap_treatments WHERE id = ?', [$treatmentId]);
+        $t = $db->fetchOne('SELECT id, locked_at, status FROM ap_treatments WHERE id = ?', [$treatmentId]);
         if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
-        if (!empty($t['locked_at'])) { throw new ApLockedException('This record is signed and read-only.'); }
+        // A closed record, even a signed one, can still take supporting photos and documents (each is audited); they do not change what was signed.
+        if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
         if (!$db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$fileId])) { throw new InvalidArgumentException('The file was not uploaded correctly. Upload it again.'); }
         if ($db->fetchOne('SELECT id FROM ap_treatment_files WHERE treatment_id = ? AND file_id = ?', [$treatmentId, $fileId])) { return; }
         $db->insert('ap_treatment_files', ['id' => ApId::uuid(), 'treatment_id' => $treatmentId, 'file_id' => $fileId, 'created_by' => $userId, 'created_at' => gmdate('Y-m-d H:i:s')]);
@@ -184,7 +185,7 @@ final class ApRof
         if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
         $r = $db->fetchOne('SELECT * FROM ap_requests WHERE id = ?', [$t['request_id']]) ?: [];
         $s = $db->fetchOne('SELECT * FROM ap_schedules WHERE id = ?', [(string)$t['schedule_id']]) ?: [];
-        $tech = $t['technician_id'] ? ($db->fetchOne('SELECT full_name, accreditation_no, registration_no FROM ap_technicians WHERE id = ?', [$t['technician_id']]) ?: []) : [];
+        $tech = $t['technician_id'] ? ($db->fetchOne('SELECT full_name, accreditation_no, registration_no, signature_file_id FROM ap_technicians WHERE id = ?', [$t['technician_id']]) ?: []) : [];
         $officer = $t['officer_id'] ? ($db->fetchOne('SELECT full_name, designation FROM ap_officers WHERE id = ?', [$t['officer_id']]) ?: []) : [];
         $containers = $db->fetchAll('SELECT tc.id, tc.consignment_id, tc.result, tc.core_temp_c, tc.tlv_ppm, tc.tlv_at, c.container_no, c.seal_no, c.commodity, c.origin, c.destination, c.quantity, c.port_of_loading, c.movement, c.purpose, c.stated_volume_m3 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$treatmentId]);
         $serials = [];
@@ -228,7 +229,7 @@ final class ApRof
                 'reading_sets' => $sets, 'temperatures' => $temps, 'tlv' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'ppm' => $c['tlv_ppm'], 'at' => $c['tlv_at']], $containers),
             ],
             'F' => ['attachments' => self::attachments($treatmentId)],
-            'E' => ['signatures' => $sigs, 'results' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'result' => $c['result']], $containers), 'officer' => $officer],
+            'E' => ['signatures' => $sigs, 'results' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'result' => $c['result']], $containers), 'officer' => $officer, 'fumigator_has_signature' => !empty($tech['signature_file_id'])],
         ];
     }
 
