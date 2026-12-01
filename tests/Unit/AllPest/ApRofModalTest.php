@@ -155,7 +155,7 @@ final class ApRofModalTest extends TestCase
         $this->assertTrue(substr_count($s, 'data-fold') >= 4 && str_contains($s, 'FOLDED'), 'every section header has a minimise control');
         $this->assertTrue(str_contains($this->src('assets/css/allpest-studio.css'), 'ap-folded'), 'folded sections are hidden by css');
         $this->assertTrue(str_contains($s, '>Gas applied</button>') && !str_contains($s, 'Methyl bromide applied'), 'button reads Gas applied');
-        $this->assertTrue(str_contains($s, "['exposure', 'Mid point']") && str_contains($s, "['end_exposure', 'End point']"), 'mid point and end point can be chosen');
+        $this->assertTrue(str_contains($s, "['exposure', 'Midpoint']") && str_contains($s, "['end_exposure', 'End Point']"), 'mid point and end point can be chosen');
         $this->assertTrue(str_contains($s, "val('m_stage') !== 'start_point'"), 'equilibrium only for the start point');
     }
 
@@ -196,5 +196,11 @@ final class ApRofModalTest extends TestCase
     {
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
         foreach (['function signFumigator', 'function signOfficer', 'fumigator_sign', 'officer_sign', 'apLoadSignPad', "d.status !== 'closed' ? ''"] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
+    }
+
+    public function testStageTitlesAndResultBadges(): void
+    {
+        $s = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (["start_point: 'Start Point'", "exposure: 'Midpoint'", "end_exposure: 'End Point'", 'function resBadge', "'eq-ok'", "'eq-bad'", 'stageName(s.stage)'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
     }
 }

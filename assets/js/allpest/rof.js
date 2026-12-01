@@ -97,7 +97,7 @@
       for (var i = 1; i <= n; i++) { rows += '<label class="ap-field"><span>Location ' + i + '</span><input class="ap-reading rd" data-c="' + U.esc(c.id) + '" data-l="L' + i + '" inputmode="decimal" autocomplete="off"></label>'; }
       rows += '</div>';
     });
-    var stages = L.stage === 'start_point' ? [['start_point', 'Start point']] : [['exposure', 'Mid point'], ['end_exposure', 'End point']];
+    var stages = L.stage === 'start_point' ? [['start_point', 'Start Point']] : [['exposure', 'Midpoint'], ['end_exposure', 'End Point']];
     $('read').innerHTML = '<p>Standard now: <strong id="std">' + (L.standard == null ? 'n/a' : U.esc(L.standard.toFixed(1))) + ' g/m3</strong> <span class="ap-muted">(minimum ' + n + ' locations per container)</span></p>' +
       '<label class="ap-field"><span>Reading round</span><select id="stage">' + stages.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + '</option>'; }).join('') + '</select></label>' + rows +
       '<details id="rr" class="ap-card"><summary>Ready reckoner (Table 6)</summary><div id="rrbody" class="ap-muted">Loading...</div></details>' +

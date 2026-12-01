@@ -77,6 +77,9 @@ window.apLoadModal = function () {
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function say(t, bad) { var m = $('msg'); m.textContent = t; m.style.color = bad ? '#b91c1c' : ''; }
+  var STAGE = {start_point: 'Start Point', exposure: 'Midpoint', end_exposure: 'End Point'};
+  function stageName(x) { return STAGE[x] || v(x); }
+  function resBadge(r) { var c = r === 'pass' ? 'eq-ok' : (r === 'fail' ? 'eq-bad' : (r === 'partial' ? '' : '')); return '<span class="ap-badge ' + c + '"' + (r === 'partial' ? ' style="background:#f59e0b;color:#fff"' : '') + '>' + (r ? esc(r) : 'pending') + '</span>'; }
   function whenD(d) { return d.toLocaleString(); }
   function when(s) { return s ? new Date(String(s).replace(' ', 'T') + 'Z').toLocaleString() : ''; }
   function v(x) { return x == null ? '' : esc(x); }
@@ -147,7 +150,7 @@ window.apLoadModal = function () {
     D.reading_sets.forEach(function (s, si) {
       var by = {}; s.values.forEach(function (x) { (by[x.container_id] = by[x.container_id] || []).push(x.location + ': ' + x.value); });
       var locs = Object.keys(by).map(function (id) { return (multi ? esc(cn[id] || '') + ' ' : '') + by[id].map(esc).join('; '); }).join('<br>');
-      h += '<tr><td>' + v(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? eqBadge(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + when(s.taken_at) + '</td><td>' + v(s.initials) + '</td></tr>';
+      h += '<tr><td>' + stageName(s.stage) + ' <button type="button" class="ap-btn alt noprint" data-view="' + si + '">View</button></td><td>' + locs + '</td><td>' + (s.stage === 'start_point' ? eqBadge(s.equilibrium_pct) : '') + '</td><td>' + v(s.standard) + '</td><td>' + when(s.taken_at) + '</td><td>' + v(s.initials) + '</td></tr>';
     });
     if (!D.reading_sets.length) { h += '<tr><td colspan="6" class="ap-muted">No readings recorded yet.</td></tr>'; }
     h += '<tr><td colspan="6"><span class="lbl">Top-up</span>' + (D.topup_at ? v(D.topup_g) + ' g at ' + when(D.topup_at) : 'None') + '</td></tr>' +
@@ -162,7 +165,7 @@ window.apLoadModal = function () {
     h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section E: Fumigator declaration</th></tr><tr><td colspan="3">I, the fumigator-in-charge declare that the fumigation was conducted in accordance with the treatment schedule and all the requirements in the Methyl Bromide Fumigation Methodology, and the information I have provided is true and correct.</td></tr>' +
       E.signatures.map(function (s) { return '<tr><td>' + v(s.role) + '</td><td>' + v(s.signer_name) + (s.signer_designation ? ', ' + v(s.signer_designation) : '') + '</td><td>' + when(s.signed_at) + '</td></tr>'; }).join('') +
       (E.signatures.length ? '' : '<tr><td colspan="3" class="ap-muted">Not signed yet. Use the signing buttons under the record once the treatment is closed.</td></tr>') +
-      '<tr><td>Fumigation result</td><td colspan="2">' + E.results.map(function (r) { return v(r.container_no) + ': ' + (r.result ? v(r.result) : 'pending'); }).join('; ') + '</td></tr>' +
+      '<tr><td>Fumigation result</td><td colspan="2">' + E.results.map(function (r) { return v(r.container_no) + ': ' + resBadge(r.result); }).join('&nbsp; ') + '</td></tr>' +
       '<tr><td>Government officer if supervised</td><td colspan="2">' + v(E.officer.full_name || '') + (E.officer.designation ? ', ' + v(E.officer.designation) : '') + '</td></tr></table>';
     var F = (d.F && d.F.attachments) || [];
     h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section F: Attachments (photos and documents)</th></tr>' +
@@ -340,7 +343,7 @@ window.apLoadModal = function () {
     return Promise.all([liveAt(''), fetch(TAPI + '?lots=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); })]).then(function (pair) {
       var T = pair[0], LOTS = pair[1] || [];
       var L = T.live || {}, n = L.required_locations || 3, cs = doc.B.containers, multi = cs.length > 1, calc = L.standard, dirty = false;
-      var stages = L.stage === 'start_point' ? [['start_point', 'Start point']] : [['exposure', 'Mid point'], ['end_exposure', 'End point']];
+      var stages = L.stage === 'start_point' ? [['start_point', 'Start Point']] : [['exposure', 'Midpoint'], ['end_exposure', 'End Point']];
       var rows = cs.map(function (c) {
         var cid = (T.containers.filter(function (x) { return x.consignment_id === c.consignment_id; })[0] || {}).id, f = '';
         for (var i = 1; i <= n; i++) { f += fld('Reading ' + i, '<input class="m_rd" data-c="' + esc(cid) + '" data-l="L' + i + '" inputmode="decimal" autocomplete="off">'); }
@@ -385,7 +388,7 @@ window.apLoadModal = function () {
           saved();
           if (r && r.toppedUp) { say('Saved. Top-up of ' + r.toppedUp.toFixed(1) + ' kg recorded; the exposure period is extended by 4 hours.'); return; }
           if (r && r.failed) { say('Saved. FAILED fumigation: ' + r.failReason + ' The status is now Failed.', true); load(tid); return; }
-          if (r && r.topUp && r.topUp.kg > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Mid point' : 'End point') + ' top-up calculation: ' + Number(r.topUp.kg).toFixed(1) + ' kg of methyl bromide would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
+          if (r && r.topUp && r.topUp.kg > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Midpoint' : 'End Point') + ' top-up calculation: ' + Number(r.topUp.kg).toFixed(1) + ' kg of methyl bromide would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
         });
       }});
       function endAllowed() { return L.exposure_end_at ? new Date(String(L.exposure_end_at).replace(' ', 'T') + 'Z') : null; }
