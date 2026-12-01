@@ -88,7 +88,7 @@ window.apLoadModal = function () {
       .then(function (d) { doc = d; render(); }).catch(function (e) { say(e.message, true); });
   }
   var FOLDED = {};   // which sections are minimised, kept while the record is open
-  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', P: 'data-edit="P"'};
+  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', V: 'data-edit="V"', X: 'data-edit="X"', P: 'data-edit="P"'};
   var LISTS = {countries: [], movement: [], purpose: []};
   function loadLists() {
     return fetch('api/allpest/lookups_public.php').then(function (r) { return r.json(); }).then(function (j) { LISTS = {countries: j.countries || [], movement: j.movement || [], purpose: j.purpose || []}; }).catch(function () {});
@@ -167,7 +167,12 @@ window.apLoadModal = function () {
       (dis ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><button type="button" class="ap-btn" id="attgo">Upload</button></td></tr>') + '</table>';
     var nextStep = {planned: 'Do the pre-treatment check.', prechecked: 'Apply the gas and record the dose.', dosed: 'Take the start-point readings.', exposure: 'Take exposure readings, then top-up if needed and start ventilation.', ventilating: 'Record the TLV readings, then close the treatment.', closed: 'Sign the record and issue certificates.'}[d.status] || '';
     h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + '</p>';
-    h += '<p class="noprint">' + (dis ? '' : '<button class="ap-btn" id="goWork">Record dosing, readings, top-up and TLV</button> ') + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
+    var acts = dis ? '' : ((d.status === 'planned' || d.status === 'prechecked' ? '<button type="button" class="ap-btn" id="goWork">Do the pre-treatment check</button> ' : '') +
+      (d.status === 'prechecked' || d.status === 'dosed' ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.P + '>Gas applied</button> ' : '') +
+      (canRead ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.R + '>Add concentration reading</button> ' : '') +
+      (d.status === 'exposure' ? '<button type="button" class="ap-btn alt" ' + EDIT_ATTR.V + '>Start ventilation</button> ' : '') +
+      (canTlv ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.T + '>Add TLV reading</button> <button type="button" class="ap-btn alt" ' + EDIT_ATTR.X + '>Close treatment</button> ' : ''));
+    h += '<p class="noprint">' + acts + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
     $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
     var bl = $('backList'); if (bl) { bl.onclick = function () { NuApp.loadModule('allpest_rof'); }; }
@@ -213,6 +218,8 @@ window.apLoadModal = function () {
       if (sec === 'R') { return addReading(); }
       if (sec === 'P') { return addDose(); }
       if (sec === 'T') { return addTlv(); }
+      if (sec === 'V') { return startVent(); }
+      if (sec === 'X') { return closeTreatment(); }
       return editD();
     }).catch(function () { say('Could not open the editor.', true); });
   }
@@ -320,7 +327,8 @@ window.apLoadModal = function () {
   // Add a concentration reading. The standard is calculated from the time since the dosage (ready reckoner, Table 6) and can be changed by the technician until the reading is saved.
   function addReading() {
     var liveAt = function (iso) { return fetch(TAPI + '?id=' + encodeURIComponent(tid) + '&live=1' + (iso ? '&at=' + encodeURIComponent(iso) : ''), {credentials: 'same-origin'}).then(function (r) { return r.json(); }); };
-    return liveAt('').then(function (T) {
+    return Promise.all([liveAt(''), fetch(TAPI + '?lots=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); })]).then(function (pair) {
+      var T = pair[0], LOTS = pair[1] || [];
       var L = T.live || {}, n = L.required_locations || 3, cs = doc.B.containers, multi = cs.length > 1, calc = L.standard, dirty = false;
       var stages = L.stage === 'start_point' ? [['start_point', 'Start point']] : [['exposure', 'Mid point'], ['end_exposure', 'End point']];
       var rows = cs.map(function (c) {
@@ -334,7 +342,12 @@ window.apLoadModal = function () {
         '<div class="ap-card" id="m_calc"></div><div id="m_rule" class="ap-muted"></div>' +
         fld('Standard (g/m3), calculated from the dosage time; change it if the ready reckoner says otherwise', '<input id="m_std" type="number" step="any" inputmode="decimal">') + '<p><button type="button" class="ap-btn alt" id="m_reset">Use the calculated standard</button></p>' +
         '<details id="m_rr" class="ap-card"><summary>Ready reckoner (Table 6)</summary><div id="m_rrb" class="ap-muted">Loading...</div></details>' + rows +
-        '<div id="m_sum" class="ap-card"></div><div id="m_eqw">' + fld('Equilibrium (%), start point only', '<input id="m_eq" readonly placeholder="calculated from the readings">') + '</div>' +
+        '<div id="m_sum" class="ap-card"></div>' +
+        '<div id="m_tu" class="ap-card" hidden><label><input type="checkbox" id="m_tudo" checked> Record the top-up now (extends the exposure period by 4 hours)</label>' +
+          fld('Gas lot', '<select id="m_tulot">' + LOTS.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.lot_ref) + ' (' + esc(l.balance) + ' g)</option>'; }).join('') + '</select>') +
+          fld('Top-up amount (kg), calculated; change it if the amount actually applied differs', '<input id="m_tukg" type="number" step="any" inputmode="decimal">') +
+          fld('Time the top-up was applied', '<input id="m_tuat" type="datetime-local">') + '</div>' +
+        '<div id="m_eqw">' + fld('Equilibrium (%), start point only', '<input id="m_eq" readonly placeholder="calculated from the readings">') + '</div>' +
         fld('Your initials', '<input id="m_ini" maxlength="10">');
       window.ApModal.open({title: 'Add concentration reading', saveLabel: 'Save reading', body: body, onSave: function () {
         var values = {}, empty = false;
@@ -352,7 +365,15 @@ window.apLoadModal = function () {
             window.ApQueue.flush(function (it, r, err) { if (err) { rej(err); } else { res(r); } }).then(function () { if (window.ApQueue.size()) { res(null); } });
           });
         }).then(function (r) {
+          if (r && r.topUp && r.topUp.allowed && val('m_stage') === 'end_exposure' && $('m_tudo') && $('m_tudo').checked) {
+            var kg = parseFloat(val('m_tukg'));
+            if (!isFinite(kg) || kg <= 0) { throw new Error('The readings are saved. Enter the top-up amount in kg to record the top-up.'); }
+            return tpost({action: 'topup', at: new Date(val('m_tuat') || val('m_at')).toISOString(), grams: String(Math.round(kg * 1000)), lot_id: val('m_tulot')}).then(function () { r.toppedUp = kg; return r; });
+          }
+          return r;
+        }).then(function (r) {
           saved();
+          if (r && r.toppedUp) { say('Saved. Top-up of ' + r.toppedUp.toFixed(1) + ' kg recorded; the exposure period is extended by 4 hours.'); return; }
           if (r && r.failed) { say('Saved. FAILED fumigation: ' + r.failReason + ' The status is now Failed.', true); load(tid); return; }
           if (r && r.topUp && r.topUp.kg > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Mid point' : 'End point') + ' top-up calculation: ' + Number(r.topUp.kg).toFixed(1) + ' kg of methyl bromide would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
         });
@@ -388,8 +409,13 @@ window.apLoadModal = function () {
         [].forEach.call(document.querySelectorAll('.m_rd'), function (i) { var x = parseFloat(String(i.value).replace(',', '.')); i.classList.remove('low', 'ok'); if (isFinite(x) && isFinite(std)) { if (x < std) { i.classList.add('low'); low++; } else { i.classList.add('ok'); } } });
         var lowest = good.length ? Math.min.apply(null, good) : null, eq = good.length > 1 ? ((Math.max.apply(null, good) - Math.min.apply(null, good)) / Math.min.apply(null, good)) * 100 : null;
         if ($('m_eq')) { $('m_eq').value = eq == null || !isFinite(eq) ? '' : eq.toFixed(1); }
+        var tuOk = val('m_stage') === 'end_exposure' && lowest != null && isFinite(std) && lowest < std && L.topups_allowed && !L.topup_done && L.topup_min != null && lowest >= L.topup_min;
+        $('m_tu').hidden = !tuOk;
+        if (tuOk && !$('m_tukg').dataset.touched) { $('m_tukg').value = topKg(lowest); }
+        if (tuOk && !$('m_tuat').value) { $('m_tuat').value = val('m_at'); }
         $('m_sum').innerHTML = good.length ? 'Lowest reading <strong>' + lowest + '</strong> g/m3 against the standard ' + (isFinite(std) ? std.toFixed(2) : 'n/a') + ' &middot; ' + (low ? '<strong>' + low + ' reading(s) below the standard</strong>' : 'all readings meet the standard') + (val('m_stage') === 'start_point' && eq != null && isFinite(eq) ? ' &middot; equilibrium ' + eqBadge(eq) + ' (must be 15% or less)' : '') + topUpNote(lowest, std) : '<span class="ap-muted">Enter the readings to see the checks.</span>';
       }
+      $('m_tukg').oninput = function () { this.dataset.touched = '1'; };
       $('m_std').oninput = function () { dirty = true; check(); };
       $('m_reset').onclick = function () { dirty = false; if (calc != null) { $('m_std').value = String(Number(Number(calc).toFixed(4))); } check(); };
       $('m_at').onchange = function () { refresh(); ruleNote(); };
@@ -407,6 +433,14 @@ window.apLoadModal = function () {
   }
 
   // TLV is recorded at the end only, after ventilation, one value per container.
+  function startVent() {
+    window.ApModal.open({title: 'Start ventilation', saveLabel: 'Start ventilation', body: fld('Date and time ventilation started', '<input id="m_vat" type="datetime-local" value="' + nowLocal() + '">') + '<p class="ap-muted">Ventilation can start once the full exposure period (including any top-up extension) has run.</p>',
+      onSave: function () { var at = val('m_vat'); if (!at) { return Promise.reject(new Error('Enter the date and time.')); } return tpost({action: 'ventilation', at: new Date(at).toISOString()}).then(saved); }});
+  }
+  function closeTreatment() {
+    window.ApModal.open({title: 'Close treatment', saveLabel: 'Close treatment', body: '<p>Closing works out the result for every container from the end point readings and the TLV readings. It cannot be undone.</p>',
+      onSave: function () { return tpost({action: 'close'}).then(function (r) { saved(); say('Closed: ' + (r && r.overall ? r.overall : 'done')); }); }});
+  }
   function addTlv() {
     return fetch(TAPI + '?id=' + encodeURIComponent(tid) + '&live=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (T) {
       var multi = T.containers.length > 1, nm = {}; doc.B.containers.forEach(function (c) { nm[c.consignment_id] = c.container_no; });
