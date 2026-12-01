@@ -6,7 +6,7 @@ declare(strict_types=1);
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments', 'ApSigning'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments', 'ApSigning', 'ApCertificates', 'ApOfficerLinks'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 header('Content-Type: application/json');
 $db = NuDatabase::getInstance();
@@ -38,7 +38,28 @@ try {
         echo json_encode(['locked' => $signing->isLocked($tid), 'fully_signed' => $signing->isFullySigned($tid), 'signatures' => array_map(fn ($s) => ['role' => $s['role'], 'name' => $s['signer_name'], 'signed_at' => $s['signed_at']], array_values($signing->signatures($tid)))]);
         exit;
     }
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['certs'])) {   // this ROF's certificates, for the record page
+        $rows = $db->fetchAll('SELECT ce.number, ce.officer_file_id, ce.officer_name, ce.revoked_at, ce.emailed_at, c.container_no FROM ap_certificates ce JOIN ap_treatment_containers tc ON tc.id = ce.container_id JOIN ap_consignments c ON c.id = tc.consignment_id WHERE ce.treatment_id = ? ORDER BY ce.number', [$tid]);
+        echo json_encode(array_map(fn ($r) => ['number' => $r['number'], 'container_no' => $r['container_no'], 'status' => !empty($r['revoked_at']) ? 'withdrawn' : (!empty($r['officer_file_id']) ? 'stamped' : 'awaiting officer'), 'officer' => (string)($r['officer_name'] ?? ''), 'emailed' => !empty($r['emailed_at'])], $rows));
+        exit;
+    }
     switch ((string)($_POST['action'] ?? '')) {
+        case 'issue_certs':   // the fumigator issues a certificate for every passing container once they have signed the ROF
+            echo json_encode(ApCertificates::issueEligible($tid, $now));
+            break;
+        case 'officer_link':   // a private, expiring link for the supervising officer; emailed when an address is given
+            $email = trim((string)($_POST['email'] ?? ''));
+            $l = ApOfficerLinks::create($tid, $userId, $email, ApOfficerLinks::DEFAULT_HOURS, $now);
+            $url = ApCertificates::publicBase() . '/public_allpest_officer.php?t=' . $l['token'];
+            $emailed = false;
+            if ($email !== '') {
+                try {
+                    ApCertificates::notify($email, 'Fumigation certificates to sign', '<p>Please sign the record of fumigation and stamp the certificates here:</p><p><a href="' . htmlspecialchars($url, ENT_QUOTES) . '">' . htmlspecialchars($url, ENT_QUOTES) . '</a></p><p>The link is private to you and expires on ' . htmlspecialchars($l['expires_at'], ENT_QUOTES) . ' (UTC).</p>');
+                    $emailed = true;
+                } catch (Throwable $e) { error_log('[allpest officer link email] ' . $e->getMessage()); }
+            }
+            echo json_encode(['url' => $url, 'expires_at' => $l['expires_at'], 'emailed' => $emailed]);
+            break;
         case 'fumigator_sign':
             echo json_encode(['recorded' => $signing->fumigatorSign($tid, $userId, (string)($_POST['password'] ?? ''), ($_POST['mfa_code'] ?? '') !== '' ? (string)$_POST['mfa_code'] : null, $now)]);
             break;

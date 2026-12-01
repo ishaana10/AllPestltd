@@ -154,6 +154,12 @@ final class ApEndToEndTest extends TestCase
         $this->assertCount(4, $out['issued']);
         $this->assertCount(4, array_unique($out['issued']));
         $this->assertNull($this->db->fetchOne('SELECT id FROM ap_certificates WHERE container_id = ?', [$tcs[2]]));
+        $this->assertCount(0, $this->mails, 'nothing goes to the customer before the officer stamps');
+        $dir = sys_get_temp_dir() . '/ap_e2e_' . bin2hex(random_bytes(4)); mkdir($dir);
+        foreach ($this->db->fetchAll('SELECT id, number FROM ap_certificates ORDER BY number') as $c) {
+            $f = $dir . '/' . $c['number'] . '.pdf'; file_put_contents($f, '%PDF-1.4 stamped');
+            ApCertificates::attachOfficerCopy((string)$c['id'], ['tmp_name' => $f, 'name' => 'c.pdf', 'error' => 0], 'J Naidu', 'Biosecurity Officer', 'link', 'test');
+        }
         $this->assertCount(1, $this->mails);
         $this->assertCount(4, $this->mails[0]['attachments']);
         $again = ApCertificates::issueEligible($tid, $this->utc('2026-12-12 01:00:00'));

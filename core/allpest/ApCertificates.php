@@ -37,7 +37,6 @@ final class ApCertificates
         if (!$t || $t['status'] !== 'closed' || $tc['result'] !== 'pass') { $missing[] = 'pass'; }
         $roles = array_column($db->fetchAll('SELECT role FROM ap_signatures WHERE treatment_id = ? AND version = ?', [$tc['treatment_id'], (int)($t['version'] ?? 1)]), 'role');
         if (!in_array('fumigator', $roles, true)) { $missing[] = 'fumigator_signature'; }
-        if (!in_array('officer', $roles, true)) { $missing[] = 'officer_signature'; }
         if ($adminVerifyRequired && empty($tc['verified_at'])) { $missing[] = 'admin_verification'; }
         return ['ok' => $missing === [], 'missing' => $missing];
     }
@@ -73,18 +72,95 @@ final class ApCertificates
             $out['issued'][] = (string)$cert['number'];
             $new[] = $cert;
         }
-        if ($new) { self::deliver($new); }
+        // The customer's email waits for the officer's stamped copies (see deliverCompleted).
         return $out;
     }
 
-    /** Retry certificate emails that failed. @return int certificates sent */
+    /** Retry certificate emails that failed (only treatments whose certificates all carry the officer's stamped copy). @return int certificates sent */
     public static function sendPending(): int
     {
-        $byTreatment = [];
-        foreach (ApDb::get()->fetchAll('SELECT * FROM ap_certificates WHERE email_pending = 1 ORDER BY number') as $c) { $byTreatment[$c['treatment_id']][] = $c; }
         $sent = 0;
-        foreach ($byTreatment as $certs) { if (self::deliver($certs)) { $sent += count($certs); } }
+        foreach (ApDb::get()->fetchAll('SELECT DISTINCT treatment_id FROM ap_certificates WHERE email_pending = 1') as $r) { $sent += self::deliverCompleted((string)$r['treatment_id']); }
         return $sent;
+    }
+
+    /** Email the customer once, when every certificate of the treatment has its officer-stamped copy. @return int certificates sent */
+    public static function deliverCompleted(string $treatmentId): int
+    {
+        $certs = ApDb::get()->fetchAll('SELECT * FROM ap_certificates WHERE treatment_id = ? AND revoked_at IS NULL ORDER BY number', [$treatmentId]);
+        if (!$certs) { return 0; }
+        foreach ($certs as $c) { if (empty($c['officer_file_id'])) { return 0; } }
+        $pending = array_values(array_filter($certs, fn ($c) => (int)$c['email_pending'] === 1));
+        return $pending && self::deliver($pending) ? count($pending) : 0;
+    }
+
+    /** The public base URL of this install (setting `public_base_url`, otherwise worked out from the request). */
+    public static function publicBase(): string
+    {
+        $base = rtrim((string)ApSettings::get('public_base_url', ''), '/');
+        if ($base !== '') { return $base; }
+        $host = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
+        $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+        $dir = preg_replace('#/(api/allpest|modules/[^/]+)(/.*)?$#', '', (string)dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/')));
+        return ($https ? 'https://' : 'http://') . $host . rtrim((string)$dir, '/');
+    }
+
+    /** Where the QR code points: the public verification page. */
+    public static function verifyUrl(string $number, string $sha): string
+    {
+        return self::publicBase() . '/verify_allpest_certificate.php?c=' . rawurlencode($number) . '&h=' . substr($sha, 0, 12);
+    }
+
+    /** A plain email with no attachment (used for the officer's link). Throws when mail cannot be sent. */
+    public static function notify(string $to, string $subject, string $htmlBody): void
+    {
+        self::send($to, $subject, $htmlBody, []);
+    }
+
+    /** What the public QR page may show. Never includes customer details. @return array<string,mixed> */
+    public static function publicStatus(string $number, string $h): array
+    {
+        $db = ApDb::get();
+        $c = $db->fetchOne('SELECT * FROM ap_certificates WHERE number = ?', [$number]);
+        if (!$c || strlen($h) < 12 || !hash_equals(substr((string)$c['content_sha256'], 0, strlen($h)), $h)) { return ['found' => false, 'status' => 'not_found']; }
+        $status = 'valid';
+        if (!empty($c['revoked_at'])) { $status = 'revoked'; }
+        elseif (self::recomputeHash((string)$c['container_id']) !== (string)$c['content_sha256']) { $status = 'superseded'; }
+        elseif (empty($c['officer_file_id'])) { $status = 'awaiting_officer'; }
+        $d = self::data((string)$c['container_id']);
+        return ['found' => true, 'status' => $status, 'number' => (string)$c['number'], 'issued_at' => $d['issued_at'], 'container_no' => $d['consignment']['container_no'], 'commodity' => $d['consignment']['commodity'],
+            'destination' => $d['consignment']['destination'], 'fumigation_completed' => $d['times']['ventilation_at'], 'fumigator' => $d['signatures']['fumigator']['name'] ?? '',
+            'officer' => (string)($c['officer_name'] ?? ''), 'officer_designation' => (string)($c['officer_designation'] ?? ''), 'officer_signed_at' => !empty($c['officer_signed_at']) ? self::fiji((string)$c['officer_signed_at']) : '',
+            'revoked_reason' => !empty($c['revoked_at']) ? (string)($c['revoked_reason'] ?? '') : '', 'provider' => $d['provider']['name'], 'sha256' => (string)$c['content_sha256'], 'officer_copy_sha256' => (string)($c['officer_sha256'] ?? '')];
+    }
+
+    /** An admin withdraws a certificate (the QR page then says so). */
+    public static function revoke(string $number, string $reason, string $adminId): void
+    {
+        $db = ApDb::get();
+        $c = $db->fetchOne('SELECT id, treatment_id FROM ap_certificates WHERE number = ?', [$number]);
+        if (!$c) { throw new InvalidArgumentException('Unknown certificate.'); }
+        if (trim($reason) === '') { throw new InvalidArgumentException('Give a reason for withdrawing the certificate.'); }
+        $db->update('ap_certificates', ['revoked_at' => gmdate('Y-m-d H:i:s'), 'revoked_reason' => mb_substr(trim($reason), 0, 200)], 'id = ?', [$c['id']]);
+        ApTreatments::audit('certificate.revoked', (string)$c['treatment_id'], ['number' => $number, 'reason' => $reason, 'admin' => $adminId]);
+    }
+
+    /** Store the officer's stamped PDF for one certificate (the stamp is applied in Acrobat; the app never holds it). @return void */
+    public static function attachOfficerCopy(string $certificateId, array $phpFile, string $officerName, string $designation, string $who, string $device, ?DateTimeImmutable $now = null): void
+    {
+        $db = ApDb::get();
+        $c = $db->fetchOne('SELECT * FROM ap_certificates WHERE id = ?', [$certificateId]);
+        if (!$c) { throw new InvalidArgumentException('Unknown certificate.'); }
+        if (!empty($c['revoked_at'])) { throw new InvalidArgumentException('This certificate has been withdrawn.'); }
+        $officerName = trim($officerName); $designation = trim($designation);
+        if ($officerName === '' || $designation === '') { throw new InvalidArgumentException('Enter the officer\'s name and designation.'); }
+        $tmp = (string)($phpFile['tmp_name'] ?? '');
+        if ($tmp === '' || !is_file($tmp) || strncmp((string)file_get_contents($tmp, false, null, 0, 5), '%PDF-', 5) !== 0) { throw new InvalidArgumentException('Upload the stamped certificate as a PDF.'); }
+        $f = ApUploads::store($phpFile, 'certificate_officer', $who, $device);
+        $at = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $db->update('ap_certificates', ['officer_file_id' => $f['file_id'], 'officer_sha256' => $f['sha256'], 'officer_signed_at' => $at, 'officer_name' => mb_substr($officerName, 0, 150), 'officer_designation' => mb_substr($designation, 0, 150)], 'id = ?', [$certificateId]);
+        ApTreatments::audit('certificate.officer_copy', (string)$c['treatment_id'], ['number' => $c['number'], 'sha256' => $f['sha256'], 'officer' => $officerName]);
+        self::deliverCompleted((string)$c['treatment_id']);   // the customer is emailed once every certificate of the ROF has been stamped
     }
 
     /**
@@ -147,6 +223,7 @@ final class ApCertificates
             'equipment' => $equipment, 'signatures' => $signatures, 'rof_version' => (int)$t['version'],
             'declaration' => (string)ApSettings::get('certificate_declaration', self::DECLARATION),
             '_assets' => $assets,
+            '_verify_url' => self::verifyUrl((string)$number, (string)($db->fetchOne('SELECT content_sha256 FROM ap_certificates WHERE container_id = ?', [$containerId])['content_sha256'] ?? '')),
             '_branding' => class_exists('ApBranding') ? ApBranding::load() : [],
         ];
     }
@@ -166,7 +243,9 @@ final class ApCertificates
             if (array_keys($out) !== range(0, count($out) - 1)) { ksort($out); }
             return $out;
         };
-        return hash('sha256', (string)json_encode($canon($data), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $c = $canon($data);
+        unset($c['signatures']['officer']);   // the officer signs and stamps after issue, so their signature must not change the issued content
+        return hash('sha256', (string)json_encode($c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     // ---- internals -----------------------------------------------------------------------------------------------
@@ -214,7 +293,9 @@ final class ApCertificates
                     ApTreatments::audit('certificate.integrity_mismatch', (string)$c['treatment_id'], ['container_id' => $c['container_id'], 'number' => $c['number']]);
                     throw new RuntimeException('Certificate ' . $c['number'] . ' no longer matches the content issued: not sent.');
                 }
-                $attachments[] = ['filename' => 'Certificate-' . $c['number'] . '.pdf', 'mimetype' => 'application/pdf', 'data' => ApCertificateRenderer::render(self::data((string)$c['container_id']))];
+                $path = ApUploads::path((string)$c['officer_file_id']);
+                if (!$path || !is_file($path)) { throw new RuntimeException('The stamped copy of certificate ' . $c['number'] . ' is missing.'); }
+                $attachments[] = ['filename' => 'Certificate-' . $c['number'] . '.pdf', 'mimetype' => 'application/pdf', 'data' => (string)file_get_contents($path)];
                 $numbers[] = (string)$c['number'];
             }
             $e = fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

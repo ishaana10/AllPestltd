@@ -95,7 +95,7 @@ window.apLoadModal = function () {
       .then(function (d) { doc = d; render(); }).catch(function (e) { say(e.message, true); });
   }
   var FOLDED = {};   // which sections are minimised, kept while the record is open
-  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', V: 'data-edit="V"', S: 'data-edit="S"', O: 'data-edit="O"', X: 'data-edit="X"', P: 'data-edit="P"'};
+  var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', V: 'data-edit="V"', S: 'data-edit="S"', O: 'data-edit="O"', X: 'data-edit="X"', P: 'data-edit="P"', K: 'data-edit="K"'};
   var LISTS = {countries: [], movement: [], purpose: []};
   function loadLists() {
     return fetch('api/allpest/lookups_public.php').then(function (r) { return r.json(); }).then(function (j) { LISTS = {countries: j.countries || [], movement: j.movement || [], purpose: j.purpose || []}; }).catch(function () {});
@@ -186,6 +186,7 @@ window.apLoadModal = function () {
     if (d.status === 'closed') {
       acts += (signed.fumigator ? '' : '<button type="button" class="ap-btn" ' + EDIT_ATTR.S + '>Sign as fumigator</button> ') + (signed.officer ? '' : '<button type="button" class="ap-btn" ' + EDIT_ATTR.O + '>Officer signs (sign pad)</button> ');
     }
+    if (d.status === 'closed' && signed.fumigator) { acts += '<button type="button" class="ap-btn" ' + EDIT_ATTR.K + '>Certificates</button> '; }
     h += '<p class="noprint ap-actions">' + acts + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
     $('doc').innerHTML = h; $('doc').hidden = false; $('pick').hidden = true; $('bar').hidden = false;
     var gw = $('goWork'); if (gw) { gw.onclick = function () { window.AP_NEXT = tid; NuApp.loadModule('allpest_work'); }; }
@@ -235,6 +236,7 @@ window.apLoadModal = function () {
       if (sec === 'V') { return startVent(); }
       if (sec === 'S') { return signFumigator(); }
       if (sec === 'O') { return signOfficer(); }
+      if (sec === 'K') { return certificates(); }
       if (sec === 'X') { return closeTreatment(); }
       return editD();
     }).catch(function () { say('Could not open the editor.', true); });
@@ -472,6 +474,23 @@ window.apLoadModal = function () {
         }});
       pad = window.ApSignPad($('m_pad')); $('m_padclr').onclick = function () { pad.clear(); };
     }, function () { say('Could not open the sign pad.', true); });
+  }
+  // Certificates: the fumigator issues them once the ROF is signed, then sends the supervising officer a private link to stamp them.
+  function certificates() {
+    var url = 'api/allpest/sign.php?treatment_id=' + encodeURIComponent(tid) + '&certs=1';
+    fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
+      var list = (rows || []).map(function (c) { return '<tr><td>' + esc(c.number) + '</td><td>' + esc(c.container_no) + '</td><td>' + esc(c.status) + (c.emailed ? ' &middot; customer emailed' : '') + '</td></tr>'; }).join('');
+      window.ApModal.open({title: 'Certificates', saveLabel: rows && rows.length ? 'Send to officer' : 'Issue certificates', body:
+        (list ? '<table>' + list + '</table>' : '<p>No certificates issued yet. Issuing creates one for each container that passed.</p>') +
+        (rows && rows.length ? fld('Officer email (optional, otherwise you get a link to copy)', '<input id="m_oem" type="email" autocomplete="off"><div id="m_olink"></div>') + '<p class="ap-muted">The officer stamps each certificate in Acrobat and uploads it back. The customer is emailed once all are stamped.</p>' : ''),
+        onSave: function () {
+          if (!rows || !rows.length) { return spost({action: 'issue_certs'}).then(function () { saved(); say('Certificates issued.'); }); }
+          return spost({action: 'officer_link', email: val('m_oem')}).then(function (r) {
+            say(r.emailed ? 'Link emailed to the officer.' : 'Copy this link and send it to the officer: ' + r.url);
+            $('m_olink').textContent = r.url; throw new Error(r.emailed ? 'Link emailed. You can close this window.' : 'Link created, copy it above.');
+          });
+        }});
+    }, function () { say('Could not load certificates.', true); });
   }
   function startVent() {
     window.ApModal.open({title: 'Start ventilation', saveLabel: 'Start ventilation', body: fld('Date and time ventilation started', '<input id="m_vat" type="datetime-local" value="' + nowLocal() + '">') + '<p class="ap-muted">Ventilation can start once the full exposure period (including any top-up extension) has run.</p>',
