@@ -87,5 +87,8 @@ final class ApStandardsTest extends TestCase
         $this->assertEqualsWithDelta(14.4, ApStandards::standardAt(48.0, 24.0, false), 1e-9, 'an exact figure stays exact');
         $this->assertEqualsWithDelta(0.56, ApStandards::roundUp2(0.5551), 1e-9);
         $this->assertEqualsWithDelta(0.55, ApStandards::roundUp2(0.55), 1e-9);
+        $this->assertEqualsWithDelta(0.6, ApStandards::roundUp1(0.555), 1e-9);
+        $this->assertEqualsWithDelta(1.3, ApStandards::roundUp1(1.23), 1e-9);
+        $this->assertEqualsWithDelta(1.2, ApStandards::roundUp1(1.2), 1e-9);
     }
 }

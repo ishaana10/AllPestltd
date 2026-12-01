@@ -335,7 +335,7 @@ final class ApTreatments
             $grams = 0.0;
             // Worked out at the midpoint too so the technician can see it; it is recorded at the end point. Fiji supplies 100% methyl bromide, so no purity correction.
             if ($permit['allowed']) { $grams = ApDose::topUpGrams($volume, $band['max'], $eval['lowest'], 1.0); }
-            $verdict['topUp'] = ['possible' => $eval['topUpPossible'], 'allowed' => $allowed, 'extensionHours' => $allowed ? $permit['extensionHours'] : 0.0, 'grams' => $grams, 'kg' => ApStandards::roundUp2($grams / 1000)];   // (maximum - lowest reading) x volume / 1000, in kg
+            $verdict['topUp'] = ['possible' => $eval['topUpPossible'], 'allowed' => $allowed, 'extensionHours' => $allowed ? $permit['extensionHours'] : 0.0, 'grams' => $grams, 'kg' => ApStandards::roundUp1($grams / 1000)];   // (maximum - lowest reading) x volume / 1000, in kg rounded up to 1 decimal
             // Failed: any mid or end reading below the minimum, or an end point still below the initial end standard when no top-up can rescue it.
             $belowMin = $band !== null && $eval['lowest'] < $band['min'] - 1e-9;
             // Spec 9.2: one container of a sheeted stack may fail alone while the others pass; that is closed as a partial result, not a failed fumigation.

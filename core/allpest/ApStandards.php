@@ -71,6 +71,12 @@ final class ApStandards
         return self::roundUp2($initialDose * $percent / 100);
     }
 
+    /** Rounded UP to 1 decimal (0.555 -> 0.6, 1.23 -> 1.3); used for the top-up amount in kg. */
+    public static function roundUp1(float $v): float
+    {
+        return ceil($v * 10 - 1e-7) / 10;
+    }
+
     /** Nothing is rounded along the way; the final figure is rounded UP to 2 decimals (the tiny allowance only absorbs floating point noise). */
     public static function roundUp2(float $v): float
     {

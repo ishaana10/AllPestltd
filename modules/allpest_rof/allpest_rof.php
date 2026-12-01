@@ -354,7 +354,7 @@ window.apLoadModal = function () {
         }).then(function (r) {
           saved();
           if (r && r.failed) { say('Saved. FAILED fumigation: ' + r.failReason + ' The status is now Failed.', true); load(tid); return; }
-          if (r && r.topUp && r.topUp.kg > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Mid point' : 'End point') + ' top-up calculation: ' + Number(r.topUp.kg).toFixed(2) + ' kg of methyl bromide would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
+          if (r && r.topUp && r.topUp.kg > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Mid point' : 'End point') + ' top-up calculation: ' + Number(r.topUp.kg).toFixed(1) + ' kg of methyl bromide would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
         });
       }});
       function endAllowed() { return L.exposure_end_at ? new Date(String(L.exposure_end_at).replace(' ', 'T') + 'Z') : null; }
@@ -365,7 +365,7 @@ window.apLoadModal = function () {
         else { box.innerHTML = 'Exposure began at ' + when(L.start_point_at) + '. End point readings are permitted from ' + whenD(e) + '.'; }
         var t = $('m_at'); if (t) { t.min = end && e ? (function () { var d = new Date(e); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); })() : ''; }
       }
-      function topKg(lowest) { var mx = L.topup_max, vol = L.volume_m3; return mx != null && vol && mx > lowest ? (Math.ceil(vol * (mx - lowest) / 1000 * 100 - 1e-7) / 100).toFixed(2) : 'n/a'; }
+      function topKg(lowest) { var mx = L.topup_max, vol = L.volume_m3; return mx != null && vol && mx > lowest ? (Math.ceil(vol * (mx - lowest) / 1000 * 10 - 1e-7) / 10).toFixed(1) : 'n/a'; }
       function topUpNote(lowest, std) {
         var st = val('m_stage'); if (st === 'start_point' || lowest == null || !isFinite(std) || lowest >= std) { return ''; }
         var box = function (ok, txt) { return '<div style="margin-top:6px;border-radius:6px;padding:8px;font-weight:bold;border:1px solid ' + (ok ? '#b26a00;background:#fff4e0;color:#8a5200' : '#b71c1c;background:#fdecea;color:#b71c1c') + '">' + txt + '</div>'; };
