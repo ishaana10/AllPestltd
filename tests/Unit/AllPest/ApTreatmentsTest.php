@@ -459,6 +459,31 @@ final class ApTreatmentsTest extends TestCase
         try { ApTreatments::recordTopUp($this->tid, $this->utc('2026-12-11 11:00:00'), 100.0, $this->lot); $this->fail('second top-up must be refused'); } catch (ApTreatmentError $e) { $this->assertTrue(true); }
     }
 
+    public function testReadingBelowTheMinimumSavesAndMarksTheFumigationFailed(): void
+    {
+        $this->started();
+        $r = $this->set('low1', 'exposure', '2026-12-10 18:30:00', $this->all('60', '5', '50'));   // 5 is under the top-up minimum
+        $this->assertTrue($r['failed']);
+        $this->assertSame(1, (int)$this->db->fetchOne("SELECT COUNT(*) AS n FROM ap_reading_sets WHERE client_uuid = 'low1'")['n'], 'the readings are saved');
+        $t = $this->db->fetchOne('SELECT status, result FROM ap_treatments WHERE id = ?', [$this->tid]);
+        $this->assertSame('failed', $t['status']);
+        $this->assertSame('fail', $t['result']);
+        foreach ($this->tcs as $id) { $this->assertSame('fail', $this->db->fetchOne('SELECT result FROM ap_treatment_containers WHERE id = ?', [$id])['result']); }
+    }
+
+    public function testEndPointBelowStandardAfterTheExtensionFails(): void
+    {
+        $this->started();
+        $r = $this->set('x24', 'end_exposure', '2026-12-11 06:30:00', $this->all('13', '12', '12.5'));
+        $this->assertFalse($r['failed'], 'a top-up can still rescue it');
+        $this->assertSame('exposure', $this->db->fetchOne('SELECT status FROM ap_treatments WHERE id = ?', [$this->tid])['status']);
+        $this->assertEqualsWithDelta(round(75 * (19.4 - 12.0) / 0.98 / 1000, 2), $r['topUp']['kg'], 0.0001, 'top-up amount in kg, 2 decimals');
+        ApTreatments::recordTopUp($this->tid, $this->utc('2026-12-11 06:45:00'), 570.0, $this->lot);
+        $again = $this->set('x24b', 'end_exposure', '2026-12-11 10:45:00', $this->all('13', '12', '12.5'));
+        $this->assertTrue($again['failed']);
+        $this->assertSame('failed', $this->db->fetchOne('SELECT status FROM ap_treatments WHERE id = ?', [$this->tid])['status']);
+    }
+
     public function testTopUpRemovesTheEquilibriumRequirementAtTheFinalReading(): void
     {
         $this->started();

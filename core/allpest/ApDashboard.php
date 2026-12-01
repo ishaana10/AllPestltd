@@ -23,10 +23,10 @@ final class ApDashboard
             ['key' => 'allpest.' . $key, 'type' => $type, 'title' => $title, 'icon' => $icon, 'width' => $width, 'height' => $height, 'config' => $config];
         return [
             $w('rofs_closed', 'stat', 'ROFs closed (90 days)', 1, 1, ['sql' => "SELECT COUNT(*) AS value FROM ap_treatments WHERE status = 'closed' AND closed_at >= '{{days_ago_90}}'", 'color' => 'primary'], 'hash'),
-            $w('rofs_open', 'stat', 'ROFs still open', 1, 1, ['sql' => "SELECT COUNT(*) AS value FROM ap_treatments WHERE status <> 'closed'", 'color' => 'info', 'warn_at' => 1], 'activity'),
+            $w('rofs_open', 'stat', 'ROFs still open', 1, 1, ['sql' => "SELECT COUNT(*) AS value FROM ap_treatments WHERE status NOT IN ('closed', 'failed')", 'color' => 'info', 'warn_at' => 1], 'activity'),
             $w('containers', 'stat', 'Containers treated (90 days)', 1, 1, ['sql' => "SELECT COUNT(*) AS value $f WHERE t.status = 'closed' AND t.closed_at >= '{{days_ago_90}}'", 'color' => 'primary'], 'hash'),
             $w('pass_rate', 'stat', 'Pass rate % (90 days)', 1, 1, ['sql' => "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE ROUND(100.0 * SUM(CASE WHEN tc.result = 'pass' THEN 1 ELSE 0 END) / COUNT(*)) END AS value $f WHERE t.status = 'closed' AND t.closed_at >= '{{days_ago_90}}'", 'color' => 'success'], 'gauge'),
-            $w('failed', 'stat', 'Failed containers (90 days)', 1, 1, ['sql' => "SELECT COUNT(*) AS value $f WHERE t.status = 'closed' AND tc.result = 'fail' AND t.closed_at >= '{{days_ago_90}}'", 'color' => 'success', 'warn_at' => 1, 'error_at' => 3], 'bell'),
+            $w('failed', 'stat', 'Failed containers (90 days)', 1, 1, ['sql' => "SELECT COUNT(*) AS value $f WHERE t.status IN ('closed', 'failed') AND tc.result = 'fail' AND t.closed_at >= '{{days_ago_90}}'", 'color' => 'success', 'warn_at' => 1, 'error_at' => 3], 'bell'),
             $w('mb_used', 'stat', 'Methyl bromide used, kg (90 days)', 1, 1, ['sql' => "SELECT ROUND(COALESCE(SUM(COALESCE(applied_g, 0) + COALESCE(topup_g, 0)), 0) / 1000.0) AS value FROM ap_treatments WHERE status = 'closed' AND closed_at >= '{{days_ago_90}}'", 'color' => 'info'], 'bolt'),
             $w('stock_kg', 'stat', 'Gas in stock, kg', 1, 1, ['sql' => 'SELECT ROUND(COALESCE(SUM(grams), 0) / 1000.0) AS value FROM ap_stock_movements', 'color' => 'info'], 'progress'),
             $w('certs', 'stat', 'Certificates issued (90 days)', 1, 1, ['sql' => "SELECT COUNT(*) AS value FROM ap_certificates WHERE issued_at >= '{{days_ago_90}}'", 'color' => 'success'], 'file'),

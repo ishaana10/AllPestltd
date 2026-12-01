@@ -26,7 +26,7 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
     <p><button class="ap-btn" id="newbtn" type="button">+ New fumigation</button></p>
     <div class="ap-grid">
       <label class="ap-field"><span>Search</span><input id="q" type="search" placeholder="Reference, client, site or container no."></label>
-      <label class="ap-field"><span>Status</span><select id="stf"><option value="">All</option><option value="planned">Planned</option><option value="prechecked">Checked</option><option value="dosed">Dosed</option><option value="exposure">Exposure</option><option value="ventilating">Ventilating</option><option value="closed">Closed</option></select></label>
+      <label class="ap-field"><span>Status</span><select id="stf"><option value="">All</option><option value="planned">Planned</option><option value="prechecked">Checked</option><option value="dosed">Dosed</option><option value="exposure">Exposure</option><option value="failed">Failed</option><option value="ventilating">Ventilating</option><option value="closed">Closed</option></select></label>
     </div>
     <div id="mine">Loading…</div>
     <p><button class="ap-btn alt" id="pgprev" type="button">&larr; Previous</button> <span id="pginfo" class="ap-muted"></span> <button class="ap-btn alt" id="pgnext" type="button">Next &rarr;</button></p>
@@ -353,7 +353,8 @@ window.apLoadModal = function () {
           });
         }).then(function (r) {
           saved();
-          if (r && r.topUp && r.topUp.grams > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Mid point' : 'End point') + ' top-up calculation: about ' + Number(r.topUp.grams).toFixed(0) + ' g would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
+          if (r && r.failed) { say('Saved. FAILED fumigation: ' + r.failReason + ' The status is now Failed.', true); load(tid); return; }
+          if (r && r.topUp && r.topUp.kg > 0) { say('Saved. ' + (val('m_stage') === 'exposure' ? 'Mid point' : 'End point') + ' top-up calculation: ' + Number(r.topUp.kg).toFixed(2) + ' kg of methyl bromide would bring the lowest location up' + (r.topUp.allowed ? '.' : '. A top-up is recorded at the end point.')); }
         });
       }});
       function endAllowed() { return L.exposure_end_at ? new Date(String(L.exposure_end_at).replace(' ', 'T') + 'Z') : null; }
@@ -364,6 +365,7 @@ window.apLoadModal = function () {
         else { box.innerHTML = 'Exposure began at ' + when(L.start_point_at) + '. End point readings are permitted from ' + whenD(e) + '.'; }
         var t = $('m_at'); if (t) { t.min = end && e ? (function () { var d = new Date(e); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); })() : ''; }
       }
+      function topKg(lowest) { var mx = L.topup_max, vol = L.volume_m3, mb = L.mb_fraction || 1; return mx != null && vol && mx > lowest ? (vol * (mx - lowest) / mb / 1000).toFixed(2) : 'n/a'; }
       function topUpNote(lowest, std) {
         var st = val('m_stage'); if (st === 'start_point' || lowest == null || !isFinite(std) || lowest >= std) { return ''; }
         var box = function (ok, txt) { return '<div style="margin-top:6px;border-radius:6px;padding:8px;font-weight:bold;border:1px solid ' + (ok ? '#b26a00;background:#fff4e0;color:#8a5200' : '#b71c1c;background:#fdecea;color:#b71c1c') + '">' + txt + '</div>'; };
@@ -372,7 +374,7 @@ window.apLoadModal = function () {
         if (!L.topups_allowed || min == null) { return box(false, 'Below the standard and this schedule does not allow a top-up: FAILED fumigation.'); }
         if (lowest < min) { return box(false, 'Lowest reading ' + lowest + ' g/m3 is below the minimum (' + Number(min).toFixed(1) + ' g/m3): FAILED fumigation, a top-up is not permitted.'); }
         var ext = L.start_point_at ? new Date(new Date(String(L.start_point_at).replace(' ', 'T') + 'Z').getTime() + ((L.exposure_hours || 0) + 4) * 3600000) : null;
-        return box(true, 'Lowest reading ' + lowest + ' g/m3 is below the standard but not below the minimum (' + Number(min).toFixed(1) + ' g/m3): a TOP-UP IS PERMITTED.' + (st === 'exposure' ? ' Record it at the end point.' : ' Record the top-up; the exposure period is extended by 4 hours' + (ext ? ' to ' + whenD(ext) : '') + '. If the reading after the extension is still below ' + Number(std).toFixed(1) + ' g/m3 the fumigation has failed.'));
+        return box(true, 'Lowest reading ' + lowest + ' g/m3 is below the standard but not below the minimum (' + Number(min).toFixed(1) + ' g/m3): a TOP-UP IS PERMITTED. Top-up amount: ' + topKg(lowest) + ' kg.' + (st === 'exposure' ? ' Record it at the end point.' : ' Record the top-up; the exposure period is extended by 4 hours' + (ext ? ' to ' + whenD(ext) : '') + '. If the reading after the extension is still below ' + Number(std).toFixed(1) + ' g/m3 the fumigation has failed.'));
       }
       function showCalc(l) {
         calc = val('m_stage') === 'end_exposure' && l.end_standard != null ? l.end_standard : l.standard; var mins = l.elapsed_minutes;

@@ -130,8 +130,8 @@
         return ApQueue.flush(function (it, res, err) {
           if (err) { U.toast(err.message, true); return; }
           var v = res; $('verdict').innerHTML = '<div class="ap-card"><p>Standard ' + U.esc(v.standard) + ' g/m3 &middot; ' + (v.allMeet ? 'all locations meet it' : '<strong>some locations are below it</strong>') + '</p>' +
-            (v.topUp && v.topUp.possible ? '<div class="ap-alert">Top-up of ' + U.esc(v.topUp.grams) + ' g can rescue this.</div>' : '') +
-            (v.startPointReached ? '<p>Start point reached. Exposure has begun.</p>' : '') + (v.additionalDoseG ? '<p>Add ' + U.esc(v.additionalDoseG) + ' g to reach the start-point standard.</p>' : '') + '</div>';
+            (v.topUp && v.topUp.possible ? '<div class="ap-alert">Top-up of ' + U.esc(Number(v.topUp.kg).toFixed(2)) + ' kg can rescue this.</div>' : '') +
+            (v.failed ? '<div class="ap-alert" style="color:#b71c1c"><strong>FAILED fumigation:</strong> ' + U.esc(v.failReason) + ' The readings are saved and the status is Failed.</div>' : '') + (v.startPointReached ? '<p>Start point reached. Exposure has begun.</p>' : '') + (v.additionalDoseG ? '<p>Add ' + U.esc(v.additionalDoseG) + ' g to reach the start-point standard.</p>' : '') + '</div>';
           var m = document.querySelector('.ap-modal-cancel'); if (m) { m.click(); }
           reload();
         });

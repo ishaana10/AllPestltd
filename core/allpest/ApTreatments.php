@@ -334,8 +334,17 @@ final class ApTreatments
             $allowed = $stage === 'end_exposure' && $permit['allowed'];
             $grams = 0.0;
             if ($permit['allowed']) { $grams = ApDose::topUpGrams($volume, $band['max'], $eval['lowest'], $mb); }   // also worked out at the midpoint so the technician can see it; it is recorded at the end point
-            $verdict['topUp'] = ['possible' => $eval['topUpPossible'], 'allowed' => $allowed, 'extensionHours' => $allowed ? $permit['extensionHours'] : 0.0, 'grams' => $grams];
+            $verdict['topUp'] = ['possible' => $eval['topUpPossible'], 'allowed' => $allowed, 'extensionHours' => $allowed ? $permit['extensionHours'] : 0.0, 'grams' => $grams, 'kg' => round($grams / 1000, 2)];   // (maximum - lowest reading) x volume / MB fraction, in kg
+            // Failed: any mid or end reading below the minimum, or an end point still below the initial end standard when no top-up can rescue it.
+            $belowMin = $band !== null && $eval['lowest'] < $band['min'] - 1e-9;
+            // Spec 9.2: one container of a sheeted stack may fail alone while the others pass; that is closed as a partial result, not a failed fumigation.
+            $failing = count(array_filter($containerMeets, static fn($m) => !$m));
+            $partialOnly = $failing === 1 && count($containerMeets) > 1 && in_array($t['enclosure_type'], ['container', 'container_stack'], true) && !$permit['allowed'];
+            if ($partialOnly) { /* not failed */ }
+            elseif ($belowMin) { $verdict['failReason'] = 'A reading is below the minimum concentration (' . $band['min'] . ' g/m3).'; }
+            elseif ($stage === 'end_exposure' && !$eval['allMeet'] && !$permit['allowed']) { $verdict['failReason'] = $topUpDone ? 'After the extended exposure period a reading is still below the initial end point standard.' : 'The end point is below the standard and no top-up is permitted.'; }
         }
+        $verdict['failed'] = isset($verdict['failReason']);
 
         $setId = ApId::uuid();
         $db->beginTransaction();
@@ -352,6 +361,10 @@ final class ApTreatments
             foreach ($fileIds as $fid) {
                 $db->insert('ap_reading_set_files', ['id' => ApId::uuid(), 'reading_set_id' => $setId, 'file_id' => $fid]);
             }
+            if ($verdict['failed']) {
+                $db->update('ap_treatments', ['result' => 'fail', 'status' => 'failed', 'closed_at' => gmdate('Y-m-d H:i:s'), 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$treatmentId]);
+                $db->query('UPDATE ap_treatment_containers SET result = ? WHERE treatment_id = ?', ['fail', $treatmentId]);
+            }
             if ($stage === 'start_point' && $verdict['startPointReached']) {
                 $db->update('ap_treatments', ['start_point_at' => self::utcString($at), 'status' => 'exposure', 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$treatmentId]);
             }
@@ -362,6 +375,7 @@ final class ApTreatments
             if ($raced) { return self::replay($raced, $treatmentId); } // two submissions of the same set arrived together
             throw $e;
         }
+        if ($verdict['failed']) { self::audit('treatment.failed', $treatmentId, ['reading_set_id' => $setId, 'reason' => $verdict['failReason']]); }
         self::audit('treatment.readings', $treatmentId, ['reading_set_id' => $setId, 'client_uuid' => $clientUuid, 'stage' => $stage, 'standard' => $standard, 'calculated_standard' => $calculatedStandard, 'overridden' => $overridden, 'all_meet' => $eval['allMeet'], 'equilibrium_pct' => $eqPct]);
         return $verdict + ['reading_set_id' => $setId, 'replayed' => false];
     }
@@ -508,7 +522,7 @@ final class ApTreatments
         return [
             'stage' => $stage, 'standard' => $standard, 'elapsed_minutes' => $elapsedMin,
             // The exposure period runs from the start point (the reading where equilibrium was met); the end point reading cannot be earlier than its end.
-            'start_point_at' => $t['start_point_at'], 'topup_done' => $t['topup_at'] !== null, 'exposure_hours' => (float)$sched['exposure_hours'], 'dose_rate_used' => $rate,
+            'start_point_at' => $t['start_point_at'], 'topup_done' => $t['topup_at'] !== null, 'volume_m3' => (float)$t['volume_m3'], 'mb_fraction' => (float)$t['mb_fraction'], 'exposure_hours' => (float)$sched['exposure_hours'], 'dose_rate_used' => $rate,
             'end_standard' => $rate > 0 ? ApStandards::standardAt($rate, (float)$sched['exposure_hours'], (int)$t['whole_gram'] === 1) : null, 'exposure_end_at' => $t['start_point_at'] === null ? null : self::exposureEnd($t)->format('Y-m-d H:i:s'), 'topup_min' => $band['min'] ?? null, 'topup_max' => $band['max'] ?? null,
             'required_locations' => max(3, $required), 'topups_allowed' => (int)$sched['topups_allowed'] === 1,
             'readings_due_hours' => ApReadings::readingsDue((float)$sched['exposure_hours']),
