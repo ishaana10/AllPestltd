@@ -6,7 +6,7 @@ declare(strict_types=1);
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments', 'ApSigning', 'ApCertificates', 'ApOfficerLinks'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments', 'ApSigning', 'ApCertificates', 'ApCertificateRenderer', 'ApOfficerLinks'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 header('Content-Type: application/json');
 $db = NuDatabase::getInstance();
@@ -34,6 +34,16 @@ $tid = (string)($_POST['treatment_id'] ?? $_GET['treatment_id'] ?? '');
 ApAccess::guard(($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' ? 'treatment.view' : 'treatment.sign', $tid);
 
 try {
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['certpdf'])) {   // view or download a certificate of this ROF: the officer-stamped copy once it exists
+        $c = $db->fetchOne('SELECT * FROM ap_certificates WHERE number = ? AND treatment_id = ?', [(string)$_GET['certpdf'], $tid]);
+        if (!$c) { http_response_code(404); echo json_encode(['error' => 'Certificate not found']); exit; }
+        $pdf = '';
+        if (!empty($c['officer_file_id'])) { $fp = ApUploads::path((string)$c['officer_file_id']); if ($fp && is_file($fp)) { $pdf = (string)file_get_contents($fp); } }
+        if ($pdf === '') { $pdf = ApCertificateRenderer::render(ApCertificates::data((string)$c['container_id'])); }
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="Certificate-' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$c['number']) . '.pdf"');
+        echo $pdf; exit;
+    }
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['certs'])) {
         echo json_encode(['locked' => $signing->isLocked($tid), 'fully_signed' => $signing->isFullySigned($tid), 'signatures' => array_map(fn ($s) => ['role' => $s['role'], 'name' => $s['signer_name'], 'signed_at' => $s['signed_at']], array_values($signing->signatures($tid)))]);
         exit;

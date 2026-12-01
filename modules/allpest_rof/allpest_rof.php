@@ -488,7 +488,7 @@ window.apLoadModal = function () {
     var url = 'api/allpest/sign.php?treatment_id=' + encodeURIComponent(tid) + '&certs=1';
     fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
       if (!Array.isArray(rows)) { throw new Error('bad'); }
-      var list = (rows || []).map(function (c) { return '<tr><td>' + esc(c.number) + '</td><td>' + esc(c.container_no) + '</td><td>' + esc(c.status) + (c.emailed ? ' &middot; customer emailed' : '') + '</td></tr>'; }).join('');
+      var list = (rows || []).map(function (c) { return '<tr><td><a href="api/allpest/sign.php?treatment_id=' + encodeURIComponent(tid) + '&certpdf=' + encodeURIComponent(c.number) + '" target="_blank" rel="noopener">' + esc(c.number) + ' (open PDF)</a></td><td>' + esc(c.container_no) + '</td><td>' + esc(c.status) + (c.emailed ? ' &middot; customer emailed' : '') + '</td></tr>'; }).join('');
       window.ApModal.open({title: 'Certificates', saveLabel: rows && rows.length ? 'Send to officer' : 'Issue certificates', body:
         (list ? '<table>' + list + '</table>' : '<p>No certificates issued yet. Issuing creates one for each container that passed.</p>') +
         (rows && rows.length ? fld('Officer email (filled in from the officer record when we have it; leave blank to get a link to copy)', '<input id="m_oem" type="email" autocomplete="off" value="' + esc((doc.E.officer && doc.E.officer.email) || '') + '"><div id="m_olink"></div>') + '<p class="ap-muted">The officer stamps each certificate in Acrobat and uploads it back. The customer is emailed once all are stamped.</p>' : ''),
