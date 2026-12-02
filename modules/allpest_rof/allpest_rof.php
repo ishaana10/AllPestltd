@@ -12,6 +12,16 @@ if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.recor
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
 }
+// An admin's page load adds any sidebar entries or reports that a newer version brought (the menu shows them after a reload).
+if (ApAccess::can($uid, 'admin.settings')) {
+    try {
+        foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApDashboard', 'ApForms'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+        $db = NuDatabase::getInstance();
+        ApSchema::ensure($db);
+        ApDb::set($db);
+        if (ApForms::needsProvision($db, (int)ProjectContext::getId())) { ApForms::provision($db, (int)ProjectContext::getId(), null); }
+    } catch (Throwable $e) { error_log('[allpest auto provision] ' . $e->getMessage()); }
+}
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <style>

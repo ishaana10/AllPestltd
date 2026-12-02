@@ -115,6 +115,18 @@ final class ApFormsTest extends TestCase
         $this->assertSame(1, (int)$this->db->fetchOne("SELECT browse_delete_enabled FROM nu_forms WHERE form_code = 'ap_technicians'")['browse_delete_enabled']);
     }
 
+    public function testNewSidebarEntriesAreDetectedAndSetUpAutomatically(): void
+    {
+        try { $this->db->exec('CREATE TABLE nu_reports (report_id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL DEFAULT 1, report_code TEXT NOT NULL, report_name TEXT NOT NULL, report_type TEXT DEFAULT "table", report_view_mode TEXT DEFAULT "table", report_sql TEXT, report_columns TEXT, report_filters TEXT, report_settings TEXT, report_active INTEGER DEFAULT 1)'); } catch (Throwable $e) { /* already there */ }
+        ApForms::provision($this->db, 1);
+        $this->assertFalse(ApForms::needsProvision($this->db, 1));
+        $this->db->exec("DELETE FROM nu_menus WHERE menu_target = 'allpest_gas'");
+        $this->assertTrue(ApForms::needsProvision($this->db, 1));
+        ApForms::provision($this->db, 1);
+        $this->assertFalse(ApForms::needsProvision($this->db, 1));
+        $this->assertNotEmpty($this->db->fetchOne("SELECT report_id FROM nu_reports WHERE report_code = 'ap_gas_usage'"));
+    }
+
     public function testMenuIsOneGroupWithAnEntryPerMainForm(): void
     {
         ApForms::provision($this->db, 1);

@@ -85,7 +85,7 @@ final class ApForms
                     self::row(self::ro(self::dt('ventilation_at', 'Ventilation started')), self::ro(self::t('result', 'Result'))),
                 ],
                 'browse' => [self::col('status', 'Status', '120px', 'badge', 'center'), self::col('rof_type', 'Type', '100px'), self::col('scheduled_start', 'Scheduled', '160px'), self::col('result', 'Result', '90px', 'badge', 'center'), self::col('version', 'Version', '80px', 'text', 'right')]],
-            'ap_certificates' => ['table' => 'ap_certificates', 'name' => 'Certificates', 'description' => 'Issued fumigation certificates (one per passing container).', 'roles' => self::ADMIN, 'readonly' => true, 'order' => 30,
+            'ap_certificates' => ['table' => 'ap_certificates', 'name' => 'Certificate records (table)', 'description' => 'Issued fumigation certificates (one per passing container).', 'roles' => self::ADMIN, 'readonly' => true, 'order' => 30,
                 'layout' => [
                     self::row(self::ro(self::t('number', 'Certificate number')), self::ro(self::dt('issued_at', 'Issued'))),
                     self::row(self::ro(self::dt('emailed_at', 'Emailed')), self::ro(self::t('email_pending', 'Email pending'))),
@@ -144,6 +144,18 @@ final class ApForms
      * A form whose layout still matches the one this app last wrote (kept as a hash in the settings) is refreshed; one that was
      * edited in the builder is left alone. @return string[] the form codes created this run
      */
+    /** True when a sidebar entry or report added by a newer version is missing, so an admin's next page load can set it up without a manual step. */
+    public static function needsProvision(object $db, int $projectId = 1): bool
+    {
+        foreach (array_keys(self::moduleEntries()) as $target) {
+            if (!$db->fetchOne('SELECT menu_id FROM nu_menus WHERE menu_target = ? AND project_id = ?', [$target, $projectId])) { return true; }
+        }
+        foreach (ApDashboard::reports() as $r) {
+            if (!$db->fetchOne('SELECT report_id FROM nu_reports WHERE report_code = ? AND project_id = ?', [$r['code'], $projectId])) { return true; }
+        }
+        return false;
+    }
+
     public static function provision(object $db, int $projectId = 1, ?int $userId = null): array
     {
         $created = [];
@@ -220,6 +232,7 @@ final class ApForms
         }
         // The first releases showed 'Treatments (ROF)' to technicians, but the studio form refuses them: they use the Record of Fumigation page.
         $db->update('nu_menus', ['menu_roles' => self::ADMIN, 'menu_role_access' => json_encode(explode(',', self::ADMIN))], "menu_target = 'ap_treatments' AND project_id = ? AND menu_roles = ?", [$projectId, self::FIELD]);
+        $db->update('nu_menus', ['menu_label' => 'Certificate records (table)'], "menu_target = 'ap_certificates' AND menu_type = 'form' AND project_id = ? AND menu_label = 'Certificates'", [$projectId]);
         foreach (self::definitions() as $code => $d) {
             if (in_array($d['type'] ?? 'main', ['subform', 'public'], true)) { continue; }
             if ($db->fetchOne('SELECT menu_id FROM nu_menus WHERE menu_target = ? AND project_id = ?', [$code, $projectId])) { continue; }

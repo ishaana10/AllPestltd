@@ -55,6 +55,14 @@ final class ApDashboard
                 'sql' => "SELECT SUBSTR(t.closed_at, 1, 10) AS closed_date, t.rof_no, r.reference AS request_no, r.customer_name AS customer, c.container_no, t.rof_type, tc.result, tc.tlv_ppm, t.dose_g, t.applied_g, tech.full_name AS technician, cert.number AS certificate_no
                           FROM ap_treatment_containers tc JOIN ap_treatments t ON t.id = tc.treatment_id JOIN ap_consignments c ON c.id = tc.consignment_id JOIN ap_requests r ON r.id = t.request_id
                           LEFT JOIN ap_technicians tech ON tech.id = t.technician_id LEFT JOIN ap_certificates cert ON cert.container_id = tc.id WHERE t.status = 'closed' ORDER BY t.closed_at DESC, t.rof_no, c.container_no"],
+            ['code' => 'ap_gas_usage', 'name' => 'All Pest: Gas usage report (Environment layout)', 'filters' => [...$range('date'), $flt('client', 'Client'), $flt('fumigator', 'Fumigator'), $flt('baf_officer', 'BAF officer')],
+                'sql' => "SELECT SUBSTR(t.injected_at, 1, 10) AS date, r.customer_name AS client, c.container_no, t.dose_rate_used AS dosage, CASE WHEN LOWER(c.movement) = 'import' THEN 1 END AS import, CASE WHEN LOWER(c.movement) = 'export' THEN 1 END AS export,
+                          CASE c.container_size WHEN '20' THEN '20ft' WHEN '40' THEN '40ft' WHEN 'LCL' THEN 'LCL' END AS size, 1 AS qty,
+                          ROUND((COALESCE(t.applied_g, 0) + COALESCE(t.topup_g, 0)) / 1000.0 / (SELECT COUNT(*) FROM ap_treatment_containers x WHERE x.treatment_id = t.id), 1) AS gas_usage_kg,
+                          ROUND((COALESCE(t.applied_g, 0) + COALESCE(t.topup_g, 0)) / 1000.0 / (SELECT COUNT(*) FROM ap_treatment_containers x WHERE x.treatment_id = t.id), 1) AS total_kg,
+                          r.site_address AS location, tech.full_name AS fumigator, o.full_name AS baf_officer
+                          FROM ap_treatment_containers tc JOIN ap_treatments t ON t.id = tc.treatment_id JOIN ap_consignments c ON c.id = tc.consignment_id JOIN ap_requests r ON r.id = t.request_id
+                          LEFT JOIN ap_technicians tech ON tech.id = t.technician_id LEFT JOIN ap_officers o ON o.id = t.officer_id WHERE t.applied_g IS NOT NULL ORDER BY t.injected_at, c.container_no"],
             ['code' => 'ap_inventory', 'name' => 'All Pest: Gas inventory by lot', 'filters' => [$flt('lot_ref', 'Lot')],
                 'sql' => "SELECT l.lot_ref, l.description, ROUND(COALESCE(SUM(m.grams), 0), 1) AS balance_g, ROUND(COALESCE(SUM(CASE WHEN m.kind = 'receive' THEN m.grams ELSE 0 END), 0), 1) AS received_g,
                           ROUND(COALESCE(SUM(CASE WHEN m.kind = 'consume' THEN -m.grams ELSE 0 END), 0), 1) AS consumed_g, ROUND(COALESCE(SUM(CASE WHEN m.kind = 'adjust' THEN m.grams ELSE 0 END), 0), 1) AS adjusted_g,
