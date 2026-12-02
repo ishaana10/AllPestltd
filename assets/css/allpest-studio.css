@@ -62,8 +62,12 @@
 .ap-scope .rof .ap-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
 .ap-scope .rof .ap-actions .ap-btn,.ap-scope .ap-modal-foot .ap-btn{min-height:46px;padding:8px 20px;font-size:16px;margin:0;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .ap-scope .rof th.sec .ap-btn{vertical-align:middle}
+.ap-scope [hidden]{display:none!important}
+.ap-scope .ap-choice{display:flex;align-items:center;gap:10px;min-height:44px;padding:2px 0;cursor:pointer}
+.ap-scope .ap-choice input[type=radio],.ap-scope .ap-choice input[type=checkbox]{width:22px;height:22px;min-height:0;flex:0 0 22px;margin:0}
 @media (max-width:820px){
   .ap-scope input,.ap-scope select,.ap-scope textarea{font-size:16px;min-height:44px}
+  .ap-scope input[type=radio],.ap-scope input[type=checkbox]{width:22px;height:22px;min-height:0}
   .ap-scope .rof table .ap-btn{min-height:40px;padding:6px 14px}
   .ap-scope .rof table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .ap-scope .ap-modal-back{padding:0;align-items:flex-end}

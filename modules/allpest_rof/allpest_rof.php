@@ -123,7 +123,7 @@ window.apLoadModal = function () {
   function box(on, t) { return (on ? '☒ ' : '☐ ') + esc(t); }
   function radio(n) { var el = document.querySelector('input[name="' + n + '"]:checked'); return el ? el.value : ''; }
   function yn(name, val) {
-    return '<label><input type="radio" name="' + name + '" value="1"' + (val === 1 ? ' checked' : '') + '> Yes</label> <label><input type="radio" name="' + name + '" value="0"' + (val === 0 ? ' checked' : '') + '> No</label>';
+    return '<label class="ap-choice"><input type="radio" name="' + name + '" value="1"' + (val === 1 ? ' checked' : '') + '> Yes</label> <label class="ap-choice"><input type="radio" name="' + name + '" value="0"' + (val === 0 ? ' checked' : '') + '> No</label>';
   }
   function fld(label, inner) { return '<label class="ap-field"><span>' + label + '</span>' + inner + '</label>'; }
   function val(id) { var el = $(id); return el ? el.value : ''; }
@@ -304,7 +304,7 @@ window.apLoadModal = function () {
       var body = '<h3>Enclosure and volume</h3><p class="ap-muted">' + esc(C.enclosure_label || '') + (stated ? ': the volume stated on each container is used as it is.' : '.') + '</p>' + fld('Other enclosure (describe, only if the type is Other)', '<input id="m_eother" value="' + v(C.enclosure_other) + '">') + enclosure +
         '<h3>Dose</h3>' + (gate ? '<div class="ap-grid">' + fld('Increment (g)', '<input id="m_inc" type="number" step="any" value="' + v(T.increment_g == null ? 1 : T.increment_g) + '">') + '</div>' +
           '<label><input type="checkbox" id="m_chl"' + (C.chloropicrin ? ' checked' : '') + ' style="width:auto;min-height:0"> Chloropicrin added</label><br><label><input type="checkbox" id="m_wg"' + (Number(T.whole_gram) === 1 ? ' checked' : '') + ' style="width:auto;min-height:0"> Round to whole grams</label>' : '') + result +
-        (gate ? '<h3>Equipment used</h3>' + eq + '<h3>Forecast minimum temperature</h3><label><input type="radio" name="m_fc" value="auto" checked style="width:auto;min-height:0"> Fetch the forecast automatically</label><br><label><input type="radio" name="m_fc" value="manual" style="width:auto;min-height:0"> Enter it myself</label>' +
+        (gate ? '<h3>Equipment used</h3>' + eq + '<h3>Forecast minimum temperature</h3><label class="ap-choice"><input type="radio" name="m_fc" value="auto" checked> Fetch the forecast automatically</label><label class="ap-choice"><input type="radio" name="m_fc" value="manual"> Enter it myself</label>' +
           '<div id="m_man" hidden>' + fld('Lowest forecast temperature (&deg;C)', '<input id="m_mt" type="number" step="any">') + fld('Where it came from', '<input id="m_mn">') + '</div>' : '') +
         '<h3>Suitability and temperature control</h3><p><strong>Was the consignment suitable for fumigation?</strong><br>' + yn('m_suitable', C.suitable) + '</p>' + fld('If no, what action was taken?', '<textarea id="m_remedial" rows="2">' + v(C.remedial_action) + '</textarea>') +
         fld('Min enclosure temp (&deg;C), controlled temperature only', '<input id="m_mintemp" type="number" step="any" value="' + v(C.min_enclosure_temp_c) + '">') + '<p><strong>Heaters used?</strong><br>' + yn('m_heaters', C.heaters_used) + '</p>' +
@@ -328,7 +328,10 @@ window.apLoadModal = function () {
         }
         return p.then(saved);
       }});
-      [].forEach.call(document.querySelectorAll('input[name=m_fc]'), function (r) { r.onchange = function () { $('m_man').hidden = this.value !== 'manual' || !this.checked; }; });
+      // Phones do not always fire change on a radio inside a label, so listen for taps and changes on the whole modal and read the checked radio.
+      var syncFc = function () { var m = $('m_man'), r = document.querySelector('input[name=m_fc]:checked'); if (m) { m.hidden = !(r && r.value === 'manual'); m.style.display = m.hidden ? 'none' : 'block'; } };
+      ['change', 'click', 'input', 'touchend'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target && e.target.name === 'm_fc' || (e.target && e.target.closest && e.target.closest('label.ap-choice'))) { setTimeout(syncFc, 0); } }); });
+      syncFc();
     });
   }
 
