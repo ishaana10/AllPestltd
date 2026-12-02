@@ -71,6 +71,14 @@ final class ApForecastLocatorTest extends TestCase
     {
         $tid = $this->treatment(null, null, null, null, 'Somewhere unknown');
         $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('could not be reached (offline)');
         ApForecastLocator::resolve($this->db, $tid, function (string $u): string { throw new RuntimeException('offline'); });
+    }
+
+    public function testSaysWhichNamesWereNotFoundWhenTheServiceAnswersEmpty(): void
+    {
+        $tid = $this->treatment(null, null, null, null, 'punjas yard');
+        $this->expectExceptionMessage('No place was found for "punjas yard"');
+        ApForecastLocator::resolve($this->db, $tid, fn (string $u): string => json_encode(['generationtime_ms' => 0.1]));
     }
 }
