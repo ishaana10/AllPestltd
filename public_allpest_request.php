@@ -2,6 +2,22 @@
 declare(strict_types=1);
 /** Public fumigation request form (no sign-in). Submits to api/allpest/request_public.php. */
 $nonce = base64_encode(random_bytes(16));
+// A customer arriving from the NuvisERPX portal brings a signed link (?erpx=...): show who they are, read-only. Anything wrong with it just shows the normal form.
+$portal = null; $portalToken = ''; $portalBad = false;
+if (!empty($_GET['erpx']) && is_string($_GET['erpx'])) {
+    try {
+        require_once __DIR__ . '/config.php';
+        require_once __DIR__ . '/core/Database.php';
+        foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApPortalLink'] as $c) { require_once __DIR__ . "/core/allpest/$c.php"; }
+        $db = NuDatabase::getInstance();
+        ApDb::set($db);
+        $portal = ApPortalLink::verify($_GET['erpx'], (string)ApSettings::get('erpx.portal_secret', ''), time());
+        if ($portal !== null) { $portalToken = $_GET['erpx']; }
+    } catch (Throwable $e) { error_log('[allpest portal link] ' . $e->getMessage()); }
+    $portalBad = $portal === null;
+}
+$h = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+$ro = $portal !== null ? ' readonly' : '';
 header('X-Robots-Tag: noindex, nofollow, noarchive');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
@@ -24,6 +40,8 @@ input,textarea,select{width:100%;box-sizing:border-box;padding:10px;border:1px s
 button{padding:12px 18px;border:0;border-radius:6px;background:#1f6f43;color:#fff;font:inherit;cursor:pointer}
 button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
 .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
+input[readonly],textarea[readonly]{background:#eef2ee}
+.note{padding:10px;border-radius:6px;background:#fde8e8;color:#7a1b1b}
 #msg{margin:12px 0;padding:10px;border-radius:6px;display:none}
 #msg.err{display:block;background:#fde8e8;color:#7a1b1b}
 #msg.ok{display:block;background:#e3f5e8;color:#14532d}
@@ -31,17 +49,20 @@ button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
 <body><main>
 <h1>Request a fumigation</h1>
 <p>Tell us about your containers and where they are. We will confirm the schedule by email.</p>
+<?php if ($portal !== null): ?><p>Signed in through your customer portal as <strong><?= $h($portal['name']) ?></strong>. Your details below come from your account.</p><?php endif; ?>
+<?php if ($portalBad): ?><p class="note">This portal link is not valid or has expired. Please open the request form again from your customer portal, or fill it in below.</p><?php endif; ?>
 <form id="f" novalidate>
  <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+ <input type="hidden" name="erpx" value="<?= $h($portalToken) ?>">
  <fieldset><legend>Your details</legend>
-  <label for="customer_name">Name or company *</label><input id="customer_name" name="customer_name" required autocomplete="organization">
+  <label for="customer_name">Name or company *</label><input id="customer_name" name="customer_name" required autocomplete="organization" value="<?= $h($portal['name'] ?? '') ?>"<?= $ro ?>>
   <div class="grid">
-   <div><label for="customer_email">Email *</label><input id="customer_email" name="customer_email" type="email" required autocomplete="email"></div>
-   <div><label for="customer_phone">Phone</label><input id="customer_phone" name="customer_phone" type="tel" autocomplete="tel"></div>
-   <div><label for="customer_tin">TIN (optional)</label><input id="customer_tin" name="customer_tin"></div>
+   <div><label for="customer_email">Email *</label><input id="customer_email" name="customer_email" type="email" required autocomplete="email" value="<?= $h($portal['email'] ?? '') ?>"<?= $ro ?>></div>
+   <div><label for="customer_phone">Phone</label><input id="customer_phone" name="customer_phone" type="tel" autocomplete="tel" value="<?= $h($portal['phone'] ?? '') ?>"<?= $ro ?>></div>
+   <div><label for="customer_tin">TIN (optional)</label><input id="customer_tin" name="customer_tin" value="<?= $h($portal['tin'] ?? '') ?>"<?= $ro ?>></div>
    <div><label for="requested_date">Preferred date</label><input id="requested_date" name="requested_date" type="date"></div>
   </div>
-  <label for="customer_address">Billing address</label><textarea id="customer_address" name="customer_address" rows="2"></textarea>
+  <label for="customer_address">Billing address</label><textarea id="customer_address" name="customer_address" rows="2"<?= $ro ?>><?= $h($portal['address'] ?? '') ?></textarea>
  </fieldset>
  <fieldset><legend>Where will the fumigation take place?</legend>
   <label for="site_town">Town / city</label><select id="site_town" name="site_town"><option value="">Choose</option><option>Ba</option><option>Korovou</option><option>Labasa</option><option>Lami</option><option>Lautoka</option><option>Levuka</option><option>Nadi</option><option>Nausori</option><option>Navua</option><option>Pacific Harbour</option><option>Rakiraki</option><option>Savusavu</option><option>Seaqaqa</option><option>Sigatoka</option><option>Suva</option><option>Taveuni</option><option>Tavua</option><option>Vatukoula</option></select>
@@ -106,7 +127,7 @@ button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
  f.addEventListener('submit',function(e){
   e.preventDefault();
   var fd=new FormData();
-  ['website','customer_name','customer_email','customer_phone','customer_tin','requested_date','customer_address','site_address','site_town'].forEach(function(n){fd.append(n,f.elements[n].value);});
+  ['website','erpx','customer_name','customer_email','customer_phone','customer_tin','requested_date','customer_address','site_address','site_town'].forEach(function(n){fd.append(n,f.elements[n].value);});
   fd.append('client_token',token);
   var list=[].slice.call(rows.children),jobs=[],used=0;
   for(var q=0;q<list.length;q++){if(!list[q].querySelector('[data-k=movement]').value||!list[q].querySelector('[data-k=purpose]').value){show('Container '+(q+1)+': choose import or export, and commercial or personal.','err');return;}}

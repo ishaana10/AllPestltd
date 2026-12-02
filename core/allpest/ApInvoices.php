@@ -326,7 +326,7 @@ final class ApInvoices
     private static function send(array $inv): array
     {
         $db = ApDb::get();
-        $req = $db->fetchOne('SELECT reference FROM ap_requests WHERE id = ?', [$inv['request_id']]);
+        $req = $db->fetchOne('SELECT reference, erpx_party_id FROM ap_requests WHERE id = ?', [$inv['request_id']]);
         $client = self::client();
         $rate = (float)$inv['tax_rate'];
         $items = [];
@@ -334,7 +334,8 @@ final class ApInvoices
             $items[] = ['item_name' => 'Methyl bromide fumigation', 'description' => $l['description'], 'qty' => (float)$l['qty'], 'unit_price' => self::dec($l['unit_price']),
                 'tax_rate' => $rate, 'tax_amount' => self::dec($l['tax_amount']), 'amount' => self::dec($l['amount'])];
         }
-        $partyId = $client->findOrCreateParty(['name' => $inv['customer_name'], 'email' => $inv['customer_email'], 'tin' => $inv['customer_tin'], 'phone' => $inv['customer_phone'], 'address' => $inv['customer_address']]);
+        // A customer who came from the ERPX portal already has their ERPX id; otherwise find or create them by email / TIN.
+        $partyId = !empty($req['erpx_party_id']) ? (int)$req['erpx_party_id'] : $client->findOrCreateParty(['name' => $inv['customer_name'], 'email' => $inv['customer_email'], 'tin' => $inv['customer_tin'], 'phone' => $inv['customer_phone'], 'address' => $inv['customer_address']]);
         return $client->createInvoice([
             'party_id' => $partyId, 'invoice_date' => $inv['invoice_date'], 'due_date' => $inv['due_date'],
             'subtotal' => self::dec($inv['subtotal']), 'tax_amount' => self::dec($inv['tax_amount']), 'discount' => self::dec($inv['discount']), 'total' => self::dec($inv['total']),

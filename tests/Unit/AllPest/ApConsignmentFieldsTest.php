@@ -22,7 +22,7 @@ final class ApConsignmentFieldsTest extends TestCase
 
     private function submit(array $line): array
     {
-        return ApRequests::submitPublic(['customer_name' => 'Pacific Timber', 'customer_email' => 'b@example.com', 'site_address' => 'Queens Wharf', 'client_token' => bin2hex(random_bytes(5)),
+        return ApRequests::submitPublic(['customer_name' => 'Pacific Timber', 'customer_email' => 'b' . random_int(1, 999999) . '@example.com', 'site_address' => 'Queens Wharf', 'client_token' => bin2hex(random_bytes(5)),
             'consignments' => [array_merge(['container_no' => 'MSKU0000001', 'commodity' => 'Logs'], $line)]], [], '203.0.113.' . random_int(1, 250));
     }
 

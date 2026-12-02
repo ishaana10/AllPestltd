@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/ApId.php';
 require_once __DIR__ . '/ApDb.php';
 require_once __DIR__ . '/ApSettings.php';
+require_once __DIR__ . '/ApPortalLink.php';
 require_once __DIR__ . '/ApUploads.php';
 require_once __DIR__ . '/ApTechnicians.php';
 require_once __DIR__ . '/ApFijiTowns.php';
@@ -25,7 +26,9 @@ final class ApRequests
 {
     public const MAX_CONSIGNMENTS = 50;
     public const MAX_FILES = 10;
-    public const MAX_PER_IP_PER_HOUR = 5;
+    /** Defaults; Settings can change them (intake_limit_ip, intake_limit_email). Many customers can share one address, so the address limit is generous. */
+    public const MAX_PER_IP_PER_HOUR = 30;
+    public const MAX_PER_EMAIL_PER_HOUR = 5;
 
     /** @var callable|null fn(string $to, string $subject, string $htmlBody): void */
     private static $mailer = null;
@@ -46,6 +49,15 @@ final class ApRequests
         if (trim((string)($input['website'] ?? '')) !== '') {
             throw new ApIntakeRejected('Submission rejected.');
         }
+        // A customer arriving from the NuvisERPX portal is vouched for by a signed link: their details come from it, not from the form.
+        $portal = null;
+        $erpxToken = trim((string)($input['erpx'] ?? ''));
+        if ($erpxToken !== '') {
+            $portal = ApPortalLink::verify($erpxToken, (string)ApSettings::get('erpx.portal_secret', ''), time());
+            if ($portal === null) { throw new ApIntakeRejected('Your sign-in link has expired. Please open the request form again from your customer portal.'); }
+            $input['customer_name'] = $portal['name']; $input['customer_email'] = $portal['email'];
+            foreach (['phone', 'tin', 'address'] as $k) { $input['customer_' . $k] = $portal[$k]; }
+        }
         $token = trim((string)($input['client_token'] ?? ''));
         if ($token !== '') {
             $dup = $db->fetchOne('SELECT id, reference FROM ap_requests WHERE client_token = ?', [$token]);
@@ -63,7 +75,8 @@ final class ApRequests
         if (count($cons) > self::MAX_CONSIGNMENTS) { throw new ApIntakeRejected('At most ' . self::MAX_CONSIGNMENTS . ' containers per request.'); }
         if (count($files) > self::MAX_FILES) { throw new ApIntakeRejected('At most ' . self::MAX_FILES . ' files per request.'); }
 
-        if (strncmp($ip, 'staff:', 6) !== 0) { self::throttle($ip); }   // the hourly limit is for the public form; staff are signed in
+        if ($portal !== null) { self::throttlePortal($portal['tid'], $portal['pid']); }
+        elseif (strncmp($ip, 'staff:', 6) !== 0) { self::throttle($ip, $email); }   // the hourly limit is for the public form; staff are signed in
 
         $stored = [];
         $db->beginTransaction();
@@ -75,7 +88,7 @@ final class ApRequests
                 'customer_name' => mb_substr($name, 0, 200), 'customer_email' => $email,
                 'customer_phone' => mb_substr(trim((string)($input['customer_phone'] ?? '')), 0, 50),
                 'customer_tin' => mb_substr(trim((string)($input['customer_tin'] ?? '')), 0, 50),
-                'customer_address' => trim((string)($input['customer_address'] ?? '')), 'site_address' => $site, 'site_town' => ApFijiTowns::clean((string)($input['site_town'] ?? '')),
+                'customer_address' => trim((string)($input['customer_address'] ?? '')), 'site_address' => $site, 'site_town' => ApFijiTowns::clean((string)($input['site_town'] ?? '')), 'erpx_party_id' => $portal['pid'] ?? null, 'erpx_tenant_id' => $portal['tid'] ?? null,
                 'requested_date' => self::date($input['requested_date'] ?? null), 'client_token' => $token !== '' ? mb_substr($token, 0, 64) : null,
                 'ip' => mb_substr($ip, 0, 45), 'created_at' => gmdate('Y-m-d H:i:s'),
             ]);
@@ -273,15 +286,38 @@ final class ApRequests
         return $tid;
     }
 
-    private static function throttle(string $ip): void
+    /** A signed-in portal customer is limited as a customer (default 20 an hour), whatever network address they share with others. */
+    private static function throttlePortal(int $tenantId, int $partyId): void
+    {
+        $db = ApDb::get();
+        $key = 'p:' . $tenantId . ':' . $partyId;
+        $n = (int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_intake_throttle WHERE ip = ? AND created_at >= ?', [$key, gmdate('Y-m-d H:i:s', time() - 3600)])['n'];
+        if ($n >= self::limit('intake_limit_portal', 20)) { throw new ApIntakeRejected('Too many requests from your account in the last hour. Please try again later or contact us.'); }
+        $db->insert('ap_intake_throttle', ['id' => ApId::uuid(), 'ip' => mb_substr($key, 0, 45), 'created_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    private static function limit(string $key, int $default): int
+    {
+        $v = ApSettings::get($key);
+        return ($v !== null && ctype_digit(trim($v)) && (int)$v > 0) ? (int)$v : $default;
+    }
+
+    /** Two hourly limits: per network address (generous, a shared network is normal) and per customer email (stops one person repeating). */
+    private static function throttle(string $ip, string $email): void
     {
         $db = ApDb::get();
         $since = gmdate('Y-m-d H:i:s', time() - 3600);
-        $n = (int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_intake_throttle WHERE ip = ? AND created_at >= ?', [$ip, $since])['n'];
-        if ($n >= self::MAX_PER_IP_PER_HOUR) {
+        $emailKey = 'e:' . substr(sha1(mb_strtolower(trim($email))), 0, 40);
+        $count = static fn (string $key): int => (int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_intake_throttle WHERE ip = ? AND created_at >= ?', [$key, $since])['n'];
+        if ($count(mb_substr($ip, 0, 45)) >= self::limit('intake_limit_ip', self::MAX_PER_IP_PER_HOUR)) {
             throw new ApIntakeRejected('Too many requests from your network. Please try again later.');
         }
-        $db->insert('ap_intake_throttle', ['id' => ApId::uuid(), 'ip' => mb_substr($ip, 0, 45), 'created_at' => gmdate('Y-m-d H:i:s')]);
+        if ($count($emailKey) >= self::limit('intake_limit_email', self::MAX_PER_EMAIL_PER_HOUR)) {
+            throw new ApIntakeRejected('Too many requests for this email address in the last hour. Please try again later or contact us.');
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $db->insert('ap_intake_throttle', ['id' => ApId::uuid(), 'ip' => mb_substr($ip, 0, 45), 'created_at' => $now]);
+        $db->insert('ap_intake_throttle', ['id' => ApId::uuid(), 'ip' => $emailKey, 'created_at' => $now]);
         $db->delete('ap_intake_throttle', 'created_at < ?', [gmdate('Y-m-d H:i:s', time() - 86400)]);
     }
 
