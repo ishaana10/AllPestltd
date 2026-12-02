@@ -6,6 +6,7 @@ require_once __DIR__ . '/ApDb.php';
 require_once __DIR__ . '/ApSettings.php';
 require_once __DIR__ . '/ApUploads.php';
 require_once __DIR__ . '/ApTechnicians.php';
+require_once __DIR__ . '/ApFijiTowns.php';
 require_once __DIR__ . '/ApAudit.php';
 require_once __DIR__ . '/ApLookups.php';
 require_once __DIR__ . '/ApTreatments.php';
@@ -74,7 +75,7 @@ final class ApRequests
                 'customer_name' => mb_substr($name, 0, 200), 'customer_email' => $email,
                 'customer_phone' => mb_substr(trim((string)($input['customer_phone'] ?? '')), 0, 50),
                 'customer_tin' => mb_substr(trim((string)($input['customer_tin'] ?? '')), 0, 50),
-                'customer_address' => trim((string)($input['customer_address'] ?? '')), 'site_address' => $site,
+                'customer_address' => trim((string)($input['customer_address'] ?? '')), 'site_address' => $site, 'site_town' => ApFijiTowns::clean((string)($input['site_town'] ?? '')),
                 'requested_date' => self::date($input['requested_date'] ?? null), 'client_token' => $token !== '' ? mb_substr($token, 0, 64) : null,
                 'ip' => mb_substr($ip, 0, 45), 'created_at' => gmdate('Y-m-d H:i:s'),
             ]);

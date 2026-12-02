@@ -45,7 +45,7 @@ try {
         if ($email === '') { ApRequests::setMailer(function (): void {}); }   // no address to write to: skip the acknowledgement mail
         try {
         $req = ApRequests::submitPublic(['customer_name' => (string)($_POST['customer_name'] ?? ''), 'customer_email' => $email !== '' ? $email : 'none@invalid.example', 'customer_address' => (string)($_POST['customer_address'] ?? ''),
-            'site_address' => (string)($_POST['site_address'] ?? ''), 'client_token' => bin2hex(random_bytes(16)), 'consignments' => array_map(fn ($c) => ['container_no' => $c], $containers)], [], 'staff:' . substr($uid, 0, 30));
+            'site_address' => (string)($_POST['site_address'] ?? ''), 'site_town' => (string)($_POST['site_town'] ?? ''), 'client_token' => bin2hex(random_bytes(16)), 'consignments' => array_map(fn ($c) => ['container_no' => $c], $containers)], [], 'staff:' . substr($uid, 0, 30));
         } finally { if ($email === '') { ApRequests::setMailer(null); } }
         ApRequests::confirm($req['request_id'], [], $uid);
         $ids = array_column($db->fetchAll('SELECT id FROM ap_consignments WHERE request_id = ?', [$req['request_id']]), 'id');

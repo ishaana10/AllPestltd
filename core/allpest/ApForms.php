@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/ApSettings.php';
 require_once __DIR__ . '/ApDashboard.php';
+require_once __DIR__ . '/ApFijiTowns.php';
 
 /**
  * Provisions the All Pest screens as ordinary StudioX forms (nu_forms) and sidebar entries (nu_menus), so they are built, edited,
@@ -48,7 +49,7 @@ final class ApForms
                     self::row(self::req(self::t('customer_name', 'Customer name')), self::req(['name' => 'customer_email', 'label' => 'Customer email', 'type' => 'email', 'col' => 6])),
                     self::row(self::t('customer_phone', 'Phone'), self::t('customer_tin', 'TIN')),
                     self::row(self::area('customer_address', 'Customer address')),
-                    self::row(self::area('site_address', 'Site address (where the treatment is done)')),
+                    self::row(self::sel('site_town', 'Town / city (used for the automatic forecast)', array_combine(ApFijiTowns::names(), ApFijiTowns::names()), 6), self::area('site_address', 'Site address (where the treatment is done)')),
                     self::row(self::dt('requested_date', 'Requested date', 'date'), self::ro(self::sel('status', 'Status (changed from the Request Board)', ['new' => 'New', 'confirmed' => 'Confirmed', 'scheduled' => 'Scheduled', 'in_progress' => 'In progress', 'completed' => 'Completed', 'cancelled' => 'Cancelled'], 6, ['default_value' => 'new']))),
                     self::row(['name' => 'reference', 'label' => 'Reference', 'type' => 'autonumber', 'col' => 6, 'sequence_code' => 'ap_staff_request_ref', 'prefix_pattern' => 'AP-S-', 'suffix_pattern' => '', 'padding_length' => 5], self::t('job_type', 'Job type', 6, ['default_value' => 'fumigation', 'readonly' => true])),
                     self::row(self::area('notes', 'Notes')),
