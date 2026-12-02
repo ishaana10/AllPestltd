@@ -187,7 +187,7 @@ final class ApRof
         $s = $db->fetchOne('SELECT * FROM ap_schedules WHERE id = ?', [(string)$t['schedule_id']]) ?: [];
         $tech = $t['technician_id'] ? ($db->fetchOne('SELECT full_name, accreditation_no, registration_no, signature_file_id FROM ap_technicians WHERE id = ?', [$t['technician_id']]) ?: []) : [];
         $officer = $t['officer_id'] ? ($db->fetchOne('SELECT full_name, designation, email FROM ap_officers WHERE id = ?', [$t['officer_id']]) ?: []) : [];
-        $containers = $db->fetchAll('SELECT tc.id, tc.consignment_id, tc.result, tc.core_temp_c, tc.tlv_ppm, tc.tlv_at, c.container_no, c.seal_no, c.commodity, c.origin, c.destination, c.quantity, c.port_of_loading, c.movement, c.purpose, c.stated_volume_m3 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$treatmentId]);
+        $containers = $db->fetchAll('SELECT tc.id, tc.consignment_id, tc.result, tc.core_temp_c, tc.tlv_ppm, tc.tlv_at, c.container_no, c.seal_no, c.commodity, c.origin, c.destination, c.quantity, c.port_of_loading, c.container_size, c.movement, c.purpose, c.stated_volume_m3 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$treatmentId]);
         $serials = [];
         foreach (json_decode((string)($t['equipment_ids'] ?? '[]'), true) ?: [] as $eid) {
             $e = $db->fetchOne('SELECT kind, name, serial_no FROM ap_equipment WHERE id = ?', [$eid]);
