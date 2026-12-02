@@ -13,6 +13,7 @@ $fields = [
         ['erpx.product.perishable', 'ERPX product code: perishable fumigation', 'text'], ['erpx.tax_rate', 'Tax rate (%)', 'text']],
     'Invoice PDF (same layout as NuvisERPX)' => [['invoice.company_tin', 'Company TIN', 'text'], ['invoice.vat_no', 'VAT registration no.', 'text'], ['invoice.currency', 'Currency (e.g. FJD)', 'text'], ['invoice.label_color', 'Invoice colour (e.g. #1e3a8a)', 'text'],
         ['invoice.bank_details', 'How to pay (bank details)', 'text'], ['invoice.footer_notes', 'Footer text', 'text']],
+    'Automatic forecast' => [['country_code', 'Country for address lookup (two letters, e.g. FJ)', 'text'], ['default_site_lat', 'Default site latitude (used if the address is not found)', 'text'], ['default_site_lng', 'Default site longitude', 'text']],
     'Certificates and stock' => [['certificate_admin_verify', 'Admin verifies certificates (1 = yes)', 'text'], ['certificate_target', 'Certificate target', 'text'], ['certificate_additional_declarations', 'Certificate additional declarations', 'text'], ['stock.low_threshold_g', 'Low stock alert (grams)', 'text']],
 ];
 ?>
