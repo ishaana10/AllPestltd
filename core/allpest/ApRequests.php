@@ -353,6 +353,11 @@ final class ApRequests
             if ($p !== '' && !ApLookups::isOption('purpose', $p)) { throw new InvalidArgumentException('Pick commercial or personal.'); }
             $out['purpose'] = $p === '' ? null : $p;
         }
+        if (!$partial || array_key_exists('container_size', $c)) {
+            $z = strtoupper(trim((string)($c['container_size'] ?? '')));
+            if ($z !== '' && !in_array($z, ['20', '40', 'LCL'], true)) { throw new InvalidArgumentException("Pick 20', 40' or LCL."); }
+            $out['container_size'] = $z === '' ? null : $z;
+        }
         if (!$partial || array_key_exists('stated_volume_m3', $c)) {
             $v = trim((string)($c['stated_volume_m3'] ?? ''));
             if ($v !== '' && (!is_numeric($v) || !is_finite((float)$v) || (float)$v < 1 || (float)$v > 200)) { throw new InvalidArgumentException('The volume stated on the container must be a number between 1 and 200 m3.'); }

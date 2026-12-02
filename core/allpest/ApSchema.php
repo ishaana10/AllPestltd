@@ -21,7 +21,7 @@ final class ApSchema
         foreach ([
             'requests' => ['container_list' => 'TEXT NULL'],
             'invoices' => ['sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
-            'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL'],
+            'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL', 'container_size' => 'VARCHAR(10) NULL'],
             // Record of fumigation fields the methodology templates ask for (section B and C of the ROF).
             // The officer stamps the certificate PDF in Acrobat and uploads it back; the QR page reads these.
             'certificates' => ['officer_file_id' => 'CHAR(36) NULL', 'officer_sha256' => 'CHAR(64) NULL', 'officer_signed_at' => 'DATETIME NULL', 'officer_name' => 'VARCHAR(150) NULL', 'officer_designation' => 'VARCHAR(150) NULL', 'revoked_at' => 'DATETIME NULL', 'revoked_reason' => 'VARCHAR(200) NULL'],

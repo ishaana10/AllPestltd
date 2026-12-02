@@ -259,7 +259,7 @@ window.apLoadModal = function () {
         fld('Commodity', '<input data-k="commodity" value="' + v(c.commodity) + '" maxlength="200">') + fld('Quantity', '<input data-k="quantity" value="' + v(c.quantity) + '" maxlength="80">') +
         fld('Country of origin', countrySelect('m_or' + i, c.origin).replace('<select ', '<select data-k="origin" ')) + fld('Destination country', countrySelect('m_de' + i, c.destination).replace('<select ', '<select data-k="destination" ')) +
         fld('Import or export', listSelect('m_mv' + i, LISTS.movement, c.movement || '').replace('<select ', '<select data-k="movement" ')) + fld('Commercial or personal', listSelect('m_pu' + i, LISTS.purpose, c.purpose || '').replace('<select ', '<select data-k="purpose" ')) +
-        fld('Port of loading', '<input data-k="port_of_loading" value="' + v(c.port_of_loading) + '" maxlength="100">') + '</div></fieldset>';
+        fld('Container size', '<select data-k="container_size"><option value="">-</option>' + [['20', "20'"], ['40', "40'"], ['LCL', 'LCL']].map(function (o) { return '<option value="' + o[0] + '"' + (c.container_size === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>') + fld('Port of loading', '<input data-k="port_of_loading" value="' + v(c.port_of_loading) + '" maxlength="100">') + '</div></fieldset>';
     }).join('');
     window.ApModal.open({title: 'Section B: Job details', saveLabel: 'Save section B', body:
       fld('Description of consignment', '<textarea id="m_desc" rows="2">' + v(B.description) + '</textarea>') +
