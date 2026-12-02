@@ -107,19 +107,19 @@ final class ApIntakeTest extends TestCase
         }
     }
 
-    public function testSixthSubmissionFromOneIpWithinAnHourIsRejected(): void
+    public function testSubmissionOverTheAddressLimitWithinAnHourIsRejected(): void
     {
-        for ($i = 0; $i < 5; $i++) { ApRequests::submitPublic($this->input(), [], '9.9.9.9'); }
+        for ($i = 0; $i < ApRequests::MAX_PER_IP_PER_HOUR; $i++) { ApRequests::submitPublic($this->input(['customer_email' => "c$i@example.com"]), [], '9.9.9.9'); }
         $this->expectException(ApIntakeRejected::class);
-        ApRequests::submitPublic($this->input(), [], '9.9.9.9');
+        ApRequests::submitPublic($this->input(['customer_email' => 'last@example.com']), [], '9.9.9.9');
     }
 
     public function testOtherIpIsNotThrottledAndOldAttemptsExpire(): void
     {
-        for ($i = 0; $i < 5; $i++) { ApRequests::submitPublic($this->input(), [], '9.9.9.9'); }
-        ApRequests::submitPublic($this->input(), [], '8.8.8.8');
+        for ($i = 0; $i < ApRequests::MAX_PER_IP_PER_HOUR; $i++) { ApRequests::submitPublic($this->input(['customer_email' => "c$i@example.com"]), [], '9.9.9.9'); }
+        ApRequests::submitPublic($this->input(['customer_email' => 'other@example.com']), [], '8.8.8.8');
         $this->db->exec("UPDATE ap_intake_throttle SET created_at = '2000-01-01 00:00:00' WHERE ip = '9.9.9.9'");
-        $r = ApRequests::submitPublic($this->input(), [], '9.9.9.9');
+        $r = ApRequests::submitPublic($this->input(['customer_email' => 'again@example.com']), [], '9.9.9.9');
         $this->assertNotEmpty($r['reference']);
     }
 

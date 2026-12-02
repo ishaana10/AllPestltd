@@ -25,7 +25,9 @@ final class ApRequests
 {
     public const MAX_CONSIGNMENTS = 50;
     public const MAX_FILES = 10;
-    public const MAX_PER_IP_PER_HOUR = 5;
+    /** Defaults; Settings can change them (intake_limit_ip, intake_limit_email). Many customers can share one address, so the address limit is generous. */
+    public const MAX_PER_IP_PER_HOUR = 30;
+    public const MAX_PER_EMAIL_PER_HOUR = 5;
 
     /** @var callable|null fn(string $to, string $subject, string $htmlBody): void */
     private static $mailer = null;
@@ -63,7 +65,7 @@ final class ApRequests
         if (count($cons) > self::MAX_CONSIGNMENTS) { throw new ApIntakeRejected('At most ' . self::MAX_CONSIGNMENTS . ' containers per request.'); }
         if (count($files) > self::MAX_FILES) { throw new ApIntakeRejected('At most ' . self::MAX_FILES . ' files per request.'); }
 
-        if (strncmp($ip, 'staff:', 6) !== 0) { self::throttle($ip); }   // the hourly limit is for the public form; staff are signed in
+        if (strncmp($ip, 'staff:', 6) !== 0) { self::throttle($ip, $email); }   // the hourly limit is for the public form; staff are signed in
 
         $stored = [];
         $db->beginTransaction();
@@ -273,15 +275,28 @@ final class ApRequests
         return $tid;
     }
 
-    private static function throttle(string $ip): void
+    private static function limit(string $key, int $default): int
+    {
+        $v = ApSettings::get($key);
+        return ($v !== null && ctype_digit(trim($v)) && (int)$v > 0) ? (int)$v : $default;
+    }
+
+    /** Two hourly limits: per network address (generous, a shared network is normal) and per customer email (stops one person repeating). */
+    private static function throttle(string $ip, string $email): void
     {
         $db = ApDb::get();
         $since = gmdate('Y-m-d H:i:s', time() - 3600);
-        $n = (int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_intake_throttle WHERE ip = ? AND created_at >= ?', [$ip, $since])['n'];
-        if ($n >= self::MAX_PER_IP_PER_HOUR) {
+        $emailKey = 'e:' . substr(sha1(mb_strtolower(trim($email))), 0, 40);
+        $count = static fn (string $key): int => (int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_intake_throttle WHERE ip = ? AND created_at >= ?', [$key, $since])['n'];
+        if ($count(mb_substr($ip, 0, 45)) >= self::limit('intake_limit_ip', self::MAX_PER_IP_PER_HOUR)) {
             throw new ApIntakeRejected('Too many requests from your network. Please try again later.');
         }
-        $db->insert('ap_intake_throttle', ['id' => ApId::uuid(), 'ip' => mb_substr($ip, 0, 45), 'created_at' => gmdate('Y-m-d H:i:s')]);
+        if ($count($emailKey) >= self::limit('intake_limit_email', self::MAX_PER_EMAIL_PER_HOUR)) {
+            throw new ApIntakeRejected('Too many requests for this email address in the last hour. Please try again later or contact us.');
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $db->insert('ap_intake_throttle', ['id' => ApId::uuid(), 'ip' => mb_substr($ip, 0, 45), 'created_at' => $now]);
+        $db->insert('ap_intake_throttle', ['id' => ApId::uuid(), 'ip' => $emailKey, 'created_at' => $now]);
         $db->delete('ap_intake_throttle', 'created_at < ?', [gmdate('Y-m-d H:i:s', time() - 86400)]);
     }
 

@@ -11,7 +11,7 @@ final class ApStaffIntakeThrottleTest extends TestCase
 {
     private function one(string $who): array
     {
-        return ApRequests::submitPublic(['customer_name' => 'C', 'customer_email' => 'c@example.com', 'site_address' => 'Lautoka', 'client_token' => bin2hex(random_bytes(8)), 'consignments' => [['container_no' => 'ABCD' . random_int(1000000, 9999999)]]], [], $who);
+        return ApRequests::submitPublic(['customer_name' => 'C', 'customer_email' => 'c' . random_int(1, 99999999) . '@example.com', 'site_address' => 'Lautoka', 'client_token' => bin2hex(random_bytes(8)), 'consignments' => [['container_no' => 'ABCD' . random_int(1000000, 9999999)]]], [], $who);
     }
 
     protected function setUp(): void
