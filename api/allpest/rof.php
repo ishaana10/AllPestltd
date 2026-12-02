@@ -28,7 +28,7 @@ try {
             require_once dirname(__DIR__, 2) . '/core/allpest/ApRofRenderer.php';
             $pdf = ApRofRenderer::render(ApRof::pdfData($id));
             header('Content-Type: application/pdf');
-            header('Content-Disposition: attachment; filename="record-of-fumigation.pdf"');
+            header('Content-Disposition: ' . (empty($_GET['view']) ? 'attachment' : 'inline') . '; filename="record-of-fumigation.pdf"');
             header('X-Content-Type-Options: nosniff');
             echo $pdf;
             exit;

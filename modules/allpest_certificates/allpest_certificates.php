@@ -25,7 +25,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.certificates'
       cl.innerHTML = '<div style="overflow-x:auto"><table class="ap-table"><tr><th>Certificate</th><th>Container</th><th>ROF</th><th>Client</th><th>Issued</th><th>Fumigator</th><th>Officer</th><th>Status</th><th>Links</th></tr>' + rows.map(function (c) {
         var st = c.revoked ? 'Withdrawn' : (c.stamped ? 'Complete' : 'Awaiting officer');
         return '<tr><td>' + esc(c.number) + '</td><td>' + esc(c.container_no) + '</td><td>' + esc(c.reference) + '</td><td>' + esc(c.customer) + '</td><td>' + esc(c.issued_at) + '</td><td>Signed</td><td>' + (c.stamped ? esc(c.officer) + ' ' + esc(c.officer_signed_at) : '<span class="ap-muted">not stamped</span>') + '</td><td><strong>' + st + '</strong>' + (c.emailed ? '<br>customer emailed' : '') + '</td>' +
-          '<td><a href="api/allpest/sign.php?treatment_id=' + encodeURIComponent(c.treatment_id) + '&certpdf=' + encodeURIComponent(c.number) + '" target="_blank" rel="noopener">PDF</a> &middot; <a href="' + esc(c.verify_url) + '" target="_blank" rel="noopener">Public check</a></td></tr>';
+          '<td style="white-space:nowrap"><a class="ap-btn" href="api/allpest/sign.php?treatment_id=' + encodeURIComponent(c.treatment_id) + '&certpdf=' + encodeURIComponent(c.number) + '" target="_blank" rel="noopener">View certificate</a> <a class="ap-btn alt" href="api/allpest/rof.php?id=' + encodeURIComponent(c.treatment_id) + '&pdf=1&view=1" target="_blank" rel="noopener">View ROF</a> <a href="' + esc(c.verify_url) + '" target="_blank" rel="noopener">Public check</a></td></tr>';
       }).join('') + '</table></div>';
     }).catch(function () { cl.textContent = 'Could not load certificates.'; });
   }
