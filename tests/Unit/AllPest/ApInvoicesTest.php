@@ -124,6 +124,56 @@ final class ApInvoicesTest extends TestCase
         return $id;
     }
 
+    private function verifyError(string $id): ?string
+    {
+        try { ApInvoices::verify($id, 'fin1'); return null; } catch (InvalidArgumentException $e) { return $e->getMessage(); }
+    }
+
+    private function draftWithCustomer(string $email, string $tin = ''): string
+    {
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        $this->db->update('ap_invoices', ['customer_email' => $email, 'customer_tin' => $tin], 'id = ?', [$id]);
+        return $id;
+    }
+
+    public function testPlaceholderEmailWithoutTinCannotBeVerifiedBecauseErpxWouldMergeCustomers(): void
+    {
+        $id = $this->draftWithCustomer('none@invalid.example');
+        $this->assertStringContainsString('email', (string)$this->verifyError($id));
+        $this->assertSame('draft', $this->inv()['status']);
+    }
+
+    public function testStaffCanFixTheCustomerContactOnADraftThenVerify(): void
+    {
+        $id = $this->draftWithCustomer('none@invalid.example');
+        ApInvoices::update($id, ['customer_email' => 'Accounts@Pacific.test ', 'customer_tin' => '12-345']);
+        $this->assertSame('accounts@pacific.test', $this->inv()['customer_email']);
+        $this->assertSame('12-345', $this->inv()['customer_tin']);
+        $this->assertNull($this->verifyError($id));
+    }
+
+    public function testTinAloneIsEnoughToIdentifyTheCustomer(): void
+    {
+        $this->assertNull($this->verifyError($this->draftWithCustomer('none@invalid.example', '98-765')));
+    }
+
+    public function testAPortalCustomerNeedsNoEmailBecauseTheyAlreadyHaveAnErpxId(): void
+    {
+        $id = $this->draftWithCustomer('none@invalid.example');
+        $this->db->update('ap_requests', ['erpx_party_id' => 7, 'erpx_tenant_id' => 1], 'id = ?', [$this->reqId]);
+        $this->assertNull($this->verifyError($id));
+    }
+
+    public function testABadCustomerEmailIsRefusedWhenEditing(): void
+    {
+        $id = $this->draftWithCustomer('none@invalid.example');
+        $err = null;
+        try { ApInvoices::update($id, ['customer_email' => 'not-an-email']); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
+        $this->assertNotNull($err);
+    }
+
     public function testClosingTheLastRofRaisesALocalDraftAndDoesNotCallErpxForTheInvoice(): void
     {
         $this->treatment('general', ['pass', 'pass', 'pass', 'pass', 'pass']);

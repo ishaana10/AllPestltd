@@ -56,7 +56,10 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     box.hidden = false;
     box.innerHTML = '<p><a href="#" id="back">&larr; All invoices</a></p><h2>' + esc(inv.invoice_no) + ' <span class="ap-badge">' + esc(LABEL[inv.status] || inv.status) + '</span></h2>' +
       '<p>' + esc(inv.customer_name) + (inv.customer_tin ? ' &middot; TIN ' + esc(inv.customer_tin) : '') + '<br>Request ' + esc(inv.reference) + ' &middot; Invoice date ' + esc(inv.invoice_date) + ' &middot; Due ' +
-      (edit ? '<input id="due" type="date" value="' + esc(inv.due_date) + '">' : esc(inv.due_date)) + '</p>' + err +
+      (edit ? '<input id="due" type="date" value="' + esc(inv.due_date) + '">' : esc(inv.due_date)) + '</p>' +
+      (edit ? '<div class="ap-card"><p class="ap-muted">ERPX uses the customer\'s email, or TIN, to tell customers apart. Fix them here before verifying.</p>' +
+        '<label class="ap-field"><span>Customer email</span><input id="cemail" type="email" value="' + esc(/@invalid\.example$/.test(inv.customer_email || '') ? '' : (inv.customer_email || '')) + '"></label>' +
+        '<label class="ap-field"><span>Customer TIN</span><input id="ctin" value="' + esc(inv.customer_tin || '') + '"></label></div>' : '') + err +
       '<table class="ap-table"><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax (' + esc(money(inv.tax_rate)) + '%)</th><th>Amount</th>' + (edit ? '<th></th>' : '') + '</tr>' + rows + '</table>' +
       '<p>Subtotal <strong>' + money(inv.subtotal) + '</strong> &middot; Discount ' + (edit ? '<input id="disc" style="width:6em" inputmode="decimal" value="' + esc(money(inv.discount)) + '">' : money(inv.discount)) +
       ' &middot; Tax <strong>' + money(inv.tax_amount) + '</strong> &middot; Total <strong>' + money(inv.total) + '</strong></p>' +
@@ -78,7 +81,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     var lines = [].map.call(box.querySelectorAll('tr[data-line]'), function (tr) {
       return {id: tr.dataset.line, description: tr.querySelector('.d').value, qty: tr.querySelector('.q').value, unit_price: tr.querySelector('.u').value};
     });
-    return {id: cur.id, lines: lines, discount: document.getElementById('disc').value || '0', notes: document.getElementById('notes').value, due_date: document.getElementById('due').value};
+    return {id: cur.id, lines: lines, discount: document.getElementById('disc').value || '0', notes: document.getElementById('notes').value, due_date: document.getElementById('due').value, customer_email: document.getElementById('cemail').value, customer_tin: document.getElementById('ctin').value};
   }
   function act(data, ok) { call(data).then(function (inv) { show(inv); note(ok); loadList(); }).catch(function (e) { note(e.message, true); }); }
   box.addEventListener('click', function (ev) {

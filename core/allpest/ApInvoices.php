@@ -168,6 +168,17 @@ final class ApInvoices
         $set = [];
         if (isset($in['notes'])) { $set['notes'] = (string)$in['notes']; }
         if (!empty($in['due_date'])) { $set['due_date'] = (string)$in['due_date']; }
+        if (isset($in['customer_name'])) {
+            $n = mb_substr(trim((string)$in['customer_name']), 0, 190);
+            if ($n === '') { throw new InvalidArgumentException('The customer name cannot be empty.'); }
+            $set['customer_name'] = $n;
+        }
+        if (isset($in['customer_email'])) {
+            $e = strtolower(trim((string)$in['customer_email']));
+            if ($e !== '' && !filter_var($e, FILTER_VALIDATE_EMAIL)) { throw new InvalidArgumentException('That email address is not valid.'); }
+            $set['customer_email'] = $e;
+        }
+        if (isset($in['customer_tin'])) { $set['customer_tin'] = mb_substr(trim((string)$in['customer_tin']), 0, 50); }
         if (isset($in['discount'])) {
             $d = self::toCents((string)$in['discount']);
             if ($d < 0) { throw new InvalidArgumentException('Discount cannot be negative.'); }
@@ -273,6 +284,13 @@ final class ApInvoices
     {
         $db = ApDb::get();
         $inv = self::load($invoiceId, ['draft'], 'verified');
+        // ERPX tells customers apart by email, then TIN. A placeholder or missing email with no TIN would merge this customer into someone else's account.
+        $hasPortalId = (bool)$db->fetchOne('SELECT id FROM ap_requests WHERE id = ? AND erpx_party_id IS NOT NULL', [(string)$inv['request_id']]);
+        $email = strtolower(trim((string)$inv['customer_email']));
+        $realEmail = $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && !str_ends_with($email, '@invalid.example');
+        if (!$hasPortalId && !$realEmail && trim((string)$inv['customer_tin']) === '') {
+            throw new InvalidArgumentException("Enter the customer's real email address or TIN before this invoice can be verified. ERPX uses it to tell customers apart.");
+        }
         $unpriced = $db->fetchOne('SELECT COUNT(*) AS n FROM ap_invoice_lines WHERE invoice_id = ? AND unit_price <= 0', [$invoiceId]);
         if ((int)$unpriced['n'] > 0) { throw new InvalidArgumentException('Every line needs a price above 0 before the invoice can be verified.'); }
         if (self::toCents(self::dec($inv['total'])) <= 0) { throw new InvalidArgumentException('The invoice total must be above 0.'); }
