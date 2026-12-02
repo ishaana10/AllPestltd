@@ -44,6 +44,7 @@ button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
   <label for="customer_address">Billing address</label><textarea id="customer_address" name="customer_address" rows="2"></textarea>
  </fieldset>
  <fieldset><legend>Where will the fumigation take place?</legend>
+  <label for="site_town">Town / city</label><select id="site_town" name="site_town"><option value="">Choose</option><option>Ba</option><option>Korovou</option><option>Labasa</option><option>Lami</option><option>Lautoka</option><option>Levuka</option><option>Nadi</option><option>Nausori</option><option>Navua</option><option>Pacific Harbour</option><option>Rakiraki</option><option>Savusavu</option><option>Seaqaqa</option><option>Sigatoka</option><option>Suva</option><option>Taveuni</option><option>Tavua</option><option>Vatukoula</option></select>
   <label for="site_address">Site address *</label><textarea id="site_address" name="site_address" rows="2" required></textarea>
  </fieldset>
  <fieldset><legend>Containers</legend>
@@ -105,7 +106,7 @@ button.secondary{background:#eef2ee;color:#1c2a22;border:1px solid #9fb0a5}
  f.addEventListener('submit',function(e){
   e.preventDefault();
   var fd=new FormData();
-  ['website','customer_name','customer_email','customer_phone','customer_tin','requested_date','customer_address','site_address'].forEach(function(n){fd.append(n,f.elements[n].value);});
+  ['website','customer_name','customer_email','customer_phone','customer_tin','requested_date','customer_address','site_address','site_town'].forEach(function(n){fd.append(n,f.elements[n].value);});
   fd.append('client_token',token);
   var list=[].slice.call(rows.children),jobs=[],used=0;
   for(var q=0;q<list.length;q++){if(!list[q].querySelector('[data-k=movement]').value||!list[q].querySelector('[data-k=purpose]').value){show('Container '+(q+1)+': choose import or export, and commercial or personal.','err');return;}}

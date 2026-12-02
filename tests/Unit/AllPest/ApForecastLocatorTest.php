@@ -51,15 +51,15 @@ final class ApForecastLocatorTest extends TestCase
 
     public function testAddressIsLookedUpFromTheLastPartFirstAndSaved(): void
     {
-        $tid = $this->treatment(null, null, null, null, 'Queens Wharf, Lautoka');
+        $tid = $this->treatment(null, null, null, null, 'Queens Wharf, Wainibuka');
         $seen = [];
         $http = function (string $u) use (&$seen): string {
             $seen[] = $u;
-            return str_contains($u, 'name=Lautoka') ? json_encode(['results' => [['name' => 'Lautoka', 'latitude' => -17.6167, 'longitude' => 177.45]]]) : '{}';
+            return str_contains($u, 'name=Wainibuka') ? json_encode(['results' => [['name' => 'Lautoka', 'latitude' => -17.6167, 'longitude' => 177.45]]]) : '{}';
         };
         $r = ApForecastLocator::resolve($this->db, $tid, $http);
         $this->assertSame([-17.6167, 177.45], [$r['lat'], $r['lng']]);
-        $this->assertSame('address lookup: Lautoka', $r['source']);
+        $this->assertSame('address lookup: Wainibuka', $r['source']);
         $this->assertStringContainsString('country_code=FJ', $seen[0]);
         $row = $this->db->fetchOne('SELECT site_lat a, site_lng b FROM ap_treatments WHERE id = ?', [$tid]);
         $this->assertEquals(-17.6167, (float)$row['a']);

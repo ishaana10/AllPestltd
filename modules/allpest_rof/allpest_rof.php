@@ -47,6 +47,7 @@ if (ApAccess::can($uid, 'admin.settings')) {
       <label class="ap-field"><span>Client name</span><input id="n_name"></label>
       <label class="ap-field"><span>Client email (optional)</span><input id="n_email" type="email"></label>
       <label class="ap-field"><span>Client address</span><input id="n_addr"></label>
+      <label class="ap-field"><span>Town / city (used for the automatic forecast)</span><select id="n_town"><option value="">Choose</option><option>Ba</option><option>Korovou</option><option>Labasa</option><option>Lami</option><option>Lautoka</option><option>Levuka</option><option>Nadi</option><option>Nausori</option><option>Navua</option><option>Pacific Harbour</option><option>Rakiraki</option><option>Savusavu</option><option>Seaqaqa</option><option>Sigatoka</option><option>Suva</option><option>Taveuni</option><option>Tavua</option><option>Vatukoula</option></select></label>
       <label class="ap-field"><span>Place of fumigation (site address)</span><input id="n_site"></label>
       <label class="ap-field"><span>Container numbers (one per line)</span><textarea id="n_cont" rows="3"></textarea></label>
       <label class="ap-field"><span>Record type</span><select id="n_type"><option value="general">Non-perishable</option><option value="perishable">Perishable</option></select></label>
@@ -561,7 +562,7 @@ window.apLoadModal = function () {
     var miss = []; if (!o.technicians.length) { miss.push('a technician'); } if (!o.officers.length) { miss.push('an officer'); } if (!o.schedules.length) { miss.push('a treatment schedule'); }
     if (miss.length) { $('needs').textContent = 'Before you can start a record, add ' + miss.join(', ') + ' from the All Pest menu (Technicians, Officers, Schedules).'; $('newform').querySelectorAll('label,button').forEach(function (e) { e.hidden = true; }); }
     $('n_go').onclick = function () {
-      post({action: 'create', customer_name: $('n_name').value, customer_email: $('n_email').value, customer_address: $('n_addr').value, site_address: $('n_site').value, containers: $('n_cont').value,
+      post({action: 'create', customer_name: $('n_name').value, customer_email: $('n_email').value, customer_address: $('n_addr').value, site_address: $('n_site').value, site_town: $('n_town').value, containers: $('n_cont').value,
         rof_type: $('n_type').value, schedule_id: $('n_sched').value, technician_id: $('n_tech').value, officer_id: $('n_off').value, enclosure_type: $('n_enc').value, fumigation_type: $('n_fum').value,
         scheduled_start: $('n_start').value ? new Date($('n_start').value).toISOString() : ''}).then(function (j) { say('Created ' + j.reference + ((j.treatment_ids || []).length > 1 ? ' with ' + j.treatment_ids.length + ' records, one per container' : '') + '.'); var c = document.querySelector('.ap-modal-cancel'); if (c) { c.click(); } load(j.treatment_id); }).catch(function (e) { say(e.message, true); });
     };
