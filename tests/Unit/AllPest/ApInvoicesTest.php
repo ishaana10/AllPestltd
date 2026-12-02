@@ -236,6 +236,16 @@ final class ApInvoicesTest extends TestCase
         $this->assertSame('fin1', $i['posted_by']);
     }
 
+    public function testACustomerFromThePortalIsBilledToTheirErpxIdWithoutLookingThemUp(): void
+    {
+        $this->db->update('ap_requests', ['erpx_party_id' => 555], 'id = ?', [$this->reqId]);
+        $id = $this->verified();
+        ApInvoices::setClient(new ApErpxClient('https://erp.test', 'k', $this->http()));
+        ApInvoices::post($id, 'fin1');
+        $this->assertSame(555, json_decode((string)$this->erpxPosts()[0]['body'], true)['party_id']);
+        $this->assertSame([], array_values(array_filter($this->calls, fn ($c) => str_contains($c['url'], 'parties.php'))));
+    }
+
     public function testPostingADraftIsRefused(): void
     {
         $this->treatment('general', ['pass']);

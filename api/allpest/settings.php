@@ -12,7 +12,7 @@ ApSchema::ensure($db);
 ApDb::set($db);
 ApAccess::guard('admin.settings');
 
-const AP_SETTING_KEYS = ['company_name', 'company_address', 'company_phone', 'company_email', 'company_website', 'treatment_provider_id', 'staff_email', 'default_site_lat', 'default_site_lng', 'country_code', 'intake_limit_ip', 'intake_limit_email', 'invoice.mode', 'erpx.base_url', 'erpx.api_key', 'erpx.product.general', 'erpx.product.perishable',
+const AP_SETTING_KEYS = ['company_name', 'company_address', 'company_phone', 'company_email', 'company_website', 'treatment_provider_id', 'staff_email', 'default_site_lat', 'default_site_lng', 'country_code', 'intake_limit_ip', 'intake_limit_email', 'intake_limit_portal', 'erpx.portal_secret', 'invoice.mode', 'erpx.base_url', 'erpx.api_key', 'erpx.product.general', 'erpx.product.perishable',
     'erpx.tax_rate', 'invoice.company_tin', 'invoice.vat_no', 'invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'certificate_admin_verify', 'certificate_target', 'certificate_additional_declarations', 'stock.low_threshold_g'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['logo'])) {
@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['logo'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $out = [];
     foreach (AP_SETTING_KEYS as $k) { $out[$k] = (string)ApSettings::get($k, ''); }
-    if ($out['erpx.api_key'] !== '') { $out['erpx.api_key'] = str_repeat('*', 8); }
+    foreach (['erpx.api_key', 'erpx.portal_secret'] as $secretKey) { if (($out[$secretKey] ?? '') !== '') { $out[$secretKey] = str_repeat('*', 8); } }
     $out['has_logo'] = ApBranding::load()['logo_path'] ? '1' : '';
     echo json_encode(['settings' => $out, 'reminders' => ApReminders::due(new DateTimeImmutable('now', new DateTimeZone('UTC')))]);
     exit;
@@ -51,7 +51,7 @@ if (($_POST['action'] ?? '') === 'install') {
 $k = (string)($_POST['key'] ?? '');
 if (!in_array($k, AP_SETTING_KEYS, true)) { http_response_code(422); echo json_encode(['error' => 'Unknown setting']); exit; }
 $v = trim((string)($_POST['value'] ?? ''));
-if ($k === 'erpx.api_key' && $v === str_repeat('*', 8)) { echo json_encode(['ok' => true]); exit; }
+if (in_array($k, ['erpx.api_key', 'erpx.portal_secret'], true) && $v === str_repeat('*', 8)) { echo json_encode(['ok' => true]); exit; }
 if ($k === 'invoice.mode' && !in_array($v, ['auto', 'reviewed'], true)) { http_response_code(422); echo json_encode(['error' => 'Mode must be auto or reviewed']); exit; }
 if (in_array($k, ['staff_email', 'company_email'], true) && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) { http_response_code(422); echo json_encode(['error' => 'Not a valid email address']); exit; }
 if ($k === 'invoice.label_color' && $v !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Colour is like #1e3a8a']); exit; }
