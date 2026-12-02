@@ -63,7 +63,7 @@ final class ApRequests
         if (count($cons) > self::MAX_CONSIGNMENTS) { throw new ApIntakeRejected('At most ' . self::MAX_CONSIGNMENTS . ' containers per request.'); }
         if (count($files) > self::MAX_FILES) { throw new ApIntakeRejected('At most ' . self::MAX_FILES . ' files per request.'); }
 
-        self::throttle($ip);
+        if (strncmp($ip, 'staff:', 6) !== 0) { self::throttle($ip); }   // the hourly limit is for the public form; staff are signed in
 
         $stored = [];
         $db->beginTransaction();
