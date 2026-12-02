@@ -64,7 +64,7 @@ final class ApInvoicesTest extends TestCase
             if ($this->failNext) { $this->failNext = false; throw new RuntimeException('timeout'); }
             $b = $body !== null ? json_decode($body, true) : [];
             if (str_contains($url, 'parties.php')) { return ['status' => 201, 'body' => json_encode(['status' => 'success', 'id' => 7, 'party_code' => 'CUST-1', 'created' => true])]; }
-            if (str_contains($url, 'products.php')) { return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => [['product_code' => 'x', 'selling_price' => $this->price]]])]; }
+            if (str_contains($url, 'products.php')) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => [['product_code' => (string)($q['code'] ?? 'x'), 'selling_price' => $this->price]]])]; }
             if ($method === 'POST' && str_contains($url, 'invoices.php')) {
                 $ref = $b['external_ref'];
                 $dup = isset($this->byRef[$ref]);
