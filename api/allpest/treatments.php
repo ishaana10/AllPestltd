@@ -11,29 +11,8 @@ foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', '
 /** Fetch the forecast on the server (never trusted from the tablet) for the treatment's site and exposure window. */
 function apFetchForecast(object $db, string $tid, DateTimeZone $utc): array
 {
-    require_once dirname(__DIR__, 2) . '/core/allpest/ApForecastClient.php';
-    require_once dirname(__DIR__, 2) . '/core/allpest/ApForecastLocator.php';
-    $t = $db->fetchOne('SELECT t.scheduled_start, s.exposure_hours FROM ap_treatments t JOIN ap_schedules s ON s.id = t.schedule_id WHERE t.id = ?', [$tid]);
-    if (!$t || !$t['scheduled_start']) { throw new InvalidArgumentException('The start time is needed for the automatic forecast. Enter a manual forecast with a note instead.'); }
-    $from = new DateTimeImmutable((string)$t['scheduled_start'], $utc);
-    $to = $from->modify('+' . (int)ceil((float)$t['exposure_hours']) . ' hours');
-    $http = static function (string $url): string {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 6]);
-        $out = curl_exec($ch);
-        if ($out === false) { $e = curl_error($ch); curl_close($ch); throw new RuntimeException($e); }
-        curl_close($ch);
-        return (string)$out;
-    };
-    try {
-        $loc = ApForecastLocator::resolve($db, $tid, $http);
-        $f = (new ApForecastClient($http))->fetch($loc['lat'], $loc['lng'], $from, $to);
-        $f['source'] .= ' [location: ' . $loc['source'] . ']';
-        $f['location'] = $loc;
-        return $f;
-    } catch (ApForecastUnavailable $e) {
-        throw new InvalidArgumentException($e->getMessage() . ' Enter a manual forecast with a note instead.');
-    }
+    require_once dirname(__DIR__, 2) . '/core/allpest/ApForecastService.php';
+    return ApForecastService::forTreatment($db, $tid, [ApForecastService::class, 'curl']);
 }
 
 header('Content-Type: application/json');
