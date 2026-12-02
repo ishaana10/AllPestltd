@@ -18,6 +18,13 @@ final class ApForecastLocatorTest extends TestCase
         ApDb::set($this->db);
     }
 
+    /** Runs $fn, expects an InvalidArgumentException containing $needle and returns the needle (the test shim has no expectExceptionMessage). */
+    private function msg(callable $fn, string $needle): string
+    {
+        try { $fn(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $needle) ? $needle : $e->getMessage(); }
+        return 'no exception';
+    }
+
     private function treatment(?float $tLat, ?float $tLng, ?float $rLat, ?float $rLng, string $site): string
     {
         $rid = ApId::uuid(); $tid = ApId::uuid();
@@ -70,15 +77,12 @@ final class ApForecastLocatorTest extends TestCase
     public function testNoCoordinatesAnywhereIsAClearError(): void
     {
         $tid = $this->treatment(null, null, null, null, 'Somewhere unknown');
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('could not be reached (offline)');
-        ApForecastLocator::resolve($this->db, $tid, function (string $u): string { throw new RuntimeException('offline'); });
+        $this->assertSame('could not be reached (offline)', $this->msg(fn () => ApForecastLocator::resolve($this->db, $tid, function (string $u): string { throw new RuntimeException('offline'); }), 'could not be reached (offline)'));
     }
 
     public function testSaysWhichNamesWereNotFoundWhenTheServiceAnswersEmpty(): void
     {
         $tid = $this->treatment(null, null, null, null, 'punjas yard');
-        $this->expectExceptionMessage('No place was found for "punjas yard"');
-        ApForecastLocator::resolve($this->db, $tid, fn (string $u): string => json_encode(['generationtime_ms' => 0.1]));
+        $this->assertSame('No place was found for "punjas yard"', $this->msg(fn () => ApForecastLocator::resolve($this->db, $tid, fn (string $u): string => json_encode(['generationtime_ms' => 0.1])), 'No place was found for "punjas yard"'));
     }
 }
