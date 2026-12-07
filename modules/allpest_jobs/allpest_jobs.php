@@ -112,7 +112,7 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
       $('j-list').innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Job</th><th>Date</th><th>Service</th><th>Customer / site</th><th>Qty</th><th>Status</th><th>Invoice</th><th></th></tr>' + rows.map(function (r) {
         return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span></td><td>' + esc(r.qty) + ' ' + ({m2: 'm²', '20ft': '× 20ft', '40ft': '× 40ft'}[r.unit] || 'visit(s)') + '</td><td>' + esc(r.status) + '</td><td>' + (r.invoice_no ? esc(r.invoice_no) + ' <span class="ap-muted">(' + esc(r.invoice_status) + ')</span>' : '') + '</td><td>' +
           (r.photos_pdf_file_id ? '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(r.photos_pdf_file_id) + '">Photos PDF</a> ' : '') +
-          '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ' +
+          (r.photos_pdf_file_id ? '<button type="button" class="ap-btn alt" data-rmphotos="' + esc(r.id) + '">Delete photos</button> ' : '') + '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ' +
           (r.status === 'open' ? '<button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button>' : '') + '</td></tr>';
       }).join('') + '</table></div>';
     }).catch(function () { $('j-list').textContent = 'Could not load jobs.'; });
@@ -122,6 +122,13 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
     attachPhotos(id, ev.target.files).then(function (r) { say('Photos saved as one PDF (' + r.pages + ' page(s)).'); load(); }).catch(function (e) { say(e.message, true); });
   });
   $('j-list').addEventListener('click', function (ev) {
+    var rm = ev.target.getAttribute && ev.target.getAttribute('data-rmphotos');
+    if (rm) {
+      if (!window.confirm('Delete all the photos on this job? You can upload them again afterwards.')) { return; }
+      ev.target.disabled = true;
+      post({action: 'remove_photos', id: rm}).then(function () { say('Photos deleted. Add them again with Photos.'); load(); }).catch(function (e) { say(e.message, true); ev.target.disabled = false; });
+      return;
+    }
     var id = ev.target.getAttribute && ev.target.getAttribute('data-done'); if (!id) { return; }
     ev.target.disabled = true;
     post({action: 'complete', id: id}).then(function (c) { say(c.invoice_id ? 'Job completed and the invoice was raised.' : 'Job completed.'); load(); }).catch(function (e) { say(e.message, true); ev.target.disabled = false; });

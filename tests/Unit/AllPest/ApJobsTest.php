@@ -163,6 +163,38 @@ final class ApJobsTest extends TestCase
         foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
     }
 
+    public function testRemovingJobPhotosClearsThemAndAllowsAFreshUpload(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $j = $this->job();
+        $ids = [$this->photoId(), $this->photoId()];
+        $r = ApJobs::addPhotos($j['job_id'], $ids, 'u-tech');
+        $path = (string)ApUploads::path($r['file_id']);
+        $this->assertTrue(is_file($path));
+        ApJobs::removePhotos($j['job_id'], 'u-tech');
+        $row = $this->db->fetchOne('SELECT photo_ids, photos_pdf_file_id FROM ap_jobs WHERE id = ?', [$j['job_id']]);
+        $this->assertTrue(empty($row['photos_pdf_file_id']) && empty($row['photo_ids']));
+        $this->assertFalse(is_file($path), 'the PDF is gone from disk');
+        $this->assertSame(0, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_files')['n'], 'and so are the photos');
+        $again = ApJobs::addPhotos($j['job_id'], [$this->photoId()], 'u-tech');
+        $this->assertSame(1, $again['photos'], 'a new upload starts from scratch');
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
+    public function testOnlyTheJobsTechnicianCanRemovePhotos(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $j = $this->job();
+        ApJobs::addPhotos($j['job_id'], [$this->photoId()], 'u-tech');
+        $this->db->insert('ap_technicians', ['id' => ApId::uuid(), 'user_id' => 'u-other', 'full_name' => 'Other Tech', 'status' => 'active']);
+        $threw = false;
+        try { ApJobs::removePhotos($j['job_id'], 'u-other'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw);
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
     public function testOnlyTheJobsTechnicianCanAddPhotos(): void
     {
         $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);

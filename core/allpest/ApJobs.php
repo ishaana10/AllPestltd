@@ -113,6 +113,17 @@ final class ApJobs
         return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages'], 'photos' => $pdf['photos']];
     }
 
+    /** Delete a job's photos (the PDF and the photos in it) so a corrected set can be uploaded. */
+    public static function removePhotos(string $jobId, string $userId): void
+    {
+        $job = self::mine($jobId, $userId);
+        $have = json_decode((string)($job['photo_ids'] ?? ''), true);
+        ApDb::get()->update('ap_jobs', ['photo_ids' => null, 'photos_pdf_file_id' => null, 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$jobId]);
+        foreach (array_merge([(string)($job['photos_pdf_file_id'] ?? '')], is_array($have) ? $have : []) as $fid) {
+            if ($fid !== '') { ApUploads::remove($fid); }
+        }
+    }
+
     private static function mine(string $jobId, string $userId): array
     {
         $db = ApDb::get();
