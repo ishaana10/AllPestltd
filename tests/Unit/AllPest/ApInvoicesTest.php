@@ -4,7 +4,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApInvoices', 'ApForms'] as $c) {
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApInvoices', 'ApErpxCatalog', 'ApForms'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 
@@ -20,6 +20,7 @@ final class ApInvoicesTest extends TestCase
     private array $byRef = [];
     private bool $timeoutAfterCreate = false;
     private bool $failNext = false;
+    private bool $erpxDown = false;
     private string $price = '120.00';
 
     /** @var array<int,array{to:string,subject:string,body:string,attachments:array}> */
@@ -61,6 +62,7 @@ final class ApInvoicesTest extends TestCase
     {
         return function (string $method, string $url, array $headers, ?string $body): array {
             $this->calls[] = ['method' => $method, 'url' => $url, 'body' => $body];
+            if ($this->erpxDown) { throw new RuntimeException('connection refused'); }
             if ($this->failNext) { $this->failNext = false; throw new RuntimeException('timeout'); }
             $b = $body !== null ? json_decode($body, true) : [];
             if (str_contains($url, 'parties.php')) { return ['status' => 201, 'body' => json_encode(['status' => 'success', 'id' => 7, 'party_code' => 'CUST-1', 'created' => true])]; }
@@ -475,5 +477,172 @@ final class ApInvoicesTest extends TestCase
         foreach (['invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'invoice.company_tin', 'invoice.vat_no'] as $needle) { $this->assertTrue(str_contains($settings, "'$needle'"), $needle); }
         foreach (['Download PDF', 'Email to customer'] as $needle) { $this->assertTrue(str_contains($mod, $needle), $needle); }
         foreach (["'send'", "'invoice.send'", "'invoice.view'", 'application/pdf'] as $needle) { $this->assertTrue(str_contains($api, $needle), $needle); }
+    }
+
+    public function testPricesFallBackToTheLocalCopyWhenErpxIsDown(): void
+    {
+        ApErpxCatalog::remember('FUM-GEN', 'Fumigation general', '133.00');
+        $this->treatment('general', ['pass']);
+        $this->erpxDown = true;
+        $this->raise();
+        $this->assertSame('133.00', number_format((float)$this->lines()[0]['unit_price'], 2, '.', ''), 'invoicing carries on from the saved ERPX price');
+    }
+
+    public function testALivePriceIsKeptForNextTime(): void
+    {
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('120.00', ApErpxCatalog::price('FUM-GEN'));
+    }
+
+    public function testAutoPostIsOffByDefault(): void
+    {
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('draft', $this->inv()['status']);
+        $this->assertCount(0, $this->sent);
+    }
+
+    public function testAutoPostVerifiesAndPostsWhenEverythingIsReady(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('posted', $this->inv()['status']);
+        $this->assertNotEmpty($this->inv()['erpx_invoice_no']);
+        $this->assertSame('system', $this->inv()['verified_by']);
+    }
+
+    public function testAutoPostWaitsForAHumanWhenTheCustomerCannotBeIdentified(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        $this->db->update('ap_requests', ['customer_email' => 'x@invalid.example', 'customer_tin' => null], 'id = ?', [$this->reqId]);
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('draft', $this->inv()['status'], 'a placeholder email would merge customers in ERPX');
+    }
+
+    public function testAutoPostWaitsWhenALineHasNoPrice(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        $this->price = '0.00';
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('draft', $this->inv()['status']);
+    }
+
+    public function testAutoPostQueuesWhenErpxIsDownAndTheWorkerFinishesIt(): void
+    {
+        ApErpxCatalog::remember('FUM-GEN', 'Fumigation general', '120.00');
+        ApSettings::set('invoice.mode', 'auto');
+        $this->treatment('general', ['pass']);
+        $this->erpxDown = true;
+        $this->raise();
+        $this->assertSame('posting', $this->inv()['status'], 'invoice exists locally and waits for ERPX');
+        $this->erpxDown = false;
+        $this->now += 4000;
+        ApInvoices::retryPending();
+        $this->assertSame('posted', $this->inv()['status']);
+    }
+
+    public function testAutoEmailSendsThePdfOnceWhenTheInvoicePosts(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        ApSettings::set('invoice.auto_email', '1');
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertCount(1, $this->sent);
+        $this->assertSame('b@example.com', $this->sent[0]['to']);
+        $this->assertNotNull($this->inv()['sent_at']);
+        ApInvoices::retryPending();
+        $this->assertCount(1, $this->sent, 'never emailed twice');
+    }
+
+    public function testAFailedAutoEmailDoesNotUndoThePosting(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        ApSettings::set('invoice.auto_email', '1');
+        $this->mailFails = true;
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('posted', $this->inv()['status']);
+        $this->assertNull($this->inv()['sent_at']);
+    }
+
+    public function testAutoEmailAlsoFollowsAManualPost(): void
+    {
+        ApSettings::set('invoice.auto_email', '1');
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertCount(0, $this->sent, 'nothing is sent while the invoice is still a draft');
+        ApInvoices::verify($this->inv()['id'], 'fin');
+        ApInvoices::post($this->inv()['id'], 'fin');
+        $this->assertCount(1, $this->sent);
+    }
+
+    public function testAnInvoiceCanBeBilledToACustomerPickedFromTheErpxCopy(): void
+    {
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->db->insert('ap_erpx_parties', ['id' => ApId::uuid(), 'conn_key' => ApErpxCatalog::connKey(), 'erpx_id' => 42, 'party_code' => 'CUST-42', 'name' => 'Coral Bay Exports', 'email' => 'accounts@coral.fj', 'tin' => '11-1', 'phone' => '999', 'address' => 'Lautoka']);
+        ApInvoices::update($this->inv()['id'], ['erpx_party_id' => 42]);
+        $i = $this->inv();
+        $this->assertSame('Coral Bay Exports', $i['customer_name']);
+        $this->assertSame('accounts@coral.fj', $i['customer_email']);
+        $this->assertSame('11-1', $i['customer_tin']);
+        $this->assertSame('Lautoka', $i['customer_address']);
+        $this->assertSame(42, (int)$this->db->fetchOne('SELECT erpx_party_id FROM ap_requests WHERE id = ?', [$this->reqId])['erpx_party_id']);
+        ApInvoices::verify($i['id'], 'fin');
+        ApInvoices::post($i['id'], 'fin');
+        $created = array_values(array_filter($this->calls, fn ($c) => $c['method'] === 'POST' && str_contains($c['url'], 'invoices.php')));
+        $this->assertSame(42, json_decode((string)$created[0]['body'], true)['party_id'], 'posted to exactly that ERPX customer');
+        $this->assertCount(0, array_filter($this->calls, fn ($c) => str_contains($c['url'], 'parties.php')), 'no find-or-create needed');
+    }
+
+    public function testAnUnknownErpxCustomerIsRefused(): void
+    {
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $threw = false;
+        try { ApInvoices::update($this->inv()['id'], ['erpx_party_id' => 999]); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw);
+    }
+
+    public function testEmailOnGenerationSendsAtOnceEvenWhenFinanceReviewsBeforePosting(): void
+    {
+        ApSettings::set('invoice.auto_email', 'generated');
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('draft', $this->inv()['status'], 'posting to ERPX is still finance\'s call');
+        $this->assertCount(1, $this->sent);
+        $this->assertSame('b@example.com', $this->sent[0]['to']);
+        ApInvoices::verify($this->inv()['id'], 'fin');
+        ApInvoices::post($this->inv()['id'], 'fin');
+        $this->assertCount(1, $this->sent, 'not emailed a second time when it posts');
+    }
+
+    public function testEmailOnGenerationWaitsUntilTheInvoiceIsSendable(): void
+    {
+        ApSettings::set('invoice.auto_email', 'generated');
+        $this->price = '0.00';
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertCount(0, $this->sent, 'never email an unpriced invoice');
+        $this->price = '120.00';
+        $this->db->update('ap_invoice_lines', ['unit_price' => '120.00'], 'invoice_id = ?', [$this->inv()['id']]);
+        ApInvoices::update($this->inv()['id'], ['notes' => 'priced']);
+        ApInvoices::verify($this->inv()['id'], 'fin');
+        ApInvoices::post($this->inv()['id'], 'fin');
+        $this->assertCount(1, $this->sent, 'goes out when it posts instead');
+    }
+
+    public function testEmailOnGenerationWithAutoPostSendsOnceAndPostsToo(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        ApSettings::set('invoice.auto_email', 'generated');
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('posted', $this->inv()['status']);
+        $this->assertCount(1, $this->sent);
     }
 }

@@ -65,6 +65,18 @@ final class ApErpxClient
         return (string)$row['selling_price'];
     }
 
+    /** Every product of this ERPX company. @return array<int,array<string,mixed>> */
+    public function products(): array
+    {
+        return array_values(array_filter((array)($this->call('GET', '/api/v1/products.php')['data'] ?? []), 'is_array'));
+    }
+
+    /** This ERPX company's customers (ERPX tenant is decided by the API key). @return array<int,array<string,mixed>> */
+    public function parties(): array
+    {
+        return array_values(array_filter((array)($this->call('GET', '/api/v1/parties.php?list=1&limit=2000')['data'] ?? []), 'is_array'));
+    }
+
     /** @return array{id:int,invoice_no:string,duplicate:bool} */
     public function createInvoice(array $payload): array
     {

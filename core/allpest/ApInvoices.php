@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/ApDb.php';
 require_once __DIR__ . '/ApSettings.php';
 require_once __DIR__ . '/ApErpxClient.php';
+require_once __DIR__ . '/ApErpxCatalog.php';
 require_once __DIR__ . '/ApId.php';
 require_once __DIR__ . '/ApAudit.php';
 require_once __DIR__ . '/ApAccess.php';
@@ -73,17 +74,18 @@ final class ApInvoices
         return sprintf('AP-INV-%s-%05d', $year, $last ? (int)substr((string)$last['invoice_no'], -5) + 1 : 1);
     }
 
-    /** ERPX price for a product code as cents; falls back to the last price seen, or 0 (finance must enter it) when ERPX is unreachable. */
+    /** ERPX price for a product code as cents. A live price is kept in the local ERPX copy; when ERPX is unreachable that copy (or the older price cache) is used, else 0 (finance enters it). */
     private static function priceFor(string $code): int
     {
         if ($code === '') { return 0; }
         try {
-            $cents = self::toCents(self::client()->productPrice($code));
-            ApSettings::set('price.cache.' . $code, self::money($cents));
+            $price = self::client()->productPrice($code);
+            $cents = self::toCents($price);
+            ApErpxCatalog::remember($code, '', $price);
             return $cents;
         } catch (Throwable $e) {
-            $cached = (string)ApSettings::get('price.cache.' . $code, '');
-            return $cached === '' ? 0 : self::toCents($cached);
+            $saved = ApErpxCatalog::price($code) ?? (string)ApSettings::get('price.cache.' . $code, '');
+            return $saved === '' ? 0 : self::toCents($saved);
         }
     }
 
@@ -133,6 +135,45 @@ final class ApInvoices
         }
         foreach ($lines as $l) { $db->insert('ap_invoice_lines', $l); }
         ApAudit::request('invoice.drafted', $requestId, ['invoice_id' => $id]);
+        self::autoPost($id);
+        self::autoEmail($id, 'generated');
+    }
+
+    /**
+     * "Push to ERPX automatically" (setting invoice.mode = auto; the default "reviewed" leaves it to finance): verify and post a new draft straight away. Only when a person would also
+     * be allowed to: every line priced, customer identifiable. Otherwise the draft waits for finance. ERPX being down is fine: the invoice
+     * is queued and the worker finishes it.
+     */
+    private static function autoPost(string $invoiceId): void
+    {
+        if (ApSettings::get('invoice.mode', 'reviewed') !== 'auto') { return; }
+        try {
+            self::verify($invoiceId, 'system');
+            self::post($invoiceId, 'system');
+        } catch (InvalidArgumentException $e) {
+            // not ready (no price, or the customer cannot be told apart in ERPX): stays a draft for finance
+        } catch (Throwable $e) {
+            error_log('[allpest auto-post] ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Setting invoice.auto_email: off ('0'), 'posted' ('1') = when it posts to ERPX, or 'generated' = as soon as the invoice is made
+     * (and, if it was not sendable then, when it posts). Once per invoice; a failed email never undoes anything.
+     * @param string $moment 'generated' or 'posted': the event that just happened
+     */
+    private static function autoEmail(string $invoiceId, string $moment): void
+    {
+        $mode = (string)ApSettings::get('invoice.auto_email', '0');
+        $wanted = $mode === 'generated' || ($moment === 'posted' && in_array($mode, ['1', 'posted'], true));
+        $inv = ApDb::get()->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
+        if (!$wanted || !$inv || !empty($inv['sent_at'])) { return; }
+        try {
+            self::sendToCustomer($invoiceId, 'system');
+        } catch (Throwable $e) {
+            // An unpriced invoice or a missing email is simply not sendable yet; it is retried when it posts.
+            ApAudit::request('invoice.email_failed', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'reason' => substr($e->getMessage(), 0, 200)]);
+        }
     }
 
     private static function load(string $id, array $allowed, string $what): array
@@ -177,6 +218,19 @@ final class ApInvoices
             $e = strtolower(trim((string)$in['customer_email']));
             if ($e !== '' && !filter_var($e, FILTER_VALIDATE_EMAIL)) { throw new InvalidArgumentException('That email address is not valid.'); }
             $set['customer_email'] = $e;
+        }
+        if (!empty($in['erpx_party_id'])) {
+            // Picked from the saved ERPX customer list: bill exactly that ERPX customer and take their details.
+            $pid = (int)$in['erpx_party_id'];
+            $hit = $db->fetchOne('SELECT * FROM ap_erpx_parties WHERE conn_key = ? AND erpx_id = ?', [ApErpxCatalog::connKey(), $pid]);
+            if (!$hit) { throw new InvalidArgumentException('That customer is not in the ERPX customer list. Sync from ERPX first.'); }
+            $set['customer_name'] = (string)$hit['name'];
+            $set['customer_email'] = strtolower((string)($hit['email'] ?? ''));
+            $set['customer_tin'] = (string)($hit['tin'] ?? '');
+            $set['customer_phone'] = (string)($hit['phone'] ?? '');
+            $set['customer_address'] = (string)($hit['address'] ?? '');
+            $inv = $db->fetchOne('SELECT request_id FROM ap_invoices WHERE id = ?', [$invoiceId]);
+            $db->update('ap_requests', ['erpx_party_id' => $pid], 'id = ?', [$inv['request_id']]);
         }
         if (isset($in['customer_tin'])) { $set['customer_tin'] = mb_substr(trim((string)$in['customer_tin']), 0, 50); }
         if (isset($in['discount'])) {
@@ -332,6 +386,7 @@ final class ApInvoices
             $erpx = self::send($inv);
             $db->update('ap_invoices', ['status' => 'posted', 'erpx_invoice_id' => $erpx['id'], 'erpx_invoice_no' => $erpx['invoice_no'], 'posted_at' => $now, 'last_error' => null, 'next_attempt_at' => null, 'updated_at' => $now], 'id = ?', [$invoiceId]);
             ApAudit::request('invoice.posted', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'erpx_invoice_no' => $erpx['invoice_no']]);
+            self::autoEmail($invoiceId, 'posted');
         } catch (Throwable $e) {
             $attempts = (int)$inv['attempts'] + 1;
             $delay = min(21600, 60 * (2 ** ($attempts - 1)));

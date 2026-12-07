@@ -45,7 +45,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     }).catch(function () { say('Could not load invoices.', true); });
   }
   function show(inv) {
-    cur = inv;
+    cur = inv; picked = 0;
     var edit = ADMIN && inv.status === 'draft';
     var rows = inv.lines.map(function (l) {
       return '<tr data-line="' + esc(l.id) + '"><td>' + (edit ? '<input class="d" style="width:100%" value="' + esc(l.description) + '">' : esc(l.description)) + '</td><td>' +
@@ -57,7 +57,8 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     box.innerHTML = '<p><a href="#" id="back">&larr; All invoices</a></p><h2>' + esc(inv.invoice_no) + ' <span class="ap-badge">' + esc(LABEL[inv.status] || inv.status) + '</span></h2>' +
       '<p>' + esc(inv.customer_name) + (inv.customer_tin ? ' &middot; TIN ' + esc(inv.customer_tin) : '') + '<br>Request ' + esc(inv.reference) + ' &middot; Invoice date ' + esc(inv.invoice_date) + ' &middot; Due ' +
       (edit ? '<input id="due" type="date" value="' + esc(inv.due_date) + '">' : esc(inv.due_date)) + '</p>' +
-      (edit ? '<div class="ap-card"><p class="ap-muted">ERPX uses the customer\'s email, or TIN, to tell customers apart. Fix them here before verifying.</p>' +
+      (edit ? '<div class="ap-card"><p class="ap-muted">Pick the customer from your ERPX list, or fix the email / TIN below. ERPX uses them to tell customers apart.</p>' +
+        '<label class="ap-field"><span>Find an ERPX customer</span><input id="csearch" type="search" autocomplete="off" placeholder="Name, email or TIN"></label><div id="cres"></div>' +
         '<label class="ap-field"><span>Customer email</span><input id="cemail" type="email" value="' + esc(/@invalid\.example$/.test(inv.customer_email || '') ? '' : (inv.customer_email || '')) + '"></label>' +
         '<label class="ap-field"><span>Customer TIN</span><input id="ctin" value="' + esc(inv.customer_tin || '') + '"></label></div>' : '') + err +
       '<table class="ap-table"><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax (' + esc(money(inv.tax_rate)) + '%)</th><th>Amount</th>' + (edit ? '<th></th>' : '') + '</tr>' + rows + '</table>' +
@@ -77,11 +78,33 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
       (inv.status === 'posting' ? '<p class="ap-muted">Waiting for ERPX. It is retried automatically; nothing more to do.</p>' : '');
   }
   function note(t, bad) { var n = document.getElementById('inline'); if (n) { n.textContent = t; n.style.color = bad ? '#b91c1c' : ''; } say(t, bad); }
+  var picked = 0, ctm = null;
+  box.addEventListener('input', function (ev) {
+    if (ev.target.id !== 'csearch') { return; }
+    clearTimeout(ctm);
+    var q = ev.target.value;
+    ctm = setTimeout(function () {
+      fetch('api/allpest/erpx_catalog.php?customers=' + encodeURIComponent(q), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
+        var res = document.getElementById('cres'); if (!res) { return; }
+        res.innerHTML = (j.data || []).length ? (j.data).map(function (c, i) { return '<button type="button" class="ap-btn alt" style="margin:3px 6px 3px 0" data-pick="' + i + '">' + esc(c.name) + (c.email ? ' &middot; ' + esc(c.email) : '') + (c.tin ? ' &middot; TIN ' + esc(c.tin) : '') + '</button>'; }).join('') : '<p class="ap-muted">No match in the saved ERPX list. Sync it from Settings, or type the details below.</p>';
+        res.picks = j.data || [];
+      }).catch(function () {});
+    }, 250);
+  });
+  box.addEventListener('click', function (ev) {
+    var i = ev.target.getAttribute && ev.target.getAttribute('data-pick');
+    if (i === null || i === undefined) { return; }
+    var c = document.getElementById('cres').picks[+i];
+    picked = c.erpx_id;
+    document.getElementById('cemail').value = c.email || '';
+    document.getElementById('ctin').value = c.tin || '';
+    document.getElementById('cres').innerHTML = '<p>Billing <strong>' + esc(c.name) + '</strong> (ERPX ' + esc(c.party_code || c.erpx_id) + '). Save the invoice to apply.</p>';
+  });
   function collect() {
     var lines = [].map.call(box.querySelectorAll('tr[data-line]'), function (tr) {
       return {id: tr.dataset.line, description: tr.querySelector('.d').value, qty: tr.querySelector('.q').value, unit_price: tr.querySelector('.u').value};
     });
-    return {id: cur.id, lines: lines, discount: document.getElementById('disc').value || '0', notes: document.getElementById('notes').value, due_date: document.getElementById('due').value, customer_email: document.getElementById('cemail').value, customer_tin: document.getElementById('ctin').value};
+    return {id: cur.id, lines: lines, discount: document.getElementById('disc').value || '0', notes: document.getElementById('notes').value, due_date: document.getElementById('due').value, customer_email: document.getElementById('cemail').value, customer_tin: document.getElementById('ctin').value, erpx_party_id: picked || ''};
   }
   function act(data, ok) { call(data).then(function (inv) { show(inv); note(ok); loadList(); }).catch(function (e) { note(e.message, true); }); }
   box.addEventListener('click', function (ev) {

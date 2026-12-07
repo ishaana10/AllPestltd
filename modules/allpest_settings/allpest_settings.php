@@ -10,7 +10,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.settings')) {
 $fields = [
     'Company' => [['company_name', 'Company name', 'text'], ['company_address', 'Company address', 'text'], ['company_phone', 'Company phone', 'text'], ['company_email', 'Company email (printed on documents)', 'email'], ['company_website', 'Company website', 'text'], ['treatment_provider_id', 'Treatment provider ID', 'text'], ['staff_email', 'Office email (request notifications)', 'email']],
     'Invoicing (NuvisERPX)' => [['erpx.base_url', 'ERPX address', 'text'], ['erpx.api_key', 'ERPX API key', 'password'], ['erpx.portal_secret', 'Shared secret for the ERPX customer portal link', 'password'], ['erpx.product.general', 'ERPX product code: general fumigation', 'text'],
-        ['erpx.product.perishable', 'ERPX product code: perishable fumigation', 'text'], ['erpx.tax_rate', 'Tax rate (%)', 'text']],
+        ['erpx.product.perishable', 'ERPX product code: perishable fumigation', 'text'], ['erpx.tax_rate', 'Tax rate (%)', 'text'], ['invoice.mode', 'Send invoices to ERPX', 'mode'], ['invoice.auto_email', 'Email the invoice PDF to the customer', 'emailwhen']],
     'Invoice PDF (same layout as NuvisERPX)' => [['invoice.company_tin', 'Company TIN', 'text'], ['invoice.vat_no', 'VAT registration no.', 'text'], ['invoice.currency', 'Currency (e.g. FJD)', 'text'], ['invoice.label_color', 'Invoice colour (e.g. #1e3a8a)', 'text'],
         ['invoice.bank_details', 'How to pay (bank details)', 'text'], ['invoice.footer_notes', 'Footer text', 'text']],
     'Public request form limits' => [['intake_limit_ip', 'Requests per hour from one network address (default 30)', 'text'], ['intake_limit_email', 'Requests per hour for one customer email (default 5)', 'text'], ['intake_limit_portal', 'Requests per hour for one signed-in portal customer (default 20)', 'text']],
@@ -28,12 +28,18 @@ $fields = [
       <label class="ap-field"><span><?php echo htmlspecialchars($label); ?></span>
       <?php if ($type === 'mode'): ?>
         <select data-k="<?php echo $k; ?>"><option value="reviewed">Reviewed by office first</option><option value="auto">Send automatically</option></select>
+      <?php elseif ($type === 'emailwhen'): ?>
+        <select data-k="<?php echo $k; ?>"><option value="0">No, finance sends it</option><option value="generated">As soon as the invoice is generated</option><option value="posted">When it is posted to ERPX</option></select>
       <?php else: ?>
         <input data-k="<?php echo $k; ?>" type="<?php echo $type; ?>" autocomplete="off">
       <?php endif; ?></label>
     <?php endforeach; ?>
   </div>
   <?php endforeach; ?>
+  <div class="ap-card"><h2>ERPX customers and products</h2>
+    <p class="ap-muted">A saved copy of your ERPX customers and product prices. Invoices use it, so billing carries on if ERPX is unreachable. It refreshes when you press the button.</p>
+    <p id="sync-info" class="ap-muted"></p>
+    <button class="ap-btn" id="sync-now" type="button">Sync from ERPX</button></div>
   <div class="ap-card"><h2>Dropdown lists</h2>
     <p class="ap-muted">The choices customers and technicians pick from. A disabled entry disappears from the dropdowns but stays on records already made.</p>
     <label class="ap-field"><span>List</span><select id="lk-kind"><option value="country">Countries</option><option value="movement">Import / export</option><option value="purpose">Commercial / personal</option></select></label>
@@ -53,8 +59,15 @@ $fields = [
   var api = 'api/allpest/settings.php', msg = document.getElementById('msg');
   function say(t, bad) { msg.textContent = t; msg.style.color = bad ? '#b91c1c' : ''; }
   fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
-    document.querySelectorAll('[data-k]').forEach(function (el) { el.value = (j.settings || {})[el.dataset.k] || (el.dataset.k === 'invoice.mode' ? 'reviewed' : ''); });
+    document.querySelectorAll('[data-k]').forEach(function (el) { el.value = (j.settings || {})[el.dataset.k] || (el.dataset.k === 'invoice.mode' ? 'reviewed' : (el.dataset.k === 'invoice.auto_email' ? '0' : '')); });
   }).catch(function () { say('Could not load settings.', true); });
+  var si = document.getElementById('sync-info');
+  function syncInfo(j) { si.textContent = j.last_sync ? 'Last synced ' + j.last_sync + ' UTC: ' + j.customers + ' customers, ' + j.products + ' products.' + (j.last_error ? ' Last attempt failed: ' + j.last_error : '') : 'Not synced yet.' + (j.last_error ? ' ' + j.last_error : ''); }
+  fetch('api/allpest/erpx_catalog.php', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(syncInfo).catch(function () {});
+  document.getElementById('sync-now').onclick = function () {
+    si.textContent = 'Syncing…';
+    fetch('api/allpest/erpx_catalog.php', {method: 'POST', credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) { syncInfo(j); if (j.error) { say('ERPX could not be reached: ' + j.error + '. The saved copy is still in use.', true); } else { say('Synced from ERPX.'); } }).catch(function () { say('Sync failed.', true); });
+  };
   document.querySelectorAll('[data-k]').forEach(function (el) {
     el.addEventListener('change', function () {
       var b = new URLSearchParams({key: el.dataset.k, value: el.value});
