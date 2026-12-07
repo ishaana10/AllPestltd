@@ -607,4 +607,42 @@ final class ApInvoicesTest extends TestCase
         try { ApInvoices::update($this->inv()['id'], ['erpx_party_id' => 999]); } catch (InvalidArgumentException $e) { $threw = true; }
         $this->assertTrue($threw);
     }
+
+    public function testEmailOnGenerationSendsAtOnceEvenWhenFinanceReviewsBeforePosting(): void
+    {
+        ApSettings::set('invoice.auto_email', 'generated');
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('draft', $this->inv()['status'], 'posting to ERPX is still finance\'s call');
+        $this->assertCount(1, $this->sent);
+        $this->assertSame('b@example.com', $this->sent[0]['to']);
+        ApInvoices::verify($this->inv()['id'], 'fin');
+        ApInvoices::post($this->inv()['id'], 'fin');
+        $this->assertCount(1, $this->sent, 'not emailed a second time when it posts');
+    }
+
+    public function testEmailOnGenerationWaitsUntilTheInvoiceIsSendable(): void
+    {
+        ApSettings::set('invoice.auto_email', 'generated');
+        $this->price = '0.00';
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertCount(0, $this->sent, 'never email an unpriced invoice');
+        $this->price = '120.00';
+        $this->db->update('ap_invoice_lines', ['unit_price' => '120.00'], 'invoice_id = ?', [$this->inv()['id']]);
+        ApInvoices::update($this->inv()['id'], ['notes' => 'priced']);
+        ApInvoices::verify($this->inv()['id'], 'fin');
+        ApInvoices::post($this->inv()['id'], 'fin');
+        $this->assertCount(1, $this->sent, 'goes out when it posts instead');
+    }
+
+    public function testEmailOnGenerationWithAutoPostSendsOnceAndPostsToo(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        ApSettings::set('invoice.auto_email', 'generated');
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $this->assertSame('posted', $this->inv()['status']);
+        $this->assertCount(1, $this->sent);
+    }
 }

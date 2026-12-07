@@ -56,6 +56,6 @@ if ($k === 'invoice.mode' && !in_array($v, ['auto', 'reviewed'], true)) { http_r
 if (in_array($k, ['staff_email', 'company_email'], true) && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) { http_response_code(422); echo json_encode(['error' => 'Not a valid email address']); exit; }
 if ($k === 'invoice.label_color' && $v !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Colour is like #1e3a8a']); exit; }
 if ($k === 'erpx.tax_rate' && !preg_match('/^\d{1,3}(\.\d{1,2})?$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Tax rate is a percentage like 15 or 12.5']); exit; }
-if ($k === 'invoice.auto_email' && !in_array($v, ['0', '1'], true)) { http_response_code(422); echo json_encode(['error' => 'Choose yes or no']); exit; }
+if ($k === 'invoice.auto_email' && !in_array($v, ['0', '1', 'generated', 'posted'], true)) { http_response_code(422); echo json_encode(['error' => 'Choose when to email']); exit; }
 ApSettings::set($k, $v);
 echo json_encode(['ok' => true]);

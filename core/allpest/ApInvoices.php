@@ -136,6 +136,7 @@ final class ApInvoices
         foreach ($lines as $l) { $db->insert('ap_invoice_lines', $l); }
         ApAudit::request('invoice.drafted', $requestId, ['invoice_id' => $id]);
         self::autoPost($id);
+        self::autoEmail($id, 'generated');
     }
 
     /**
@@ -156,13 +157,21 @@ final class ApInvoices
         }
     }
 
-    /** "Email the customer when posted" (setting invoice.auto_email): once per invoice; a failed email never undoes the posting. */
-    private static function autoEmail(array $inv): void
+    /**
+     * Setting invoice.auto_email: off ('0'), 'posted' ('1') = when it posts to ERPX, or 'generated' = as soon as the invoice is made
+     * (and, if it was not sendable then, when it posts). Once per invoice; a failed email never undoes anything.
+     * @param string $moment 'generated' or 'posted': the event that just happened
+     */
+    private static function autoEmail(string $invoiceId, string $moment): void
     {
-        if (ApSettings::get('invoice.auto_email', '0') !== '1' || !empty($inv['sent_at'])) { return; }
+        $mode = (string)ApSettings::get('invoice.auto_email', '0');
+        $wanted = $mode === 'generated' || ($moment === 'posted' && in_array($mode, ['1', 'posted'], true));
+        $inv = ApDb::get()->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
+        if (!$wanted || !$inv || !empty($inv['sent_at'])) { return; }
         try {
-            self::sendToCustomer((string)$inv['id'], 'system');
+            self::sendToCustomer($invoiceId, 'system');
         } catch (Throwable $e) {
+            // An unpriced invoice or a missing email is simply not sendable yet; it is retried when it posts.
             ApAudit::request('invoice.email_failed', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'reason' => substr($e->getMessage(), 0, 200)]);
         }
     }
@@ -377,7 +386,7 @@ final class ApInvoices
             $erpx = self::send($inv);
             $db->update('ap_invoices', ['status' => 'posted', 'erpx_invoice_id' => $erpx['id'], 'erpx_invoice_no' => $erpx['invoice_no'], 'posted_at' => $now, 'last_error' => null, 'next_attempt_at' => null, 'updated_at' => $now], 'id = ?', [$invoiceId]);
             ApAudit::request('invoice.posted', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'erpx_invoice_no' => $erpx['invoice_no']]);
-            self::autoEmail($inv);
+            self::autoEmail($invoiceId, 'posted');
         } catch (Throwable $e) {
             $attempts = (int)$inv['attempts'] + 1;
             $delay = min(21600, 60 * (2 ** ($attempts - 1)));
