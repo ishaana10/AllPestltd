@@ -76,6 +76,16 @@ final class ApScreensTest extends TestCase
         $this->assertStringContainsString("['4', '6', '8', '10']", $api, 'only the offered numbers are saved');
     }
 
+    public function testTheViewerZoomsPdfsToo(): void
+    {
+        $v = (string)file_get_contents($this->root . '/assets/js/nu-doc-viewer.js');
+        $this->assertStringContainsString('PDF_STEPS', $v, 'a ladder of zoom levels for PDFs');
+        $this->assertMatchesRegularExpression('/function zoom\(f\)\s*\{\s*if \(!state\) return;\s*if \(state\.kind === .pdf.\)/', $v, 'the zoom buttons and + / - keys work on a PDF');
+        $this->assertStringContainsString("'#toolbar=0&navpanes=0&zoom='", $v, 'zoom is passed to the PDF viewer');
+        $this->assertStringContainsString("['zin', 'zout', 'zt'].forEach", $v, 'the buttons are shown for a PDF');
+        $this->assertStringContainsString('nuv-zoomtxt', $v, 'the current level is shown');
+    }
+
     public function testReadingSetsAreQueuedWithAClientUuidAndSentInOrder(): void
     {
         $q = (string)file_get_contents($this->root . '/assets/js/allpest/queue.js');

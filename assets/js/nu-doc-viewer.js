@@ -16,6 +16,8 @@
   var MAX_TEXT = 1024 * 1024, MAX_ENTRY = 40 * 1024 * 1024, MAX_ROWS = 1000, MAX_COLS = 60;
   var IMG = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' };
   var TEXT = ['txt', 'log', 'md', 'json', 'xml', 'ini', 'yml', 'yaml', 'sql'];
+  var PDF_STEPS = [50, 75, 0, 125, 150, 200, 300, 400];   // % zoom for a PDF; 0 = fit to the window (where it starts)
+  var PDF_FIT = 2;
   var state = null;   // { dlg, items, index, url, token, zoom, rot }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; }
@@ -263,7 +265,8 @@
     var zin = btn('+', 'Zoom in', function () { zoom(1.25); }), zout = btn('−', 'Zoom out', function () { zoom(0.8); }), rot = btn('⟳', 'Rotate', function () { state.rot = (state.rot + 90) % 360; applyImg(); });
     var dl = btn('Download', 'Download this file', download), x = btn('✕', 'Close (Esc)', close);
     dl.classList.add('nuv-dl'); x.classList.add('nuv-x');
-    [prev, next, zout, zin, rot, dl, x].forEach(function (b) { tools.appendChild(b); });
+    var zt = el('span', 'nuv-zoomtxt'); zt.style.display = 'none';
+    [prev, next, zout, zt, zin, rot, dl, x].forEach(function (b) { tools.appendChild(b); });
     bar.appendChild(left); bar.appendChild(tools);
     var stage = el('div', 'nuv-stage'); stage.tabIndex = 0;
     dlg.appendChild(bar); dlg.appendChild(stage);
@@ -277,10 +280,19 @@
     // wheel zoom on images
     stage.addEventListener('wheel', function (e) { if (state && state.kind === 'image' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 0.87); } }, { passive: false });
     document.body.appendChild(dlg);
-    return { dlg: dlg, name: title.firstChild, sub: sub, stage: stage, prev: prev, next: next, zin: zin, zout: zout, rot: rot, dl: dl };
+    return { dlg: dlg, name: title.firstChild, sub: sub, stage: stage, prev: prev, next: next, zin: zin, zout: zout, zt: zt, rot: rot, dl: dl };
   }
 
-  function zoom(f) { if (!state || state.kind !== 'image') return; state.zoom = Math.max(0.1, Math.min(8, state.zoom * f)); applyImg(); }
+  function showPdf() {
+    var s = state; if (!s || !s.pdfUrl || !s.pdfFrame) return;
+    var lvl = PDF_STEPS[s.pdfIdx], nf = el('iframe', 'nuv-pdf'); nf.title = s.pdfFrame.title;
+    nf.src = s.pdfUrl + (lvl ? '#toolbar=0&navpanes=0&zoom=' + lvl : '#toolbar=0&navpanes=0');   // the browser's PDF viewer reads zoom from the address; a fresh frame applies it reliably
+    s.pdfFrame.replaceWith(nf); s.pdfFrame = nf; s.ui.zt.textContent = lvl ? lvl + '%' : 'Fit';
+  }
+  function zoom(f) {
+    if (!state) return;
+    if (state.kind === 'pdf') { state.pdfIdx = Math.max(0, Math.min(PDF_STEPS.length - 1, state.pdfIdx + (f > 1 ? 1 : -1))); showPdf(); return; }
+    if (state.kind !== 'image') return; state.zoom = Math.max(0.1, Math.min(8, state.zoom * f)); applyImg(); }
   function applyImg() { var i = state && state.img; if (!i) return; i.style.transform = 'rotate(' + state.rot + 'deg) scale(' + state.zoom + ')'; }
   function revokeAll() { if (!state) return; (state.urls || []).forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); state.urls = []; }
   function cleanup() { if (!state) return; revokeAll(); state.ui.stage.replaceChildren(); state.ui.dlg.remove(); state = null; }
@@ -295,11 +307,11 @@
 
   async function load() {
     var s = state, ui = s.ui, spec = s.items[s.index], token = ++s.token;
-    revokeAll(); s.img = null; s.zoom = 1; s.rot = 0; s.kind = 'other';
+    revokeAll(); s.img = null; s.zoom = 1; s.rot = 0; s.kind = 'other'; s.pdfUrl = null; s.pdfFrame = null; s.pdfIdx = PDF_FIT;
     ui.prev.style.display = ui.next.style.display = s.items.length > 1 ? '' : 'none';
     ui.name.textContent = spec.title || spec.name || 'Loading…'; ui.sub.textContent = s.items.length > 1 ? (s.index + 1) + ' of ' + s.items.length : '';
     var loading = el('div', 'nuv-msg'); loading.appendChild(el('div', 'nuv-spin')); loading.appendChild(el('p', null, 'Opening…')); ui.stage.replaceChildren(loading);
-    ['zin', 'zout', 'rot'].forEach(function (k) { ui[k].style.display = 'none'; });
+    ['zin', 'zout', 'rot', 'zt'].forEach(function (k) { ui[k].style.display = 'none'; });
     try {
       var meta = await (await fetch(q(spec, ['meta=1']), { credentials: 'same-origin' })).json().catch(function () { return null; });
       if (token !== s.token) return;
@@ -320,6 +332,7 @@
           img.addEventListener('error', function () { message('This image could not be displayed.', true); });
         } else {
           var fr = el('iframe', 'nuv-pdf'); fr.title = meta.name; fr.src = url + '#toolbar=0&navpanes=0'; stage.className = 'nuv-body nuv-flush'; stage.appendChild(fr);
+          s.pdfUrl = url; s.pdfFrame = fr; ['zin', 'zout', 'zt'].forEach(function (k) { ui[k].style.display = ''; }); ui.zt.textContent = 'Fit';
         }
       } else if (kind === 'docx' || kind === 'xlsx') {
         var buf = await res.arrayBuffer(); if (token !== s.token) return;
