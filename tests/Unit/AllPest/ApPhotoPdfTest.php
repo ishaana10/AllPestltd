@@ -79,11 +79,12 @@ final class ApPhotoPdfTest extends TestCase
         }
     }
 
-    public function testSixAndFourToAPageAndTheDefaultIsEight(): void
+    public function testSixAndFourToAPageAndTheDefaultIsTen(): void
     {
         $ids = [];
         for ($i = 0; $i < 13; $i++) { $ids[] = $this->photo(1600, 1200); }
-        $this->assertSame(2, ApPhotoPdf::build($ids, 'builtin')['pages'], 'the default is 8 a page: 13 photos make 2 pages');
+        $this->assertSame(2, ApPhotoPdf::build($ids, 'builtin')['pages'], 'the default is 10 a page: 13 photos make 2 pages');
+        $this->assertSame(1, ApPhotoPdf::build(array_slice($ids, 0, 10), 'builtin')['pages'], 'ten photos fit one page by default');
         $r = ApPhotoPdf::build($ids, 'builtin', 6);
         $this->assertSame(3, $r['pages'], '13 photos at 6 a page');
         $this->assertSame(13, $r['photos']);
@@ -134,16 +135,18 @@ final class ApPhotoPdfTest extends TestCase
         $this->assertLessThan(strlen(ApPhotoPdf::build($tall, 'builtin', 8)['bytes']), strlen($t['bytes']), 'ten to a page is smaller than eight');
     }
 
-    public function testThePerPageChoiceComesFromTheSettingAndFallsBackToEight(): void
+    public function testThePerPageChoiceComesFromTheSettingAndFallsBackToTen(): void
     {
-        $this->assertSame(8, ApPhotoPdf::configured(), 'nothing saved: eight');
-        ApSettings::set('photos.per_page', '10');
-        $this->assertSame(10, ApPhotoPdf::configured());
+        $this->assertSame(10, ApPhotoPdf::configured(), 'nothing saved: ten');
+        ApSettings::set('photos.per_page', '6');
+        $this->assertSame(6, ApPhotoPdf::configured());
         ApSettings::set('photos.per_page', '7');
-        $this->assertSame(8, ApPhotoPdf::configured(), 'a value that is not on offer is ignored');
-        $this->assertSame(6, ApPhotoPdf::choose('6'), 'a choice made at upload time wins');
-        $this->assertSame(8, ApPhotoPdf::choose(''), 'no choice: the setting');
-        $this->assertSame(8, ApPhotoPdf::choose('3'), 'not on offer: the setting');
+        $this->assertSame(10, ApPhotoPdf::configured(), 'a value that is not on offer is ignored');
+        $this->assertSame(8, ApPhotoPdf::choose('8'), 'a choice made at upload time wins');
+        $this->assertSame(10, ApPhotoPdf::choose(''), 'no choice: the setting (not valid, so ten)');
+        ApSettings::set('photos.per_page', '6');
+        $this->assertSame(6, ApPhotoPdf::choose(''), 'no choice: the setting');
+        $this->assertSame(6, ApPhotoPdf::choose('3'), 'not on offer: the setting');
         $this->assertSame([4, 6, 8, 10], ApPhotoPdf::CHOICES);
     }
 

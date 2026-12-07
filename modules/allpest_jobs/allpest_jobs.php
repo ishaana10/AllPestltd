@@ -8,8 +8,8 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
 }
-$perPageNow = 8;
-try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; } $perPageNow = ApPhotoPdf::configured(); } catch (Throwable $e) { $perPageNow = 8; }
+$perPageNow = 10;
+try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; } $perPageNow = ApPhotoPdf::configured(); } catch (Throwable $e) { $perPageNow = 10; }
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
