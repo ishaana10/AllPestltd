@@ -137,9 +137,10 @@
     try {
       if (mode === 'popup') { openPopup(code); return; }
       if (window.NuApp) {
+        // loadModule opens a studio module (the All Pest pages) and falls back to browsing a form of that code
+        if (typeof NuApp.loadModule === 'function') { NuApp.loadModule(code); return; }
         if (typeof NuApp._browseInline === 'function') { NuApp._browseInline(code); return; }
         if (typeof NuApp.openForm === 'function') { NuApp.openForm(code); return; }
-        if (typeof NuApp.loadModule === 'function') { NuApp.loadModule(code); return; }
       }
       window.location.href = '?form=' + encodeURIComponent(code);
     } catch (e) { console.error('[NuWidgets drill]', e); }

@@ -237,4 +237,11 @@ final class ApDashboardTest extends TestCase
         $this->assertSame('SELECT 7 AS value', $dev['sql'], 'a changed query is a developer edit and is left alone');
         $this->assertFalse(isset($dev['link_module']));
     }
+
+    public function testDrillOpensModulesBeforeFallingBackToFormBrowsing(): void
+    {
+        $js = (string)file_get_contents(dirname(__DIR__, 3) . '/assets/js/nu-widgets.js');
+        $this->assertTrue(strpos($js, "NuApp.loadModule(code)") < strpos($js, "NuApp._browseInline(code)"), 'a module code such as allpest_records is not a form');
+        $this->assertTrue(str_contains($js, 'NuDrillParams'));
+    }
 }
