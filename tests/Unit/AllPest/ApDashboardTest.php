@@ -4,7 +4,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApForms', 'ApDashboard'] as $c) {
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApForms', 'ApDashboard', 'ApRecords'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 require_once dirname(__DIR__, 3) . '/core/WidgetSql.php';
@@ -132,5 +132,109 @@ final class ApDashboardTest extends TestCase
         $this->assertFalse(is_file($root . '/api/allpest/reports.php'));
         $js = (string)file_get_contents($root . '/assets/js/nu-widgets.js');
         $this->assertTrue(str_contains($js, 'cfg.series') && str_contains($js, 'stacked'), 'the chart renderer draws multi-series stacked bars');
+    }
+
+    private function tile(string $key): array
+    {
+        foreach (ApDashboard::widgets() as $w) { if ($w['key'] === 'allpest.' . $key) { return $w; } }
+        $this->fail("no tile $key");
+    }
+
+    private function renderTile(string $key): string
+    {
+        $w = $this->tile($key);
+        $def = NuWidgetRegistry::get('stat');
+        return ($def['render'])(['widget_icon' => $w['icon']], $w['config'], ['db' => $this->db, 'userId' => 'u', 'role' => 'ap_admin']);
+    }
+
+    public function testLinkAttrsCarryDrillParameters(): void
+    {
+        $a = NuWidgetRegistry::linkAttrs(['module' => 'allpest_records', 'mode' => 'inline', 'params' => 'view=failed']);
+        $this->assertStringContainsString('data-nu-drill="allpest_records"', $a);
+        $this->assertStringContainsString('data-nu-params="view=failed"', $a);
+        $bad = NuWidgetRegistry::linkAttrs(['module' => 'allpest_records', 'params' => 'view=failed"><script>']);
+        $this->assertStringNotContainsString('<script', $bad);
+        $this->assertStringNotContainsString('data-nu-params', $bad);
+    }
+
+    public function testFailedAndPendingTilesOpenTheMatchingRecords(): void
+    {
+        foreach (['failed' => 'failed', 'rofs_open' => 'open', 'cert_emails' => 'cert_email'] as $key => $view) {
+            $c = $this->tile($key)['config'];
+            $this->assertSame('allpest_records', $c['link_module'], $key);
+            $this->assertSame('view=' . $view, $c['link_params'], $key);
+        }
+        $this->assertSame('allpest_invoices', $this->tile('invoices_draft')['config']['link_module']);
+        $this->assertSame('allpest_certificates', $this->tile('certs')['config']['link_module']);
+    }
+
+    public function testTilesAgreeWithTheRecordsTheyOpen(): void
+    {
+        $this->seedData();
+        $now = date('Y-m-d H:i:s');
+        $rid = $this->db->fetchOne('SELECT id FROM ap_requests')['id'];
+        $tid = ApId::uuid(); $con = ApId::uuid(); $tc = ApId::uuid();
+        $this->db->insert('ap_treatments', ['id' => $tid, 'request_id' => $rid, 'rof_type' => 'general', 'status' => 'closed', 'rof_no' => 'AP-1-2', 'closed_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+        $this->db->insert('ap_consignments', ['id' => $con, 'request_id' => $rid, 'container_no' => 'MSKU2', 'created_at' => $now]);
+        $this->db->insert('ap_treatment_containers', ['id' => $tc, 'treatment_id' => $tid, 'consignment_id' => $con, 'result' => 'fail']);
+        $this->db->exec("UPDATE ap_certificates SET email_pending = 1");
+        $counts = ApRecords::counts(90);
+        foreach (['failed' => 'failed', 'rofs_open' => 'open', 'cert_emails' => 'cert_email'] as $key => $view) {
+            $v = $this->db->fetchAll(NuWidgetSql::substitute($this->tile($key)['config']['sql'], 'u', 'r'))[0]['value'];
+            $this->assertEquals($v, $counts[$view], "$key tile equals the $view list");
+        }
+        $this->assertSame(1, $counts['failed']);
+    }
+
+    public function testStatCardIsCommercialGrade(): void
+    {
+        $this->seedData();
+        $html = $this->renderTile('failed');
+        $this->assertStringContainsString('data-nu-drill="allpest_records"', $html);
+        $this->assertStringContainsString('data-nu-params="view=failed"', $html);
+        $this->assertStringContainsString('nu-wg-stat-cta', $html, 'a visible call to action');
+        $this->assertStringContainsString('All clear', $html, 'zero failures reads as good news');
+        $money = $this->renderTile('invoices_unposted');
+        $this->assertStringContainsString('FJD', $money, 'money tiles carry the currency');
+        $pct = $this->renderTile('pass_rate');
+        $this->assertStringContainsString('%', $pct);
+        $kg = $this->renderTile('mb_used');
+        $this->assertStringContainsString('kg', $kg);
+    }
+
+    public function testDeltaVersusThePreviousPeriod(): void
+    {
+        $def = NuWidgetRegistry::get('stat');
+        $r = static fn (string $cur, string $prev, array $x = []) => ($def['render'])([], ['sql' => "SELECT $cur AS value", 'prev_sql' => "SELECT $prev AS value"] + $x, ['db' => null, 'userId' => 'u', 'role' => 'r']);
+        $this->db->exec('SELECT 1');
+        $GLOBALS['__d'] = 1;
+        $up = ($def['render'])([], ['sql' => 'SELECT 12 AS value', 'prev_sql' => 'SELECT 10 AS value'], ['db' => $this->db, 'userId' => 'u', 'role' => 'r']);
+        $this->assertStringContainsString('20%', $up);
+        $this->assertStringContainsString('is-up', $up);
+        $dnBad = ($def['render'])([], ['sql' => 'SELECT 5 AS value', 'prev_sql' => 'SELECT 10 AS value'], ['db' => $this->db, 'userId' => 'u', 'role' => 'r']);
+        $this->assertStringContainsString('50%', $dnBad);
+        $this->assertStringContainsString('is-down', $dnBad);
+        $failUp = ($def['render'])([], ['sql' => 'SELECT 4 AS value', 'prev_sql' => 'SELECT 2 AS value', 'good_when' => 'down'], ['db' => $this->db, 'userId' => 'u', 'role' => 'r']);
+        $this->assertStringContainsString('is-bad', $failUp, 'more failures is bad');
+        $none = ($def['render'])([], ['sql' => 'SELECT 3 AS value', 'prev_sql' => 'SELECT 0 AS value'], ['db' => $this->db, 'userId' => 'u', 'role' => 'r']);
+        $this->assertStringContainsString('New', $none);
+        $this->assertStringNotContainsString('INF', $none);
+    }
+
+    public function testProvisionUpgradesUntouchedTilesButNeverADevelopersEdit(): void
+    {
+        ApDashboard::provision($this->db, 1);
+        // an old install: the failed tile has the original query and no link; the open tile was edited by a developer
+        $old = json_encode(['sql' => $this->tile('failed')['config']['sql'], 'color' => 'success', 'warn_at' => 1, 'error_at' => 5]);
+        $this->db->update('nu_dashboard_widgets', ['widget_config' => $old], "widget_key = 'allpest.failed' AND widget_role = 'ap_admin'");
+        $this->db->exec("UPDATE nu_dashboard_widgets SET widget_config = '{\"sql\":\"SELECT 7 AS value\"}' WHERE widget_key = 'allpest.rofs_open' AND widget_role = 'ap_admin'");
+        ApDashboard::provision($this->db, 1);
+        $cfg = json_decode($this->db->fetchOne("SELECT widget_config FROM nu_dashboard_widgets WHERE widget_key = 'allpest.failed' AND widget_role = 'ap_admin'")['widget_config'], true);
+        $this->assertSame('allpest_records', $cfg['link_module'] ?? null);
+        $this->assertSame('view=failed', $cfg['link_params'] ?? null);
+        $this->assertSame(5, $cfg['error_at'], "the developer's own threshold is kept");
+        $dev = json_decode($this->db->fetchOne("SELECT widget_config FROM nu_dashboard_widgets WHERE widget_key = 'allpest.rofs_open' AND widget_role = 'ap_admin'")['widget_config'], true);
+        $this->assertSame('SELECT 7 AS value', $dev['sql'], 'a changed query is a developer edit and is left alone');
+        $this->assertFalse(isset($dev['link_module']));
     }
 }

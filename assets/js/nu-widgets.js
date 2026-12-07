@@ -124,8 +124,16 @@
     document.body.appendChild(ov);
   }
 
-  function drill(code, mode) {
+  // "view=failed&x=1" -> {view:'failed', x:'1'}; the opened module reads window.NuDrillParams once and clears it.
+  function parseParams(str) {
+    var o = {};
+    String(str || '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) { o[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); } });
+    return o;
+  }
+
+  function drill(code, mode, params) {
     if (!code) return;
+    window.NuDrillParams = params ? parseParams(params) : null;
     try {
       if (mode === 'popup') { openPopup(code); return; }
       if (window.NuApp) {
@@ -190,10 +198,19 @@
         return;
       }
       var d = e.target.closest('.nu-wg [data-nu-drill]');
+      if (!d) {
+        // a KPI card with a drill-down opens it from anywhere on the card, not just the small arrow
+        var kc = e.target.closest('.nu-wg-card');
+        d = kc && kc.querySelector('.nu-wg-stat.is-link [data-nu-drill]');
+        if (d && e.target.closest('button, a, input, select')) d = null;
+      }
       if (d) {
         e.preventDefault();
-        drill(d.getAttribute('data-nu-drill'), d.getAttribute('data-nu-mode'));
+        drill(d.getAttribute('data-nu-drill'), d.getAttribute('data-nu-mode'), d.getAttribute('data-nu-params'));
       }
+    });
+    document.addEventListener('keydown', function (e) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.nu-wg-stat-cta[data-nu-drill]')) { e.preventDefault(); e.target.click(); }
     });
   }
 
