@@ -19,6 +19,7 @@ class NuWidgetSql {
             '{{days_ago_7}}'    => date('Y-m-d', strtotime('-7 days')),
             '{{days_ago_30}}'   => date('Y-m-d', strtotime('-30 days')),
             '{{days_ago_90}}'   => date('Y-m-d', strtotime('-90 days')),
+            '{{days_ago_180}}'  => date('Y-m-d', strtotime('-180 days')),
             '{{days_ago_365}}'  => date('Y-m-d', strtotime('-365 days')),
             '{{days_ahead_30}}' => date('Y-m-d', strtotime('+30 days')),
         ]);
@@ -28,7 +29,7 @@ class NuWidgetSql {
      * @return array<int,array> rows; empty when the SQL is not a single SELECT
      * @throws RuntimeException with the database message when the query fails
      */
-    public static function run(NuDatabase $db, string $sql, int|string $userId, string $role): array {
+    public static function run(object $db, string $sql, int|string $userId, string $role): array {
         $sql = rtrim(trim(self::substitute($sql, $userId, $role)), "; \t\r\n");
         if (!preg_match('/^SELECT\b/i', $sql) || self::hasExtraStatement($sql)) {
             return [];

@@ -196,7 +196,9 @@ class NuWidgetRegistry {
         $mod = trim((string)($item['module'] ?? ''));
         if ($mod !== '') {
             $mode = (($item['mode'] ?? 'inline') === 'popup') ? 'popup' : 'inline';
-            return 'data-nu-drill="' . self::esc($mod) . '" data-nu-mode="' . $mode . '"';
+            $params = trim((string)($item['params'] ?? ''));
+            $p = preg_match('/^[A-Za-z0-9_.\-]+=[A-Za-z0-9_.\-]*(&[A-Za-z0-9_.\-]+=[A-Za-z0-9_.\-]*)*$/', $params) ? ' data-nu-params="' . $params . '"' : '';
+            return 'data-nu-drill="' . self::esc($mod) . '" data-nu-mode="' . $mode . '"' . $p;
         }
         $url = self::safeUrl((string)($item['url'] ?? ''));
         return $url !== '' ? 'href="' . self::esc($url) . '" target="_blank" rel="noopener noreferrer"' : '';
