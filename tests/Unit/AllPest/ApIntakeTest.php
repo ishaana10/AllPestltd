@@ -65,6 +65,13 @@ final class ApIntakeTest extends TestCase
         return ['name' => 'bol.jpg', 'tmp_name' => $p, 'error' => 0, 'size' => strlen($b)];
     }
 
+    private function pdfFile(string $name = 'quote.pdf'): array
+    {
+        $b = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+        $p = tempnam(sys_get_temp_dir(), 'apb'); file_put_contents($p, $b); $this->tmp[] = $p;
+        return ['name' => $name, 'tmp_name' => $p, 'error' => 0, 'size' => strlen($b)];
+    }
+
     private function textFile(): array
     {
         $p = tempnam(sys_get_temp_dir(), 'apb'); file_put_contents($p, 'not an image'); $this->tmp[] = $p;
@@ -97,6 +104,39 @@ final class ApIntakeTest extends TestCase
         $f = $this->db->fetchOne('SELECT * FROM ap_files WHERE id = ?', [$req['photos_pdf_file_id']]);
         $this->assertSame('application/pdf', $f['mime']);
         $this->assertSame(1, $this->count('ap_files'), 'only the PDF is kept, not the separate photos');
+    }
+
+    public function testAPdfInThePhotosFieldIsKept(): void
+    {
+        $r = ApRequests::submitPublic($this->input(), [], '1.1.1.1', [$this->pdfFile('survey.pdf')]);
+        $req = $this->db->fetchOne('SELECT photos_pdf_file_id, extra_pdf_ids FROM ap_requests WHERE id = ?', [$r['request_id']]);
+        $f = $this->db->fetchOne('SELECT mime, original_name FROM ap_files WHERE id = ?', [$req['photos_pdf_file_id']]);
+        $this->assertSame('application/pdf', $f['mime']);
+        $this->assertSame('survey.pdf', $f['original_name'], 'the customer\'s own PDF, under its own name');
+        $this->assertEmpty($req['extra_pdf_ids']);
+        $this->assertSame(1, $this->count('ap_files'));
+    }
+
+    public function testPhotosAndPdfsTogetherGiveOnePhotoPdfAndTheCustomersPdfsBeside(): void
+    {
+        $r = ApRequests::submitPublic($this->input(), [], '1.1.1.1', [$this->jpegFile(), $this->pdfFile('a.pdf'), $this->jpegFile(), $this->pdfFile('b.pdf')]);
+        $req = $this->db->fetchOne('SELECT photos_pdf_file_id, extra_pdf_ids FROM ap_requests WHERE id = ?', [$r['request_id']]);
+        $primary = $this->db->fetchOne('SELECT original_name FROM ap_files WHERE id = ?', [$req['photos_pdf_file_id']]);
+        $this->assertStringStartsWith('Photos ', $primary['original_name'], 'the photos are combined into one PDF');
+        $extra = json_decode((string)$req['extra_pdf_ids'], true);
+        $this->assertCount(2, $extra);
+        $this->assertSame(['a.pdf', 'b.pdf'], array_map(fn ($id) => $this->db->fetchOne('SELECT original_name FROM ap_files WHERE id = ?', [$id])['original_name'], $extra));
+        $this->assertSame(3, $this->count('ap_files'), 'the photo PDF and the two customer PDFs; the loose photos are gone');
+    }
+
+    public function testSeveralPdfsAloneFirstIsPrimaryTheRestAreExtra(): void
+    {
+        $r = ApRequests::submitPublic($this->input(), [], '1.1.1.1', [$this->pdfFile('one.pdf'), $this->pdfFile('two.pdf')]);
+        $req = $this->db->fetchOne('SELECT photos_pdf_file_id, extra_pdf_ids FROM ap_requests WHERE id = ?', [$r['request_id']]);
+        $this->assertSame('one.pdf', $this->db->fetchOne('SELECT original_name FROM ap_files WHERE id = ?', [$req['photos_pdf_file_id']])['original_name']);
+        $extra = json_decode((string)$req['extra_pdf_ids'], true);
+        $this->assertCount(1, $extra);
+        $this->assertSame('two.pdf', $this->db->fetchOne('SELECT original_name FROM ap_files WHERE id = ?', [$extra[0]])['original_name']);
     }
 
     public function testABadPhotoRejectsTheWholeRequestAndLeavesNothingBehind(): void

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ApUploads.php';
+require_once __DIR__ . '/ApPdfCompress.php';
 
 /**
  * Many photos in, one compressed PDF out. The photos are files already stored by ApUploads (JPEG, long edge <= 1600 px, EXIF stripped).
@@ -20,15 +21,10 @@ final class ApPhotoPdf
     private const CELL_PX_EIGHT = 560;
     private const CELL_PX_TEN = 480;
 
-    /** @var (callable(string):?string)|null null = use the real gs binary when there is one */
-    private static $gs = null;
-    private static bool $gsOverridden = false;
-
     /** Replace the Ghostscript step (tests). null restores the real one. @param (callable(string):?string)|null $fn */
     public static function setGhostscript(?callable $fn): void
     {
-        self::$gs = $fn;
-        self::$gsOverridden = $fn !== null;
+        ApPdfCompress::setRunner($fn);
     }
 
     /**
@@ -216,24 +212,5 @@ final class ApPhotoPdf
     }
 
     /** @return string|null the squeezed PDF, or null when Ghostscript is not available */
-    private static function ghostscript(string $pdf): ?string
-    {
-        if (self::$gsOverridden) { return (self::$gs)($pdf); }
-        if (!function_exists('proc_open') || in_array('proc_open', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true)) { return null; }
-        $bin = null;
-        foreach (['/usr/bin/gs', '/usr/local/bin/gs', '/bin/gs'] as $c) { if (is_executable($c)) { $bin = $c; break; } }
-        if ($bin === null) { return null; }
-        $in = tempnam(sys_get_temp_dir(), 'appdf'); $out = $in . '.out.pdf';
-        try {
-            file_put_contents($in, $pdf);
-            $cmd = [$bin, '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.4', '-dPDFSETTINGS=/ebook', '-dNOPAUSE', '-dQUIET', '-dBATCH', '-sOutputFile=' . $out, $in];
-            $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            if (!is_resource($proc)) { return null; }
-            stream_get_contents($pipes[1]); stream_get_contents($pipes[2]);
-            if (proc_close($proc) !== 0 || !is_file($out)) { return null; }
-            return (string)file_get_contents($out);
-        } finally {
-            @unlink($in); @unlink($out);
-        }
-    }
+    private static function ghostscript(string $pdf): ?string { return ApPdfCompress::run($pdf); }
 }

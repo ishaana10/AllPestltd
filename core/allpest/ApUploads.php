@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ApId.php';
+require_once __DIR__ . '/ApPdfCompress.php';
 
 class ApUploadRejected extends RuntimeException
 {
@@ -9,7 +10,7 @@ class ApUploadRejected extends RuntimeException
 
 /**
  * Compressed, content-checked uploads. Images become JPEG (long edge <= 1600 px, quality 75, EXIF stripped after
- * orientation is applied); PDFs are stored as-is. Files live in the protected uploads folder under random names
+ * orientation is applied); PDFs are squeezed with Ghostscript when that helps (else stored as-is). Files live in the protected uploads folder under random names
  * and are only ever served through an authenticated endpoint.
  */
 final class ApUploads
@@ -54,7 +55,7 @@ final class ApUploads
         }
         $raw = (string)file_get_contents($tmp);
         if ($kind === 'pdf') {
-            $bytes = $raw;
+            $bytes = ApPdfCompress::shrink($raw);   // smaller when Ghostscript can do it safely, otherwise as uploaded
             $ext = 'pdf';
             $mime = 'application/pdf';
         } else {

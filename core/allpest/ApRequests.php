@@ -120,17 +120,25 @@ final class ApRequests
                 ]);
             }
             if ($photos) {
-                $photoIds = [];
+                // Pictures are combined into one small PDF. A PDF the customer sends instead is kept as it is (made smaller where possible).
+                $photoIds = []; $pdfIds = [];
                 foreach ($photos as $n => $ph) {
-                    try { $f = ApUploads::store($ph, 'request_photo', $ip, 'public-form'); } catch (ApUploadRejected $e) { throw new ApIntakeRejected('Photo ' . ($n + 1) . ': ' . $e->getMessage()); }
-                    $stored[] = $f['file_id']; $photoIds[] = $f['file_id'];
+                    $isPdf = self::looksLikePdf((string)($ph['tmp_name'] ?? ''));
+                    try { $f = ApUploads::store($ph, 'request_photo', $ip, 'public-form'); } catch (ApUploadRejected $e) { throw new ApIntakeRejected(($isPdf ? 'File ' : 'Photo ') . ($n + 1) . ': ' . $e->getMessage()); }
+                    $stored[] = $f['file_id'];
+                    if ($isPdf) { $pdfIds[] = $f['file_id']; } else { $photoIds[] = $f['file_id']; }
                 }
-                try { $pdf = ApPhotoPdf::storePdf($photoIds, 'Photos ' . $reference . '.pdf', 'photo_pdf', $ip, 'public-form'); }
-                catch (InvalidArgumentException $e) { throw new ApIntakeRejected('Photos: ' . $e->getMessage()); }
-                $stored[] = $pdf['file_id'];
-                $db->update('ap_requests', ['photos_pdf_file_id' => $pdf['file_id']], 'id = ?', [$requestId]);
-                foreach ($photoIds as $pid) { ApUploads::remove($pid); }   // the PDF holds them; keep only that on disk
-                $stored = array_values(array_diff($stored, $photoIds));
+                $all = [];
+                if ($photoIds) {
+                    try { $pdf = ApPhotoPdf::storePdf($photoIds, 'Photos ' . $reference . '.pdf', 'photo_pdf', $ip, 'public-form'); }
+                    catch (InvalidArgumentException $e) { throw new ApIntakeRejected('Photos: ' . $e->getMessage()); }
+                    $stored[] = $pdf['file_id'];
+                    $all[] = $pdf['file_id'];
+                    foreach ($photoIds as $pid) { ApUploads::remove($pid); }   // the PDF holds them; keep only that on disk
+                    $stored = array_values(array_diff($stored, $photoIds));
+                }
+                $all = array_merge($all, $pdfIds);
+                $db->update('ap_requests', ['photos_pdf_file_id' => $all[0], 'extra_pdf_ids' => count($all) > 1 ? json_encode(array_slice($all, 1)) : null], 'id = ?', [$requestId]);
             }
             $db->commit();
         } catch (Throwable $e) {
@@ -437,6 +445,13 @@ final class ApRequests
         if (!$set) { return; }
         $db->update('ap_consignments', $set, 'id = ?', [$consignmentId]);
         ApAudit::request('request.container_edited', (string)$db->fetchOne('SELECT request_id FROM ap_consignments WHERE id = ?', [$consignmentId])['request_id'], ['consignment' => $consignmentId, 'fields' => array_keys($set), 'by' => $userId]);
+    }
+
+    private static function looksLikePdf(string $tmp): bool
+    {
+        if ($tmp === '' || !is_file($tmp)) { return false; }
+        $h = @file_get_contents($tmp, false, null, 0, 5);
+        return $h !== false && $h === '%PDF-';
     }
 
     private static function clip($v, int $n): string

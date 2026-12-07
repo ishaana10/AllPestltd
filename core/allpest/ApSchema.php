@@ -20,7 +20,7 @@ final class ApSchema
         // Columns added after the first release (installs made before then do not have them).
         foreach ([
             'jobs' => ['photo_ids' => 'TEXT NULL', 'photos_pdf_file_id' => 'CHAR(36) NULL'],
-            'requests' => ['photos_pdf_file_id' => 'CHAR(36) NULL', 'container_list' => 'TEXT NULL', 'site_town' => 'VARCHAR(60) NULL', 'erpx_party_id' => 'INT NULL', 'erpx_tenant_id' => 'INT NULL'],
+            'requests' => ['photos_pdf_file_id' => 'CHAR(36) NULL', 'extra_pdf_ids' => 'TEXT NULL', 'container_list' => 'TEXT NULL', 'site_town' => 'VARCHAR(60) NULL', 'erpx_party_id' => 'INT NULL', 'erpx_tenant_id' => 'INT NULL'],
             'invoices' => ['sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
             'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL', 'container_size' => 'VARCHAR(10) NULL'],
             // Record of fumigation fields the methodology templates ask for (section B and C of the ROF).

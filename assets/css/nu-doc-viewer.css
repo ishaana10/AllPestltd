@@ -8,6 +8,7 @@ dialog.nuv::backdrop { background: rgba(2, 6, 23, .72); backdrop-filter: blur(2p
 .nuv-sub { font-size: 12px; color: var(--text-muted, #64748b); }
 .nuv-tools { display: flex; gap: 6px; align-items: center; flex: 0 0 auto; }
 .nuv-btn { min-width: 34px; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-color, #cbd5e1); background: var(--bg-card, #fff); color: inherit; font: inherit; font-size: 15px; cursor: pointer; line-height: 1; }
+.nuv-zoomtxt { min-width: 44px; text-align: center; font-size: 13px; opacity: .8; }
 .nuv-btn:hover { background: var(--bg-hover, rgba(15,23,42,.06)); }
 .nuv-btn:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: 1px; }
 .nuv-dl { font-size: 13px; font-weight: 600; background: var(--primary, #2563eb); color: var(--primary-fg, #fff); border-color: transparent; }
