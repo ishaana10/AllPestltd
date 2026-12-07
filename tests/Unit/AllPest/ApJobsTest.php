@@ -32,13 +32,13 @@ final class ApJobsTest extends TestCase
         foreach ([['u-tech', 'ap_technician'], ['u-other', 'ap_technician'], ['admin', 'ap_admin']] as [$id, $role]) { $this->db->insert('nu_users', ['usr_id' => $id, 'usr_role' => $role]); }
         $this->tech = ApId::uuid();
         $this->db->insert('ap_technicians', ['id' => $this->tech, 'user_id' => 'u-tech', 'full_name' => 'Demo Technician', 'status' => 'active']);
-        foreach (['erpx.base_url' => 'https://erp.test', 'erpx.api_key' => 'k', 'erpx.product.spraying' => 'PEST-SPRAY', 'erpx.product.misting' => 'PEST-MIST', 'erpx.product.fogging' => 'PEST-FOG', 'erpx.tax_rate' => '12.5', 'invoice.mode' => 'reviewed'] as $k => $v) { ApSettings::set($k, $v); }
+        foreach (['erpx.base_url' => 'https://erp.test', 'erpx.api_key' => 'k', 'erpx.product.spraying' => 'PEST-SPRAY', 'erpx.product.misting' => 'PEST-MIST', 'erpx.product.fogging' => 'PEST-FOG', 'erpx.product.spraying_20ft' => 'PEST-SPRAY-20FT', 'erpx.product.spraying_40ft' => 'PEST-SPRAY-40FT', 'erpx.tax_rate' => '12.5', 'invoice.mode' => 'reviewed'] as $k => $v) { ApSettings::set($k, $v); }
         ApInvoices::setClock(fn () => new DateTimeImmutable('2099-01-05 00:00:00', new DateTimeZone('UTC')));
         ApInvoices::setMailer(function (string $to, string $subject, string $body, array $att): void { $this->sent[] = compact('to', 'subject', 'att'); });
         ApInvoices::setClient(new ApErpxClient('https://erp.test', 'k', function (string $m, string $u, array $h, ?string $b): array {
             $this->calls[] = compact('m', 'u', 'b');
             if (str_contains($u, 'products.php')) {
-                $prices = ['PEST-SPRAY' => '2.00', 'PEST-MIST' => '3.50', 'PEST-FOG' => '4.00'];
+                $prices = ['PEST-SPRAY' => '2.00', 'PEST-MIST' => '3.50', 'PEST-FOG' => '4.00', 'PEST-SPRAY-20FT' => '60.00', 'PEST-SPRAY-40FT' => '100.00'];
                 parse_str((string)parse_url($u, PHP_URL_QUERY), $q);
                 $c = (string)($q['code'] ?? '');
                 return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => isset($prices[$c]) ? [['product_code' => $c, 'selling_price' => $prices[$c]]] : []])];
@@ -109,6 +109,32 @@ final class ApJobsTest extends TestCase
         $this->assertStringContainsString('12 Beach Rd', (string)$lines[0]['description']);
         $this->assertSame('completed', $this->db->fetchOne('SELECT status FROM ap_requests WHERE id = ?', [$j['request_id']])['status']);
         $this->assertSame('completed', $this->db->fetchOne('SELECT status FROM ap_jobs WHERE id = ?', [$j['job_id']])['status']);
+    }
+
+    public function testSprayingCanBeBilledPerContainerBySize(): void
+    {
+        foreach (['20ft' => [60.0, 3, 180.0], '40ft' => [100.0, 2, 200.0]] as $unit => [$price, $qty, $net]) {
+            $j = $this->job(['unit' => $unit, 'qty' => (string)$qty, 'site_address' => 'Lautoka wharf']);
+            $r = ApJobs::complete($j['job_id'], 'u-tech');
+            $line = $this->db->fetchOne('SELECT * FROM ap_invoice_lines WHERE invoice_id = ?', [$r['invoice_id']]);
+            $this->assertSame($price, (float)$line['unit_price'], $unit);
+            $this->assertSame((float)$qty, (float)$line['qty']);
+            $this->assertSame($net * 1.125, (float)$line['amount']);
+            $this->assertStringContainsString($unit . ' container', (string)$line['description']);
+        }
+    }
+
+    public function testAContainerSizeWithNoErpxProductLeavesADraftAtZero(): void
+    {
+        $j = $this->job(['service' => 'fogging', 'unit' => '20ft', 'qty' => '1']);
+        $r = ApJobs::complete($j['job_id'], 'u-tech');
+        $this->assertSame(0.0, (float)$this->db->fetchOne('SELECT unit_price FROM ap_invoice_lines WHERE invoice_id = ?', [$r['invoice_id']])['unit_price']);
+    }
+
+    public function testContainersMustBeWholeNumbers(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->job(['unit' => '20ft', 'qty' => '1.5']);
     }
 
     public function testEachServiceUsesItsOwnErpxProduct(): void

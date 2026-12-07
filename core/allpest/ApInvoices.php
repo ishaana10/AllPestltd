@@ -153,13 +153,14 @@ final class ApInvoices
         $rate = (string)ApSettings::get('erpx.tax_rate', '0');
         $fiji = self::now()->setTimezone(new DateTimeZone('Pacific/Fiji'));
         $now = self::now()->format('Y-m-d H:i:s');
-        $code = trim((string)ApSettings::get('erpx.product.' . $job['service'], ''));
+        $sized = in_array($job['unit'], ['20ft', '40ft'], true);
+        $code = trim((string)ApSettings::get('erpx.product.' . $job['service'] . ($sized ? '_' . $job['unit'] : ''), ''));
         $price = self::priceFor($code);
         $qty = (float)$job['qty'];
         $net = (int)round($price * $qty);
         $tax = self::taxCents($net, $rate);
         $id = ApId::uuid();
-        $unit = $job['unit'] === 'm2' ? 'm²' : 'visit(s)';
+        $unit = ['m2' => 'm²', '20ft' => '20ft container(s)', '40ft' => '40ft container(s)'][$job['unit']] ?? 'visit(s)';
         $desc = ucfirst((string)$job['service']) . ' - ' . trim((string)$req['site_address']) . ' - ' . rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.') . ' ' . $unit
             . ($job['target_pests'] ? ' - ' . $job['target_pests'] : '');
         try {

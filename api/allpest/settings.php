@@ -12,7 +12,7 @@ ApSchema::ensure($db);
 ApDb::set($db);
 ApAccess::guard('admin.settings');
 
-const AP_SETTING_KEYS = ['company_name', 'company_address', 'company_phone', 'company_email', 'company_website', 'treatment_provider_id', 'staff_email', 'default_site_lat', 'default_site_lng', 'country_code', 'intake_limit_ip', 'intake_limit_email', 'intake_limit_portal', 'erpx.portal_secret', 'invoice.mode', 'invoice.auto_email', 'erpx.base_url', 'erpx.api_key', 'erpx.product.general', 'erpx.product.perishable', 'erpx.product.spraying', 'erpx.product.misting', 'erpx.product.fogging',
+const AP_SETTING_KEYS = ['company_name', 'company_address', 'company_phone', 'company_email', 'company_website', 'treatment_provider_id', 'staff_email', 'default_site_lat', 'default_site_lng', 'country_code', 'intake_limit_ip', 'intake_limit_email', 'intake_limit_portal', 'erpx.portal_secret', 'invoice.mode', 'invoice.auto_email', 'erpx.base_url', 'erpx.api_key', 'erpx.product.general', 'erpx.product.perishable', 'erpx.product.spraying', 'erpx.product.misting', 'erpx.product.fogging', 'erpx.product.spraying_20ft', 'erpx.product.spraying_40ft', 'erpx.product.misting_20ft', 'erpx.product.misting_40ft', 'erpx.product.fogging_20ft', 'erpx.product.fogging_40ft',
     'erpx.tax_rate', 'invoice.company_tin', 'invoice.vat_no', 'invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'certificate_admin_verify', 'certificate_target', 'certificate_additional_declarations', 'stock.low_threshold_g'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['logo'])) {
