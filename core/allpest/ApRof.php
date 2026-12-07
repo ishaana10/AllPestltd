@@ -151,15 +151,18 @@ final class ApRof
         return ['rows' => $rows, 'total' => $total];
     }
 
-    /** Attach an uploaded file to the record (one list for the whole form; viewed for audit and verification). */
-    public static function attach(string $treatmentId, string $fileId, string $userId = ''): void
+    /** Attach an uploaded picture to the record (one list for the whole form; viewed for audit and verification). */
+    public static function attach(string $treatmentId, string $fileId, string $userId = '', bool $allowPdf = false): void
     {
         $db = ApDb::get();
         $t = $db->fetchOne('SELECT id, locked_at, status FROM ap_treatments WHERE id = ?', [$treatmentId]);
         if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
         // A closed record, even a signed one, can still take supporting photos and documents (each is audited); they do not change what was signed.
         if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
-        if (!$db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$fileId])) { throw new InvalidArgumentException('The file was not uploaded correctly. Upload it again.'); }
+        $file = $db->fetchOne('SELECT id, mime FROM ap_files WHERE id = ?', [$fileId]);
+        if (!$file) { throw new InvalidArgumentException('The file was not uploaded correctly. Upload it again.'); }
+        // Records take pictures only. The one PDF allowed is the one we make ourselves from a technician's pictures (attachPhotosPdf).
+        if (!$allowPdf && strncmp((string)$file['mime'], 'image/', 6) !== 0) { throw new InvalidArgumentException('Only pictures can be added to a record.'); }
         if ($db->fetchOne('SELECT id FROM ap_treatment_files WHERE treatment_id = ? AND file_id = ?', [$treatmentId, $fileId])) { return; }
         $db->insert('ap_treatment_files', ['id' => ApId::uuid(), 'treatment_id' => $treatmentId, 'file_id' => $fileId, 'created_by' => $userId, 'created_at' => gmdate('Y-m-d H:i:s')]);
         ApTreatments::audit('treatment.attachment_added', $treatmentId, ['file' => $fileId, 'user' => $userId]);
@@ -204,7 +207,7 @@ final class ApRof
         if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
         $label = trim((string)($t['rof_no'] ?? '')) !== '' ? (string)$t['rof_no'] : substr($treatmentId, 0, 8);
         $pdf = ApPhotoPdf::storePdf($fileIds, 'Photos ' . $label . ' ' . gmdate('Ymd-His') . '.pdf', 'photo_pdf', $userId, 'rof', null, $perPage);
-        self::attach($treatmentId, $pdf['file_id'], $userId);
+        self::attach($treatmentId, $pdf['file_id'], $userId, true);
         foreach ($fileIds as $fid) { ApUploads::remove((string)$fid); }   // the PDF holds the photos; keep only that on disk
         return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages'], 'photos' => $pdf['photos']];
     }

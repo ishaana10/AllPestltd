@@ -76,6 +76,15 @@ final class ApScreensTest extends TestCase
         $this->assertStringContainsString("['4', '6', '8', '10']", $api, 'only the offered numbers are saved');
     }
 
+    public function testPublicFormTakesPdfsButTheRecordOnlyPictures(): void
+    {
+        $pub = (string)file_get_contents($this->root . '/public_allpest_request.php');
+        $this->assertMatchesRegularExpression('/id="photos"[^>]*accept="image\/\*,application\/pdf"/', $pub, 'customers may send PDFs');
+        $rof = (string)file_get_contents($this->root . '/modules/allpest_rof/allpest_rof.php');
+        $this->assertMatchesRegularExpression('/id="attfile"[^>]*accept="image\/\*"/', $rof);
+        $this->assertStringNotContainsString('id="attfile" type="file" multiple accept="image/*,application/pdf"', $rof);
+    }
+
     public function testTheViewerZoomsPdfsToo(): void
     {
         $v = (string)file_get_contents($this->root . '/assets/js/nu-doc-viewer.js');

@@ -107,6 +107,19 @@ final class ApRofAttachmentsTest extends TestCase
         foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
     }
 
+    public function testOnlyPicturesCanBeAttachedToARecord(): void
+    {
+        $pdf = ApId::uuid();
+        $this->db->insert('ap_files', ['id' => $pdf, 'purpose' => 'other', 'original_name' => 'scan.pdf', 'stored_name' => $pdf . '.pdf', 'mime' => 'application/pdf', 'bytes' => 1234, 'created_at' => gmdate('Y-m-d H:i:s')]);
+        $threw = false;
+        try { ApRof::attach($this->tid, $pdf, 'u1'); } catch (InvalidArgumentException $e) { $threw = true; $msg = $e->getMessage(); }
+        $this->assertTrue($threw, 'a PDF is refused');
+        $this->assertStringContainsString('pictures', $msg);
+        $this->assertSame([], ApRof::document($this->tid)['F']['attachments']);
+        ApRof::attach($this->tid, $this->file('ok.jpg'), 'u1');
+        $this->assertCount(1, ApRof::document($this->tid)['F']['attachments'], 'a picture is fine');
+    }
+
     public function testOnlyTheRecordsTechnicianCanDeleteUploads(): void
     {
         $dir = sys_get_temp_dir() . '/ap_rofdel_' . bin2hex(random_bytes(3)); mkdir($dir);

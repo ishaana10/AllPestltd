@@ -69,7 +69,7 @@ input[readonly],textarea[readonly]{background:#eef2ee}
   <label for="site_address">Site address *</label><textarea id="site_address" name="site_address" rows="2" required></textarea>
  </fieldset>
  <fieldset><legend>Photos (optional)</legend>
-  <label for="photos">Photos of the goods or site, up to 10. They are sent to us as one small PDF.</label><input id="photos" type="file" accept="image/*" multiple>
+  <label for="photos">Photos or PDFs of the goods or site, up to 10. Photos are sent to us as one small PDF; a PDF is sent as it is (up to 5 MB each).</label><input id="photos" type="file" accept="image/*,application/pdf" multiple>
  </fieldset>
  <fieldset><legend>Containers</legend>
   <datalist id="countries"></datalist>
@@ -144,7 +144,8 @@ input[readonly],textarea[readonly]{background:#eef2ee}
   });
   var ph=[].slice.call(document.getElementById('photos').files);
   if(ph.length>10){show('You can add at most 10 photos.','err');return;}
-  ph.forEach(function(file){jobs.push(shrink(file).then(function(b){fd.append('photos[]',b,'photo.jpg');}));});
+  for(var pi=0;pi<ph.length;pi++){if(ph[pi].type==='application/pdf'&&ph[pi].size>5*1024*1024){show('"'+ph[pi].name+'" is over 5 MB. Please send a smaller PDF.','err');return;}}
+  ph.forEach(function(file){var isPdf=file.type==='application/pdf';jobs.push(shrink(file).then(function(b){fd.append('photos[]',b,isPdf?(file.name||'document.pdf'):'photo.jpg');}));});
   if(used>10){show('You can attach at most 10 bills of lading. Upload one combined file for the rest.','err');return;}
   go.disabled=true;show('Preparing your files...','ok');
   var bar=window.ApUpload?window.ApUpload.bar(document.getElementById('prog')):null;
