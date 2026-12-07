@@ -244,4 +244,12 @@ final class ApDashboardTest extends TestCase
         $this->assertTrue(strpos($js, "NuApp.loadModule(code)") < strpos($js, "NuApp._browseInline(code)"), 'a module code such as allpest_records is not a form');
         $this->assertTrue(str_contains($js, 'NuDrillParams'));
     }
+
+    public function testPagesUseTheFullWidthAndTheHeaderToolsSitRight(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $ap = (string)file_get_contents($root . '/assets/css/allpest-studio.css');
+        $this->assertFalse(str_contains(explode("\n", $ap)[1], 'max-width:1000px'), 'All Pest pages are not capped at 1000px');
+        $this->assertTrue(str_contains((string)file_get_contents($root . '/assets/css/nubuilder-next.css'), 'align-items: center; margin-left: auto; }'), 'search, theme and user menu are pushed to the right');
+    }
 }

@@ -1,5 +1,5 @@
 /* All Pest components inside the studio shell: every rule is scoped to .ap-scope so nothing leaks into StudioX. Generated from allpest.css. */
-.ap-scope{--ap-card:var(--bg-card,#fff);--ap-ink:var(--text-primary,#1b2430);--ap-mute:var(--text-secondary,#64748b);--ap-line:var(--border-color,#d8dee6);--ap-main:var(--color-primary,#0f766e);--ap-bad:#dc2626;--ap-ok:#16a34a;color:var(--ap-ink);font-size:15px;line-height:1.45;padding:4px 2px;max-width:1000px}
+.ap-scope{--ap-card:var(--bg-card,#fff);--ap-ink:var(--text-primary,#1b2430);--ap-mute:var(--text-secondary,#64748b);--ap-line:var(--border-color,#d8dee6);--ap-main:var(--color-primary,#0f766e);--ap-bad:#dc2626;--ap-ok:#16a34a;color:var(--ap-ink);font-size:15px;line-height:1.45;padding:4px 2px;width:100%;max-width:none}
 .ap-scope *{box-sizing:border-box}
 .ap-scope h1{font-size:22px;margin:8px 0 16px}
 .ap-scope h2{font-size:18px;margin:20px 0 8px}
