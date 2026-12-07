@@ -137,6 +137,44 @@ final class ApJobsTest extends TestCase
         $this->job(['unit' => '20ft', 'qty' => '1.5']);
     }
 
+    private function photoId(int $w = 400, int $h = 300): string
+    {
+        $im = imagecreatetruecolor($w, $h); imagefilledrectangle($im, 5, 5, $w / 2, $h / 2, random_int(0, 0xFFFFFF));
+        $p = tempnam(sys_get_temp_dir(), 'jp'); imagejpeg($im, $p, 80);
+        return ApUploads::store(['name' => 'site.jpg', 'tmp_name' => $p, 'error' => 0], 'job_photo', 'u-tech', 'test')['file_id'];
+    }
+
+    public function testJobPhotosBecomeOneCompressedPdf(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $j = $this->job();
+        $r = ApJobs::addPhotos($j['job_id'], [$this->photoId(), $this->photoId(300, 500)], 'u-tech');
+        $this->assertSame(2, $r['pages']);
+        $row = $this->db->fetchOne('SELECT photos_pdf_file_id, photo_ids FROM ap_jobs WHERE id = ?', [$j['job_id']]);
+        $this->assertSame($r['file_id'], $row['photos_pdf_file_id']);
+        $this->assertSame('application/pdf', $this->db->fetchOne('SELECT mime FROM ap_files WHERE id = ?', [$r['file_id']])['mime']);
+        // adding more later rebuilds one PDF from all the photos and removes the old one
+        $r2 = ApJobs::addPhotos($j['job_id'], [$this->photoId()], 'u-tech');
+        $this->assertSame(3, $r2['pages']);
+        $this->assertNotSame($r['file_id'], $r2['file_id']);
+        $this->assertNull($this->db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$r['file_id']]) ?: null);
+        $this->assertSame($r2['file_id'], ApJobs::list('u-tech', false)[0]['photos_pdf_file_id']);
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
+    public function testOnlyTheJobsTechnicianCanAddPhotos(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $j = $this->job();
+        $this->db->insert('ap_technicians', ['id' => ApId::uuid(), 'user_id' => 'u-other', 'full_name' => 'Other Tech', 'status' => 'active']);
+        $threw = false;
+        try { ApJobs::addPhotos($j['job_id'], [$this->photoId()], 'u-other'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw);
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
     public function testTheErpxLineIsNamedAfterTheServiceNotFumigation(): void
     {
         ApSettings::set('invoice.mode', 'auto');

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/ApPhotoPdf.php';
+
 require_once __DIR__ . '/ApId.php';
 require_once __DIR__ . '/ApDb.php';
 require_once __DIR__ . '/ApSettings.php';
@@ -26,6 +28,7 @@ final class ApRequests
 {
     public const MAX_CONSIGNMENTS = 50;
     public const MAX_FILES = 10;
+    public const MAX_PHOTOS = 10;
     /** Defaults; Settings can change them (intake_limit_ip, intake_limit_email). Many customers can share one address, so the address limit is generous. */
     public const MAX_PER_IP_PER_HOUR = 30;
     public const MAX_PER_EMAIL_PER_HOUR = 5;
@@ -41,9 +44,10 @@ final class ApRequests
     /**
      * @param array<string,mixed> $input customer_*, site_address, requested_date, client_token, website (honeypot), consignments[]
      * @param array<int|string,array<string,mixed>> $files BOL uploads keyed by consignment index ($_FILES entries)
+     * @param array<int,array<string,mixed>> $photos optional site photos ($_FILES entries); kept as one compressed PDF on the request (at most 10)
      * @return array{request_id:string,reference:string}
      */
-    public static function submitPublic(array $input, array $files, string $ip): array
+    public static function submitPublic(array $input, array $files, string $ip, array $photos = []): array
     {
         $db = ApDb::get();
         if (trim((string)($input['website'] ?? '')) !== '') {
@@ -73,6 +77,8 @@ final class ApRequests
         $cons = array_values(is_array($input['consignments'] ?? null) ? $input['consignments'] : []);
         if (count($cons) < 1) { throw new ApIntakeRejected('Add at least one container.'); }
         if (count($cons) > self::MAX_CONSIGNMENTS) { throw new ApIntakeRejected('At most ' . self::MAX_CONSIGNMENTS . ' containers per request.'); }
+        $photos = array_values(array_filter($photos, fn ($f): bool => is_array($f) && (int)($f['error'] ?? 4) !== UPLOAD_ERR_NO_FILE));
+        if (count($photos) > self::MAX_PHOTOS) { throw new ApIntakeRejected('At most ' . self::MAX_PHOTOS . ' photos per request.'); }
         if (count($files) > self::MAX_FILES) { throw new ApIntakeRejected('At most ' . self::MAX_FILES . ' files per request.'); }
 
         if ($portal !== null) { self::throttlePortal($portal['tid'], $portal['pid']); }
@@ -112,6 +118,19 @@ final class ApRequests
                     'movement' => $lists['movement'], 'purpose' => $lists['purpose'], 'stated_volume_m3' => $lists['stated_volume_m3'],
                     'bol_file_id' => $bol, 'created_at' => gmdate('Y-m-d H:i:s'),
                 ]);
+            }
+            if ($photos) {
+                $photoIds = [];
+                foreach ($photos as $n => $ph) {
+                    try { $f = ApUploads::store($ph, 'request_photo', $ip, 'public-form'); } catch (ApUploadRejected $e) { throw new ApIntakeRejected('Photo ' . ($n + 1) . ': ' . $e->getMessage()); }
+                    $stored[] = $f['file_id']; $photoIds[] = $f['file_id'];
+                }
+                try { $pdf = ApPhotoPdf::storePdf($photoIds, 'Photos ' . $reference . '.pdf', 'photo_pdf', $ip, 'public-form'); }
+                catch (InvalidArgumentException $e) { throw new ApIntakeRejected('Photos: ' . $e->getMessage()); }
+                $stored[] = $pdf['file_id'];
+                $db->update('ap_requests', ['photos_pdf_file_id' => $pdf['file_id']], 'id = ?', [$requestId]);
+                foreach ($photoIds as $pid) { ApUploads::remove($pid); }   // the PDF holds them; keep only that on disk
+                $stored = array_values(array_diff($stored, $photoIds));
             }
             $db->commit();
         } catch (Throwable $e) {

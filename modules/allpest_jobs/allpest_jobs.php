@@ -39,6 +39,8 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
       <label class="ap-field"><span>Dilution</span><input id="j-dil" placeholder="e.g. 1:50"></label>
     </div>
     <label class="ap-field"><span>Notes</span><input id="j-notes"></label>
+    <label class="ap-field"><span>Site photos (optional, choose several)</span><input id="j-photos" type="file" accept="image/*" multiple></label>
+    <p class="ap-muted" id="j-photo-note">The photos are saved as one small PDF on the job.</p>
     <p><button class="ap-btn" id="j-save" type="button">Save job</button> <button class="ap-btn alt" id="j-save-done" type="button">Save and complete (raise invoice)</button></p>
   </div>
   <div class="ap-card"><h2>Jobs</h2><div id="j-list">Loading…</div></div>
@@ -50,8 +52,23 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function say(t, bad) { msg.textContent = t; msg.style.color = bad ? '#b91c1c' : ''; msg.scrollIntoView({block: 'nearest'}); }
   function post(data) {
-    var b = new URLSearchParams(data);
+    var b = new URLSearchParams(); Object.keys(data).forEach(function (k) { [].concat(data[k]).forEach(function (v) { b.append(k, v); }); });
     return fetch(api, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: b}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Failed'); } return j; }); });
+  }
+  function uploadPhotos(files) {
+    var ids = [], chain = Promise.resolve();
+    Array.prototype.forEach.call(files, function (f) {
+      chain = chain.then(function () {
+        var fd = new FormData(); fd.append('file', f); fd.append('purpose', 'job_photo');
+        return fetch('api/allpest/upload.php', {method: 'POST', credentials: 'same-origin', body: fd}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error((f.name || 'Photo') + ': ' + (j.error || 'upload failed')); } ids.push(j.file_id); }); });
+      });
+    });
+    return chain.then(function () { return ids; });
+  }
+  function attachPhotos(jobId, files) {
+    if (!files || !files.length) { return Promise.resolve(null); }
+    say('Uploading ' + files.length + ' photo(s)…');
+    return uploadPhotos(files).then(function (ids) { return post({action: 'photos', id: jobId, 'file_ids[]': ids}); });
   }
   $('j-date').value = new Date().toISOString().slice(0, 10);
   $('j-find').addEventListener('input', function () {
@@ -75,9 +92,12 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
     return {action: 'create', service: $('j-service').value, job_date: $('j-date').value, erpx_party_id: picked || '', customer_name: $('j-name').value, customer_email: $('j-email').value, customer_tin: $('j-tin').value, customer_phone: $('j-phone').value,
       site_address: $('j-site').value, qty: $('j-qty').value, unit: $('j-unit').value, target_pests: $('j-pests').value, chemical: $('j-chem').value, chemical_qty: $('j-cqty').value, chemical_unit: $('j-cunit').value, dilution: $('j-dil').value, notes: $('j-notes').value};
   }
-  function reset() { ['j-find', 'j-name', 'j-email', 'j-tin', 'j-phone', 'j-site', 'j-qty', 'j-pests', 'j-chem', 'j-cqty', 'j-dil', 'j-notes'].forEach(function (id) { $(id).value = ''; }); $('j-found').innerHTML = ''; picked = 0; }
+  function reset() { ['j-find', 'j-name', 'j-email', 'j-tin', 'j-phone', 'j-site', 'j-qty', 'j-pests', 'j-chem', 'j-cqty', 'j-dil', 'j-notes'].forEach(function (id) { $(id).value = ''; }); $('j-found').innerHTML = ''; $('j-photos').value = ''; picked = 0; }
   function save(done) {
+    var photos = $('j-photos').files;
     post(form()).then(function (r) {
+      return attachPhotos(r.job_id, photos).then(function () { return r; });
+    }).then(function (r) {
       reset();
       if (!done) { say('Job ' + r.reference + ' saved. Press Complete when the work is done.'); load(); return; }
       return post({action: 'complete', id: r.job_id}).then(function (c) { say('Job ' + r.reference + ' completed' + (c.invoice_id ? ' and the invoice was raised. Find it under Invoices.' : '.')); load(); });
@@ -91,10 +111,16 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
       if (!rows.length) { $('j-list').textContent = 'No jobs yet.'; return; }
       $('j-list').innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Job</th><th>Date</th><th>Service</th><th>Customer / site</th><th>Qty</th><th>Status</th><th>Invoice</th><th></th></tr>' + rows.map(function (r) {
         return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span></td><td>' + esc(r.qty) + ' ' + ({m2: 'm²', '20ft': '× 20ft', '40ft': '× 40ft'}[r.unit] || 'visit(s)') + '</td><td>' + esc(r.status) + '</td><td>' + (r.invoice_no ? esc(r.invoice_no) + ' <span class="ap-muted">(' + esc(r.invoice_status) + ')</span>' : '') + '</td><td>' +
+          (r.photos_pdf_file_id ? '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(r.photos_pdf_file_id) + '">Photos PDF</a> ' : '') +
+          '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ' +
           (r.status === 'open' ? '<button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button>' : '') + '</td></tr>';
       }).join('') + '</table></div>';
     }).catch(function () { $('j-list').textContent = 'Could not load jobs.'; });
   }
+  $('j-list').addEventListener('change', function (ev) {
+    var id = ev.target.getAttribute && ev.target.getAttribute('data-photos'); if (!id || !ev.target.files.length) { return; }
+    attachPhotos(id, ev.target.files).then(function (r) { say('Photos saved as one PDF (' + r.pages + ' page(s)).'); load(); }).catch(function (e) { say(e.message, true); });
+  });
   $('j-list').addEventListener('click', function (ev) {
     var id = ev.target.getAttribute && ev.target.getAttribute('data-done'); if (!id) { return; }
     ev.target.disabled = true;

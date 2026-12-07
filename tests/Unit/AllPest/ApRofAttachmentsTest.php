@@ -63,6 +63,29 @@ final class ApRofAttachmentsTest extends TestCase
         $this->assertSame('reading', $list[0]['source']);
     }
 
+    public function testSeveralPhotosAreCombinedIntoOnePdfOnTheRecord(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_rofph_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $ids = [];
+        foreach ([[400, 300], [300, 400], [500, 500]] as [$w, $h]) {
+            $im = imagecreatetruecolor($w, $h); imagefilledrectangle($im, 4, 4, $w / 2, $h / 2, random_int(0, 0xFFFFFF));
+            $p = tempnam(sys_get_temp_dir(), 'rp'); imagejpeg($im, $p, 80);
+            $ids[] = ApUploads::store(['name' => 'p.jpg', 'tmp_name' => $p, 'error' => 0], 'rof_photo', 'u1', 't')['file_id'];
+        }
+        $r = ApRof::attachPhotosPdf($this->tid, $ids, 'u1');
+        $this->assertSame(3, $r['pages']);
+        $list = ApRof::document($this->tid)['F']['attachments'];
+        $this->assertCount(1, $list);
+        $this->assertSame($r['file_id'], $list[0]['file_id']);
+        $this->assertSame('application/pdf', $list[0]['mime']);
+        $this->assertSame('.pdf', substr($list[0]['name'], -4));
+        $threw = false;
+        try { ApRof::attachPhotosPdf($this->tid, [], 'u1'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'at least one photo');
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
     public function testUnknownFileAndLockedRecordAreRefused(): void
     {
         $threw = false;

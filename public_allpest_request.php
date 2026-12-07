@@ -68,6 +68,9 @@ input[readonly],textarea[readonly]{background:#eef2ee}
   <label for="site_town">Town / city</label><select id="site_town" name="site_town"><option value="">Choose</option><option>Ba</option><option>Korovou</option><option>Labasa</option><option>Lami</option><option>Lautoka</option><option>Levuka</option><option>Nadi</option><option>Nausori</option><option>Navua</option><option>Pacific Harbour</option><option>Rakiraki</option><option>Savusavu</option><option>Seaqaqa</option><option>Sigatoka</option><option>Suva</option><option>Taveuni</option><option>Tavua</option><option>Vatukoula</option></select>
   <label for="site_address">Site address *</label><textarea id="site_address" name="site_address" rows="2" required></textarea>
  </fieldset>
+ <fieldset><legend>Photos (optional)</legend>
+  <label for="photos">Photos of the goods or site, up to 10. They are sent to us as one small PDF.</label><input id="photos" type="file" accept="image/*" multiple>
+ </fieldset>
  <fieldset><legend>Containers</legend>
   <datalist id="countries"></datalist>
   <div id="rows"></div>
@@ -137,6 +140,9 @@ input[readonly],textarea[readonly]{background:#eef2ee}
    var fi=r.querySelector('[data-k=bol]').files[0];
    if(fi){used++;jobs.push(shrink(fi).then(function(b){fd.append('bol_'+i,b,b.name||'bol');}));}
   });
+  var ph=[].slice.call(document.getElementById('photos').files);
+  if(ph.length>10){show('You can add at most 10 photos.','err');return;}
+  ph.forEach(function(file){jobs.push(shrink(file).then(function(b){fd.append('photos[]',b,'photo.jpg');}));});
   if(used>10){show('You can attach at most 10 bills of lading. Upload one combined file for the rest.','err');return;}
   go.disabled=true;show('Sending...','ok');
   Promise.all(jobs).then(function(){return fetch('api/allpest/request_public.php',{method:'POST',body:fd});})

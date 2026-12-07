@@ -2,7 +2,7 @@
 declare(strict_types=1);
 /**
  * Public (no sign-in) endpoint behind public_allpest_request.php. POST multipart only; INSERT-only; never returns stored data.
- * Fields: customer_*, site_address, requested_date, client_token, website (honeypot), consignments[i][...], bol_i (file per container).
+ * Fields: customer_*, site_address, requested_date, client_token, website (honeypot), consignments[i][...], bol_i (file per container), photos[] (optional site photos, kept as one PDF).
  */
 require_once dirname(__DIR__, 2) . '/config.php';
 require_once dirname(__DIR__, 2) . '/core/Database.php';
@@ -24,7 +24,11 @@ try {
     foreach (array_keys(is_array($input['consignments'] ?? null) ? $input['consignments'] : []) as $i) {
         if (isset($_FILES["bol_$i"]) && is_uploaded_file((string)($_FILES["bol_$i"]['tmp_name'] ?? ''))) { $files[(int)$i] = $_FILES["bol_$i"]; }
     }
-    $r = ApRequests::submitPublic($input, $files, (string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $photos = [];
+    foreach ((array)($_FILES['photos']['tmp_name'] ?? []) as $k => $tmp) {
+        if (is_uploaded_file((string)$tmp)) { $photos[] = ['name' => (string)($_FILES['photos']['name'][$k] ?? 'photo'), 'tmp_name' => (string)$tmp, 'error' => (int)($_FILES['photos']['error'][$k] ?? 0)]; }
+    }
+    $r = ApRequests::submitPublic($input, $files, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $photos);
     echo json_encode(['success' => true, 'reference' => $r['reference']]); // reference only: the visitor never reads stored data
 } catch (ApIntakeRejected $e) {
     http_response_code(422); echo json_encode(['success' => false, 'message' => $e->getMessage()]);
