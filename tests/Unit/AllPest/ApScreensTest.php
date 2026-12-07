@@ -53,6 +53,29 @@ final class ApScreensTest extends TestCase
         $this->assertStringContainsString('1600', (string)file_get_contents($this->root . '/core/allpest/ApUploads.php'));
     }
 
+    public function testPhotoUploadsShowProgressAndOfferFourSixEightOrTenToAPage(): void
+    {
+        $up = (string)file_get_contents($this->root . '/assets/js/allpest/upload.js');
+        $this->assertStringContainsString('upload.onprogress', $up, 'bytes sent are reported while uploading');
+        $this->assertStringContainsString('aria-valuenow', $up);
+        foreach (['modules/allpest_jobs/allpest_jobs.php', 'modules/allpest_rof/allpest_rof.php'] as $f) {
+            $src = (string)file_get_contents($this->root . '/' . $f);
+            $this->assertStringContainsString('ApUpload.send', $src, $f . ' uploads with progress');
+            $this->assertStringContainsString('per_page', $src, $f . ' sends the choice');
+            $this->assertStringNotContainsString("fetch('api/allpest/upload.php'", $src, $f . ' no upload without progress');
+        }
+        $this->assertStringContainsString('[4, 6, 8, 10]', (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php'));
+        $this->assertStringContainsString('[4, 6, 8, 10]', (string)file_get_contents($this->root . '/modules/allpest_rof/allpest_rof.php'));
+        $pub = (string)file_get_contents($this->root . '/public_allpest_request.php');
+        $this->assertMatchesRegularExpression('#<script nonce="[^"]+" src="assets/js/allpest/upload\.js#', $pub, 'the strict CSP needs the nonce on the script');
+        $this->assertStringContainsString('ApUpload.send', $pub);
+        $settings = (string)file_get_contents($this->root . '/modules/allpest_settings/allpest_settings.php');
+        $this->assertStringContainsString("'photos.per_page'", $settings);
+        $api = (string)file_get_contents($this->root . '/api/allpest/settings.php');
+        $this->assertStringContainsString("'photos.per_page'", $api);
+        $this->assertStringContainsString("['4', '6', '8', '10']", $api, 'only the offered numbers are saved');
+    }
+
     public function testReadingSetsAreQueuedWithAClientUuidAndSentInOrder(): void
     {
         $q = (string)file_get_contents($this->root . '/assets/js/allpest/queue.js');

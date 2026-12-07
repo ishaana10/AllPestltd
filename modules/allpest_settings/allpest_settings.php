@@ -13,6 +13,7 @@ $fields = [
         ['erpx.product.perishable', 'ERPX product code: perishable fumigation', 'text'], ['erpx.product.spraying', 'ERPX product code: spraying', 'text'], ['erpx.product.misting', 'ERPX product code: misting', 'text'], ['erpx.product.fogging', 'ERPX product code: fogging', 'text'], ['erpx.product.spraying_20ft', 'ERPX product code: spraying per 20ft container', 'text'], ['erpx.product.spraying_40ft', 'ERPX product code: spraying per 40ft container', 'text'], ['erpx.product.misting_20ft', 'ERPX product code: misting per 20ft container', 'text'], ['erpx.product.misting_40ft', 'ERPX product code: misting per 40ft container', 'text'], ['erpx.product.fogging_20ft', 'ERPX product code: fogging per 20ft container', 'text'], ['erpx.product.fogging_40ft', 'ERPX product code: fogging per 40ft container', 'text'], ['erpx.tax_rate', 'Tax rate (%)', 'text'], ['invoice.mode', 'Send invoices to ERPX', 'mode'], ['invoice.auto_email', 'Email the invoice PDF to the customer', 'emailwhen']],
     'Invoice PDF (same layout as NuvisERPX)' => [['invoice.company_tin', 'Company TIN', 'text'], ['invoice.vat_no', 'VAT registration no.', 'text'], ['invoice.currency', 'Currency (e.g. FJD)', 'text'], ['invoice.label_color', 'Invoice colour (e.g. #1e3a8a)', 'text'],
         ['invoice.bank_details', 'How to pay (bank details)', 'text'], ['invoice.footer_notes', 'Footer text', 'text']],
+    'Photos' => [['photos.per_page', 'Photos to a page in the PDF made from uploaded photos (jobs, records and customer requests). Staff can change it for a single upload.', 'perpage']],
     'Public request form limits' => [['intake_limit_ip', 'Requests per hour from one network address (default 30)', 'text'], ['intake_limit_email', 'Requests per hour for one customer email (default 5)', 'text'], ['intake_limit_portal', 'Requests per hour for one signed-in portal customer (default 20)', 'text']],
     'Automatic forecast' => [['country_code', 'Country for address lookup (two letters, e.g. FJ)', 'text'], ['default_site_lat', 'Default site latitude (used if the address is not found)', 'text'], ['default_site_lng', 'Default site longitude', 'text']],
     'Certificates and stock' => [['certificate_admin_verify', 'Admin verifies certificates (1 = yes)', 'text'], ['certificate_target', 'Certificate target', 'text'], ['certificate_additional_declarations', 'Certificate additional declarations', 'text'], ['stock.low_threshold_g', 'Low stock alert (grams)', 'text']],
@@ -28,6 +29,8 @@ $fields = [
       <label class="ap-field"><span><?php echo htmlspecialchars($label); ?></span>
       <?php if ($type === 'mode'): ?>
         <select data-k="<?php echo $k; ?>"><option value="reviewed">Reviewed by office first</option><option value="auto">Send automatically</option></select>
+      <?php elseif ($type === 'perpage'): ?>
+        <select data-k="<?php echo $k; ?>"><option value="4">4 to a page (largest photos)</option><option value="6">6 to a page</option><option value="8">8 to a page (default)</option><option value="10">10 to a page (smallest file)</option></select>
       <?php elseif ($type === 'emailwhen'): ?>
         <select data-k="<?php echo $k; ?>"><option value="0">No, finance sends it</option><option value="generated">As soon as the invoice is generated</option><option value="posted">When it is posted to ERPX</option></select>
       <?php else: ?>
@@ -59,7 +62,7 @@ $fields = [
   var api = 'api/allpest/settings.php', msg = document.getElementById('msg');
   function say(t, bad) { msg.textContent = t; msg.style.color = bad ? '#b91c1c' : ''; }
   fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
-    document.querySelectorAll('[data-k]').forEach(function (el) { el.value = (j.settings || {})[el.dataset.k] || (el.dataset.k === 'invoice.mode' ? 'reviewed' : (el.dataset.k === 'invoice.auto_email' ? '0' : '')); });
+    document.querySelectorAll('[data-k]').forEach(function (el) { el.value = (j.settings || {})[el.dataset.k] || (el.dataset.k === 'invoice.mode' ? 'reviewed' : (el.dataset.k === 'invoice.auto_email' ? '0' : (el.dataset.k === 'photos.per_page' ? '8' : ''))); });
   }).catch(function () { say('Could not load settings.', true); });
   var si = document.getElementById('sync-info');
   function syncInfo(j) { si.textContent = j.last_sync ? 'Last synced ' + j.last_sync + ' UTC: ' + j.customers + ' customers, ' + j.products + ' products.' + (j.last_error ? ' Last attempt failed: ' + j.last_error : '') : 'Not synced yet.' + (j.last_error ? ' ' + j.last_error : ''); }

@@ -163,6 +163,19 @@ final class ApJobsTest extends TestCase
         foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
     }
 
+    public function testJobPhotosFollowTheChosenNumberToAPage(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $j = $this->job();
+        $ids = []; for ($i = 0; $i < 5; $i++) { $ids[] = $this->photoId(); }
+        $this->assertSame(2, ApJobs::addPhotos($j['job_id'], $ids, 'u-tech', 4)['pages'], 'five photos, four to a page');
+        ApJobs::removePhotos($j['job_id'], 'u-tech');
+        $again = []; for ($i = 0; $i < 5; $i++) { $again[] = $this->photoId(); }
+        $this->assertSame(1, ApJobs::addPhotos($j['job_id'], $again, 'u-tech')['pages'], 'no choice: the default of eight');
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
     public function testRemovingJobPhotosClearsThemAndAllowsAFreshUpload(): void
     {
         $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);

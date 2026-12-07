@@ -24,7 +24,7 @@ final class ApRofAttachmentsTest extends TestCase
         ApDb::set($this->db);
         ApRequests::setMailer(function (): void {});
         ApTreatments::setAuditor(function (): void {});
-        $tech = ApTechnicians::create(['full_name' => 'T One', 'registration_no' => 'R1', 'registration_expiry' => '2099-12-31']);
+        $tech = ApTechnicians::create(['user_id' => 'u1', 'full_name' => 'T One', 'registration_no' => 'R1', 'registration_expiry' => '2099-12-31']);
         $officer = ApTechnicians::addOfficer('J Naidu', 'Biosecurity Officer');
         $sched = ApSchedules::save(['name' => 'General 48', 'treatment_type' => 'general', 'dose_rate' => 48, 'exposure_hours' => 24, 'min_temp_c' => 21, 'compensation_allowed' => 1, 'topups_allowed' => 1]);
         $r = ApRequests::submitPublic(['customer_name' => 'PT', 'customer_email' => 'b@example.com', 'site_address' => 'Wharf', 'client_token' => bin2hex(random_bytes(5)),
@@ -104,6 +104,28 @@ final class ApRofAttachmentsTest extends TestCase
         $id2 = ApUploads::store(['name' => 'b.jpg', 'tmp_name' => $p, 'error' => 0], 'other', 'u1', 't')['file_id'];
         ApRof::attach($this->tid, $id2, 'u1');
         $this->assertCount(1, ApRof::document($this->tid)['F']['attachments']);
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
+    public function testOnlyTheRecordsTechnicianCanDeleteUploads(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_rofdel_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $p = tempnam(sys_get_temp_dir(), 'ra'); $im = imagecreatetruecolor(20, 20); imagejpeg($im, $p);
+        $id = ApUploads::store(['name' => 'wrong.jpg', 'tmp_name' => $p, 'error' => 0], 'other', 'u1', 't')['file_id'];
+        ApRof::attach($this->tid, $id, 'u1');
+        $this->assertTrue(ApRof::document($this->tid, 'u1')['F']['can_delete'], 'the technician sees the delete buttons');
+        $this->assertFalse(ApRof::document($this->tid, 'u-office')['F']['can_delete'], 'nobody else does');
+        $this->assertFalse(ApRof::document($this->tid)['F']['can_delete'], 'no viewer: no buttons');
+        $this->db->insert('ap_technicians', ['id' => ApId::uuid(), 'user_id' => 'u-other', 'full_name' => 'Other Tech', 'status' => 'active']);
+        foreach (['u-office', 'u-other', ''] as $who) {
+            $threw = false;
+            try { ApRof::detach($this->tid, $id, $who); } catch (InvalidArgumentException $e) { $threw = true; }
+            $this->assertTrue($threw, 'refused for "' . $who . '"');
+        }
+        $this->assertCount(1, ApRof::document($this->tid)['F']['attachments'], 'still attached');
+        ApRof::detach($this->tid, $id, 'u1');
+        $this->assertSame([], ApRof::document($this->tid)['F']['attachments']);
         foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
     }
 

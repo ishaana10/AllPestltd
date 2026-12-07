@@ -33,7 +33,7 @@ try {
             echo $pdf;
             exit;
         }
-        echo json_encode(ApRof::document($id));
+        echo json_encode(ApRof::document($id, $uid));
         exit;
     }
     if ((string)($_POST['action'] ?? '') === 'create') {
@@ -77,7 +77,7 @@ try {
             break;
         case 'photos_pdf':
             $ids = json_decode((string)($_POST['file_ids'] ?? ''), true);
-            echo json_encode(ApRof::attachPhotosPdf($tid, is_array($ids) ? $ids : [], $uid));
+            echo json_encode(ApRof::attachPhotosPdf($tid, is_array($ids) ? $ids : [], $uid, ApPhotoPdf::choose($_POST['per_page'] ?? '')));
             break;
         case 'container':
             $in = json_decode((string)($_POST['fields'] ?? ''), true);

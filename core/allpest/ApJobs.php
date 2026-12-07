@@ -100,13 +100,13 @@ final class ApJobs
      * @param string[] $fileIds ap_files ids returned by the upload endpoint
      * @return array{file_id:string,pages:int}
      */
-    public static function addPhotos(string $jobId, array $fileIds, string $userId): array
+    public static function addPhotos(string $jobId, array $fileIds, string $userId, ?int $perPage = null): array
     {
         $job = self::mine($jobId, $userId);
         $db = ApDb::get();
         $have = json_decode((string)($job['photo_ids'] ?? ''), true);
         $all = array_values(array_unique(array_merge(is_array($have) ? $have : [], array_map('strval', $fileIds))));
-        $pdf = ApPhotoPdf::storePdf($all, 'Job photos ' . $job['job_no'] . '.pdf', 'photo_pdf', $userId, 'job');
+        $pdf = ApPhotoPdf::storePdf($all, 'Job photos ' . $job['job_no'] . '.pdf', 'photo_pdf', $userId, 'job', null, $perPage);
         $old = (string)($job['photos_pdf_file_id'] ?? '');
         $db->update('ap_jobs', ['photo_ids' => json_encode($all), 'photos_pdf_file_id' => $pdf['file_id'], 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$jobId]);
         if ($old !== '') { ApUploads::remove($old); }

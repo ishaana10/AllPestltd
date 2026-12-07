@@ -30,7 +30,7 @@ try {
         case 'update': ApJobs::update($id, $in, $user); $r = ['ok' => true]; break;
         case 'complete': $r = ApJobs::complete($id, $user); break;
         case 'remove_photos': ApJobs::removePhotos($id, $user); $r = ['ok' => true]; break;
-        case 'photos': $r = ApJobs::addPhotos($id, (array)($in['file_ids'] ?? []), $user); break;
+        case 'photos': $r = ApJobs::addPhotos($id, (array)($in['file_ids'] ?? []), $user, ApPhotoPdf::choose($in['per_page'] ?? '')); break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']); exit;
     }
     echo json_encode($r);

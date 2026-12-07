@@ -8,11 +8,15 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
 }
+$perPageNow = 8;
+try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; } $perPageNow = ApPhotoPdf::configured(); } catch (Throwable $e) { $perPageNow = 8; }
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
   <h1>Pest control jobs</h1>
   <p id="jmsg" class="ap-muted">Spraying, misting and fogging. Make the job, do the work, press Complete, and the invoice is raised straight away.</p>
+  <label class="ap-field" style="max-width:360px"><span>Photos to a page in the PDF</span><select id="j-perpage"><?php foreach ([4, 6, 8, 10] as $n): ?><option value="<?php echo $n; ?>"<?php echo $n === $perPageNow ? ' selected' : ''; ?>><?php echo $n; ?> photos to a page<?php echo $n === $perPageNow ? ' (default)' : ''; ?></option><?php endforeach; ?></select></label>
+  <div id="j-prog"></div>
   <div class="ap-card"><h2>New job</h2>
     <div class="ap-grid">
       <label class="ap-field"><span>Service</span><select id="j-service"><option value="spraying">Spraying</option><option value="misting">Misting</option><option value="fogging">Fogging</option></select></label>
@@ -40,7 +44,7 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
     </div>
     <label class="ap-field"><span>Notes</span><input id="j-notes"></label>
     <label class="ap-field"><span>Site photos (optional, choose several)</span><input id="j-photos" type="file" accept="image/*" multiple></label>
-    <p class="ap-muted" id="j-photo-note">The photos are saved as one small PDF on the job.</p>
+    <p class="ap-muted" id="j-photo-note">The photos are saved as one small PDF on the job. More to a page makes a smaller file; fewer to a page makes the photos bigger.</p>
     <p><button class="ap-btn" id="j-save" type="button">Save job</button> <button class="ap-btn alt" id="j-save-done" type="button">Save and complete (raise invoice)</button></p>
   </div>
   <div class="ap-card"><h2>Jobs</h2><div id="j-list">Loading…</div></div>
@@ -55,12 +59,19 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
     var b = new URLSearchParams(); Object.keys(data).forEach(function (k) { [].concat(data[k]).forEach(function (v) { b.append(k, v); }); });
     return fetch(api, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: b}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Failed'); } return j; }); });
   }
+  function ensureUpload() {
+    if (window.ApUpload) { return Promise.resolve(); }
+    return new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'assets/js/allpest/upload.js?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/upload.js'); ?>'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+  }
+  var bar = null;
+  function progressBar() { if (!bar) { var host = $('j-prog'); bar = window.ApUpload.bar(host); } return bar; }
   function uploadPhotos(files) {
-    var ids = [], chain = Promise.resolve();
-    Array.prototype.forEach.call(files, function (f) {
+    var ids = [], list = [].slice.call(files), n = list.length, chain = ensureUpload();
+    list.forEach(function (f, i) {
       chain = chain.then(function () {
         var fd = new FormData(); fd.append('file', f); fd.append('purpose', 'job_photo');
-        return fetch('api/allpest/upload.php', {method: 'POST', credentials: 'same-origin', body: fd}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error((f.name || 'Photo') + ': ' + (j.error || 'upload failed')); } ids.push(j.file_id); }); });
+        return window.ApUpload.send('api/allpest/upload.php', fd, function (p) { progressBar().set(window.ApUpload.overall(i, n, p), 'Uploading photo ' + (i + 1) + ' of ' + n); })
+          .then(function (j) { ids.push(j.file_id); }, function (e) { throw new Error((f.name || 'Photo') + ': ' + e.message); });
       });
     });
     return chain.then(function () { return ids; });
@@ -68,7 +79,8 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
   function attachPhotos(jobId, files) {
     if (!files || !files.length) { return Promise.resolve(null); }
     say('Uploading ' + files.length + ' photo(s)…');
-    return uploadPhotos(files).then(function (ids) { return post({action: 'photos', id: jobId, 'file_ids[]': ids}); });
+    return uploadPhotos(files).then(function (ids) { progressBar().working('Building the PDF…'); return post({action: 'photos', id: jobId, per_page: $('j-perpage').value, 'file_ids[]': ids}); })
+      .then(function (r) { progressBar().done(); return r; }, function (e) { if (bar) { bar.done(); } throw e; });
   }
   $('j-date').value = new Date().toISOString().slice(0, 10);
   $('j-find').addEventListener('input', function () {

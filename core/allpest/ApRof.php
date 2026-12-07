@@ -165,8 +165,15 @@ final class ApRof
         ApTreatments::audit('treatment.attachment_added', $treatmentId, ['file' => $fileId, 'user' => $userId]);
     }
 
+    /** True when this signed-in user is the technician assigned to the record (the only person who may delete its uploads). */
+    public static function isTechnician(string $treatmentId, string $userId): bool
+    {
+        if ($userId === '') { return false; }
+        return (bool)ApDb::get()->fetchOne('SELECT t.id FROM ap_treatments t JOIN ap_technicians a ON a.id = t.technician_id WHERE t.id = ? AND a.user_id = ?', [$treatmentId, $userId]);
+    }
+
     /**
-     * Delete a file attached to the record (so a corrected one can be uploaded). Photos taken with a reading are evidence and cannot be removed here.
+     * Delete a file attached to the record (so a corrected one can be uploaded; only the record's technician may). Photos taken with a reading are evidence and cannot be removed here.
      * The same rules as attach(): a signed open record is read-only. The removal is audited; the file leaves the disk unless another record still uses it.
      */
     public static function detach(string $treatmentId, string $fileId, string $userId = ''): void
@@ -174,6 +181,7 @@ final class ApRof
         $db = ApDb::get();
         $t = $db->fetchOne('SELECT id, locked_at, status FROM ap_treatments WHERE id = ?', [$treatmentId]);
         if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
+        if (!self::isTechnician($treatmentId, $userId)) { throw new InvalidArgumentException('Only the technician on this record can delete its uploads.'); }
         if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
         $row = $db->fetchOne('SELECT id FROM ap_treatment_files WHERE treatment_id = ? AND file_id = ?', [$treatmentId, $fileId]);
         if (!$row) { throw new InvalidArgumentException('That file is not an attachment of this record.'); }
@@ -188,14 +196,14 @@ final class ApRof
      * @param string[] $fileIds ap_files ids returned by the upload endpoint
      * @return array{file_id:string,pages:int}
      */
-    public static function attachPhotosPdf(string $treatmentId, array $fileIds, string $userId = ''): array
+    public static function attachPhotosPdf(string $treatmentId, array $fileIds, string $userId = '', ?int $perPage = null): array
     {
         $db = ApDb::get();
         $t = $db->fetchOne('SELECT id, rof_no, locked_at, status FROM ap_treatments WHERE id = ?', [$treatmentId]);
         if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
         if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
         $label = trim((string)($t['rof_no'] ?? '')) !== '' ? (string)$t['rof_no'] : substr($treatmentId, 0, 8);
-        $pdf = ApPhotoPdf::storePdf($fileIds, 'Photos ' . $label . ' ' . gmdate('Ymd-His') . '.pdf', 'photo_pdf', $userId, 'rof');
+        $pdf = ApPhotoPdf::storePdf($fileIds, 'Photos ' . $label . ' ' . gmdate('Ymd-His') . '.pdf', 'photo_pdf', $userId, 'rof', null, $perPage);
         self::attach($treatmentId, $pdf['file_id'], $userId);
         foreach ($fileIds as $fid) { ApUploads::remove((string)$fid); }   // the PDF holds the photos; keep only that on disk
         return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages'], 'photos' => $pdf['photos']];
@@ -216,7 +224,7 @@ final class ApRof
     }
 
     /** The whole record in paper order. Values are as stored (UTC times), nothing here is calculated beyond what the template shows. */
-    public static function document(string $treatmentId): array
+    public static function document(string $treatmentId, string $viewerUserId = ''): array
     {
         $db = ApDb::get();
         $t = $db->fetchOne('SELECT * FROM ap_treatments WHERE id = ?', [$treatmentId]);
@@ -266,7 +274,7 @@ final class ApRof
                 'serials' => $serials, 'injected_at' => $t['injected_at'], 'start_point_at' => $t['start_point_at'], 'ventilation_at' => $t['ventilation_at'], 'topup_at' => $t['topup_at'], 'topup_g' => $t['topup_g'],
                 'reading_sets' => $sets, 'temperatures' => $temps, 'tlv' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'ppm' => $c['tlv_ppm'], 'at' => $c['tlv_at']], $containers),
             ],
-            'F' => ['attachments' => self::attachments($treatmentId)],
+            'F' => ['attachments' => self::attachments($treatmentId), 'can_delete' => self::isTechnician($treatmentId, $viewerUserId)],
             'E' => ['signatures' => $sigs, 'results' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'result' => $c['result']], $containers), 'officer' => $officer, 'fumigator_has_signature' => !empty($tech['signature_file_id'])],
         ];
     }

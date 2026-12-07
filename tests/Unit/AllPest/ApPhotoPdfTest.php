@@ -8,6 +8,7 @@ require_once dirname(__DIR__, 3) . '/core/allpest/ApId.php';
 require_once dirname(__DIR__, 3) . '/core/allpest/ApSchema.php';
 require_once dirname(__DIR__, 3) . '/core/allpest/ApUploads.php';
 require_once dirname(__DIR__, 3) . '/core/allpest/ApPhotoPdf.php';
+require_once dirname(__DIR__, 3) . '/core/allpest/ApSettings.php';
 
 final class ApPhotoPdfTest extends TestCase
 {
@@ -116,6 +117,43 @@ final class ApPhotoPdfTest extends TestCase
     {
         preg_match('#q ([\d.]+) 0 0 ([\d.]+) #', $pdf, $m);
         return (float)$m[1];
+    }
+
+    public function testTenToAPageUsesFiveAcrossOnALandscapePageOrFiveDownOnAPortraitPage(): void
+    {
+        $tall = []; $wide = [];
+        for ($i = 0; $i < 10; $i++) { $tall[] = $this->photo(1200, 1600); $wide[] = $this->photo(1600, 1200); }
+        $t = ApPhotoPdf::build($tall, 'builtin', 10);
+        $w = ApPhotoPdf::build($wide, 'builtin', 10);
+        $this->assertSame(1, $t['pages']);
+        $this->assertSame(1, $w['pages']);
+        $this->assertStringContainsString('/MediaBox [0 0 842 595]', $t['bytes'], 'tall photos: landscape page, 5 across and 2 down');
+        $this->assertStringContainsString('/MediaBox [0 0 595 842]', $w['bytes'], 'wide photos: portrait page, 2 across and 5 down');
+        $this->assertSame(10, substr_count($t['bytes'], '/DCTDecode'));
+        $this->assertSame(2, ApPhotoPdf::build(array_merge($tall, [$this->photo(1200, 1600)]), 'builtin', 10)['pages']);
+        $this->assertLessThan(strlen(ApPhotoPdf::build($tall, 'builtin', 8)['bytes']), strlen($t['bytes']), 'ten to a page is smaller than eight');
+    }
+
+    public function testThePerPageChoiceComesFromTheSettingAndFallsBackToEight(): void
+    {
+        $this->assertSame(8, ApPhotoPdf::configured(), 'nothing saved: eight');
+        ApSettings::set('photos.per_page', '10');
+        $this->assertSame(10, ApPhotoPdf::configured());
+        ApSettings::set('photos.per_page', '7');
+        $this->assertSame(8, ApPhotoPdf::configured(), 'a value that is not on offer is ignored');
+        $this->assertSame(6, ApPhotoPdf::choose('6'), 'a choice made at upload time wins');
+        $this->assertSame(8, ApPhotoPdf::choose(''), 'no choice: the setting');
+        $this->assertSame(8, ApPhotoPdf::choose('3'), 'not on offer: the setting');
+        $this->assertSame([4, 6, 8, 10], ApPhotoPdf::CHOICES);
+    }
+
+    public function testStorePdfWithoutAChoiceUsesTheSetting(): void
+    {
+        $ids = [];
+        for ($i = 0; $i < 5; $i++) { $ids[] = $this->photo(1200, 900); }
+        ApSettings::set('photos.per_page', '4');
+        $this->assertSame(2, ApPhotoPdf::storePdf($ids, 'a.pdf', 'photo_pdf', 'u', 'test')['pages'], 'setting 4: five photos need two pages');
+        $this->assertSame(1, ApPhotoPdf::storePdf($ids, 'b.pdf', 'photo_pdf', 'u', 'test', null, 8)['pages'], 'an explicit choice beats the setting');
     }
 
     public function testPhotosPerPageMustBeOneTwoFourOrSix(): void
