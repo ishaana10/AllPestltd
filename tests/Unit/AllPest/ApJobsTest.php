@@ -150,13 +150,13 @@ final class ApJobsTest extends TestCase
         ApUploads::configure($this->db, $dir);
         $j = $this->job();
         $r = ApJobs::addPhotos($j['job_id'], [$this->photoId(), $this->photoId(300, 500)], 'u-tech');
-        $this->assertSame(2, $r['pages']);
+        $this->assertSame(2, $r['photos']);
         $row = $this->db->fetchOne('SELECT photos_pdf_file_id, photo_ids FROM ap_jobs WHERE id = ?', [$j['job_id']]);
         $this->assertSame($r['file_id'], $row['photos_pdf_file_id']);
         $this->assertSame('application/pdf', $this->db->fetchOne('SELECT mime FROM ap_files WHERE id = ?', [$r['file_id']])['mime']);
         // adding more later rebuilds one PDF from all the photos and removes the old one
         $r2 = ApJobs::addPhotos($j['job_id'], [$this->photoId()], 'u-tech');
-        $this->assertSame(3, $r2['pages']);
+        $this->assertSame(3, $r2['photos']);
         $this->assertNotSame($r['file_id'], $r2['file_id']);
         $this->assertNull($this->db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$r['file_id']]) ?: null);
         $this->assertSame($r2['file_id'], ApJobs::list('u-tech', false)[0]['photos_pdf_file_id']);

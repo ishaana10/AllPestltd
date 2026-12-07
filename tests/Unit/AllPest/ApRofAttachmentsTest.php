@@ -74,7 +74,7 @@ final class ApRofAttachmentsTest extends TestCase
             $ids[] = ApUploads::store(['name' => 'p.jpg', 'tmp_name' => $p, 'error' => 0], 'rof_photo', 'u1', 't')['file_id'];
         }
         $r = ApRof::attachPhotosPdf($this->tid, $ids, 'u1');
-        $this->assertSame(3, $r['pages']);
+        $this->assertSame(3, $r['photos']);
         $list = ApRof::document($this->tid)['F']['attachments'];
         $this->assertCount(1, $list);
         $this->assertSame($r['file_id'], $list[0]['file_id']);

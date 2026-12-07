@@ -110,7 +110,7 @@ final class ApJobs
         $old = (string)($job['photos_pdf_file_id'] ?? '');
         $db->update('ap_jobs', ['photo_ids' => json_encode($all), 'photos_pdf_file_id' => $pdf['file_id'], 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$jobId]);
         if ($old !== '') { ApUploads::remove($old); }
-        return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages']];
+        return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages'], 'photos' => $pdf['photos']];
     }
 
     private static function mine(string $jobId, string $userId): array

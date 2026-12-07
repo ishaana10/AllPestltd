@@ -179,7 +179,7 @@ final class ApRof
         $label = trim((string)($t['rof_no'] ?? '')) !== '' ? (string)$t['rof_no'] : substr($treatmentId, 0, 8);
         $pdf = ApPhotoPdf::storePdf($fileIds, 'Photos ' . $label . ' ' . gmdate('Ymd-His') . '.pdf', 'photo_pdf', $userId, 'rof');
         self::attach($treatmentId, $pdf['file_id'], $userId);
-        return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages']];
+        return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages'], 'photos' => $pdf['photos']];
     }
 
     /** Files on the record: those attached to it, then photos taken with earlier readings. @return array<int,array<string,mixed>> */
