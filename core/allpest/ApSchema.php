@@ -76,6 +76,9 @@ final class ApSchema
         $created = 'created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP';
         $updated = 'updated_at DATETIME NULL';
         return [
+            // A local copy of this ERPX company's customers and products. conn_key = hash of ERPX address + API key, so two ERPX companies never mix.
+            'erpx_products' => [$id . ', conn_key CHAR(40) NOT NULL, product_code VARCHAR(80) NOT NULL, name VARCHAR(200) NULL, unit VARCHAR(40) NULL, selling_price DECIMAL(14,2) NOT NULL DEFAULT 0, synced_at DATETIME NULL', ['conn_key']],
+            'erpx_parties' => [$id . ', conn_key CHAR(40) NOT NULL, erpx_id INT NOT NULL, party_code VARCHAR(60) NULL, name VARCHAR(200) NOT NULL, email VARCHAR(200) NULL, tin VARCHAR(60) NULL, phone VARCHAR(60) NULL, address TEXT NULL, synced_at DATETIME NULL', ['conn_key']],
             'settings' => ['setting_key VARCHAR(100) NOT NULL PRIMARY KEY, setting_value TEXT NULL, ' . $updated, []],
             'files' => [$id . ', purpose VARCHAR(40) NOT NULL, original_name VARCHAR(255) NULL, stored_name VARCHAR(255) NULL, mime VARCHAR(100) NULL, '
                 . 'bytes INTEGER NOT NULL DEFAULT 0, sha256 CHAR(64) NULL, uploader VARCHAR(64) NULL, device VARCHAR(255) NULL, ' . $created, ['sha256']],
