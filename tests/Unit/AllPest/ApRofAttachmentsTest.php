@@ -120,6 +120,30 @@ final class ApRofAttachmentsTest extends TestCase
         $this->assertCount(1, ApRof::document($this->tid)['F']['attachments'], 'a picture is fine');
     }
 
+    public function testOnlyTheRecordsTechnicianCanUploadToARecord(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_rofup_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $p = tempnam(sys_get_temp_dir(), 'ru'); $im = imagecreatetruecolor(20, 20); imagejpeg($im, $p);
+        $id = ApUploads::store(['name' => 'a.jpg', 'tmp_name' => $p, 'error' => 0], 'other', 'u1', 't')['file_id'];
+        $this->db->insert('ap_technicians', ['id' => ApId::uuid(), 'user_id' => 'u-other', 'full_name' => 'Other Tech', 'status' => 'active']);
+        foreach (['u-office', 'u-other', ''] as $who) {
+            $threw = false; $msg = '';
+            try { ApRof::attach($this->tid, $id, $who); } catch (InvalidArgumentException $e) { $threw = true; $msg = $e->getMessage(); }
+            $this->assertTrue($threw, 'attach refused for "' . $who . '"');
+            $this->assertStringContainsString('technician', $msg);
+            $threw = false;
+            try { ApRof::attachPhotosPdf($this->tid, [$id], $who); } catch (InvalidArgumentException $e) { $threw = true; }
+            $this->assertTrue($threw, 'photo PDF refused for "' . $who . '"');
+        }
+        $this->assertSame([], ApRof::document($this->tid)['F']['attachments']);
+        $this->assertTrue(ApRof::document($this->tid, 'u1')['F']['can_upload'], 'the technician is offered the upload box');
+        $this->assertFalse(ApRof::document($this->tid, 'u-office')['F']['can_upload']);
+        ApRof::attach($this->tid, $id, 'u1');
+        $this->assertCount(1, ApRof::document($this->tid)['F']['attachments']);
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
     public function testOnlyTheRecordsTechnicianCanDeleteUploads(): void
     {
         $dir = sys_get_temp_dir() . '/ap_rofdel_' . bin2hex(random_bytes(3)); mkdir($dir);

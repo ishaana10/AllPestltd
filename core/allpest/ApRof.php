@@ -157,6 +157,7 @@ final class ApRof
         $db = ApDb::get();
         $t = $db->fetchOne('SELECT id, locked_at, status FROM ap_treatments WHERE id = ?', [$treatmentId]);
         if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
+        if (!self::isTechnician($treatmentId, $userId)) { throw new InvalidArgumentException('Only the technician on this record can upload to it.'); }
         // A closed record, even a signed one, can still take supporting photos and documents (each is audited); they do not change what was signed.
         if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
         $file = $db->fetchOne('SELECT id, mime FROM ap_files WHERE id = ?', [$fileId]);
@@ -204,6 +205,7 @@ final class ApRof
         $db = ApDb::get();
         $t = $db->fetchOne('SELECT id, rof_no, locked_at, status FROM ap_treatments WHERE id = ?', [$treatmentId]);
         if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
+        if (!self::isTechnician($treatmentId, $userId)) { throw new InvalidArgumentException('Only the technician on this record can upload to it.'); }
         if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
         $label = trim((string)($t['rof_no'] ?? '')) !== '' ? (string)$t['rof_no'] : substr($treatmentId, 0, 8);
         $pdf = ApPhotoPdf::storePdf($fileIds, 'Photos ' . $label . ' ' . gmdate('Ymd-His') . '.pdf', 'photo_pdf', $userId, 'rof', null, $perPage);
@@ -277,7 +279,7 @@ final class ApRof
                 'serials' => $serials, 'injected_at' => $t['injected_at'], 'start_point_at' => $t['start_point_at'], 'ventilation_at' => $t['ventilation_at'], 'topup_at' => $t['topup_at'], 'topup_g' => $t['topup_g'],
                 'reading_sets' => $sets, 'temperatures' => $temps, 'tlv' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'ppm' => $c['tlv_ppm'], 'at' => $c['tlv_at']], $containers),
             ],
-            'F' => ['attachments' => self::attachments($treatmentId), 'can_delete' => self::isTechnician($treatmentId, $viewerUserId)],
+            'F' => ['attachments' => self::attachments($treatmentId), 'can_delete' => self::isTechnician($treatmentId, $viewerUserId), 'can_upload' => self::isTechnician($treatmentId, $viewerUserId)],
             'E' => ['signatures' => $sigs, 'results' => array_map(fn ($c) => ['container_no' => $c['container_no'], 'result' => $c['result']], $containers), 'officer' => $officer, 'fumigator_has_signature' => !empty($tech['signature_file_id'])],
         ];
     }
