@@ -78,20 +78,21 @@ final class ApPhotoPdfTest extends TestCase
         }
     }
 
-    public function testFourPhotosToAPageByDefault(): void
+    public function testSixPhotosToAPageByDefault(): void
     {
         $ids = [];
-        for ($i = 0; $i < 9; $i++) { $ids[] = $this->photo(1600, 1200); }
+        for ($i = 0; $i < 13; $i++) { $ids[] = $this->photo(1600, 1200); }
         $r = ApPhotoPdf::build($ids, 'builtin');
-        $this->assertSame(3, $r['pages'], '9 photos at 4 a page');
-        $this->assertSame(9, $r['photos']);
+        $this->assertSame(3, $r['pages'], '13 photos at 6 a page');
+        $this->assertSame(13, $r['photos']);
         $this->assertSame(3, preg_match_all('#/Type\s*/Page\b#', $r['bytes']));
-        $this->assertSame(9, substr_count($r['bytes'], '/DCTDecode'));
+        $this->assertSame(13, substr_count($r['bytes'], '/DCTDecode'));
+        $four = ApPhotoPdf::build($ids, 'builtin', 4);
+        $this->assertSame(4, $four['pages']);
         $one = ApPhotoPdf::build($ids, 'builtin', 1);
-        $this->assertSame(9, $one['pages']);
-        $this->assertLessThan(strlen($one['bytes']) * 0.6, strlen($r['bytes']), 'shrunk to the size they are shown at');
-        $six = ApPhotoPdf::build($ids, 'builtin', 6);
-        $this->assertSame(2, $six['pages']);
+        $this->assertSame(13, $one['pages']);
+        $this->assertLessThan(strlen($one['bytes']) * 0.5, strlen($r['bytes']), 'shrunk to the size they are shown at');
+        $this->assertLessThan(strlen($four['bytes']), strlen($r['bytes']), 'six to a page is smaller than four');
     }
 
     public function testPhotosPerPageMustBeOneTwoFourOrSix(): void

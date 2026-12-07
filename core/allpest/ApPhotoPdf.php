@@ -12,8 +12,9 @@ final class ApPhotoPdf
 {
     public const MAX_PHOTOS = 50;
     public const PER_PAGE = [1, 2, 4, 6];
-    public const DEFAULT_PER_PAGE = 4;
-    private const CELL_PX = 800;   // longest side of a photo placed several to a page (about 150 dpi at that size)
+    public const DEFAULT_PER_PAGE = 6;
+    private const CELL_PX = 800;   // longest side of a photo placed 2 or 4 to a page (about 150 dpi at that size)
+    private const CELL_PX_SIX = 650;
 
     /** @var (callable(string):?string)|null null = use the real gs binary when there is one */
     private static $gs = null;
@@ -122,7 +123,7 @@ final class ApPhotoPdf
             $cellH = ($ph - 2 * $margin - ($rowsPer - 1) * $gap) / $rowsPer;
             $xobj = []; $stream = '';
             foreach ($group as $k => $p) {
-                $img = $perPage > 1 ? self::shrink($p) : $p;
+                $img = $perPage > 1 ? self::shrink($p, $perPage >= 6 ? self::CELL_PX_SIX : self::CELL_PX) : $p;
                 $scale = min($cellW / $img['w'], $cellH / $img['h']);
                 $dw = $img['w'] * $scale; $dh = $img['h'] * $scale;
                 $cx = $margin + ($k % $cols) * ($cellW + $gap); $cy = $ph - $margin - (intdiv($k, $cols) + 1) * $cellH - intdiv($k, $cols) * $gap;
@@ -152,13 +153,13 @@ final class ApPhotoPdf
         return $out;
     }
 
-    /** @return array{raw:string,w:int,h:int,comps:int} the photo scaled so its longest side is at most CELL_PX (as is when already smaller) */
-    private static function shrink(array $p): array
+    /** @return array{raw:string,w:int,h:int,comps:int} the photo scaled so its longest side is at most $maxPx (as is when already smaller) */
+    private static function shrink(array $p, int $maxPx): array
     {
-        if (max($p['w'], $p['h']) <= self::CELL_PX || !function_exists('imagecreatefromstring')) { return $p; }
+        if (max($p['w'], $p['h']) <= $maxPx || !function_exists('imagecreatefromstring')) { return $p; }
         $im = @imagecreatefromstring($p['raw']);
         if ($im === false) { return $p; }
-        $k = self::CELL_PX / max($p['w'], $p['h']);
+        $k = $maxPx / max($p['w'], $p['h']);
         $small = imagescale($im, max(1, (int)round($p['w'] * $k)), max(1, (int)round($p['h'] * $k)));
         if ($small === false) { return $p; }
         ob_start(); imagejpeg($small, null, 75); $raw = (string)ob_get_clean();
