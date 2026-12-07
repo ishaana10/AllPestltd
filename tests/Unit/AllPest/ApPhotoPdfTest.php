@@ -78,11 +78,12 @@ final class ApPhotoPdfTest extends TestCase
         }
     }
 
-    public function testSixPhotosToAPageByDefault(): void
+    public function testSixAndFourToAPageAndTheDefaultIsEight(): void
     {
         $ids = [];
         for ($i = 0; $i < 13; $i++) { $ids[] = $this->photo(1600, 1200); }
-        $r = ApPhotoPdf::build($ids, 'builtin');
+        $this->assertSame(2, ApPhotoPdf::build($ids, 'builtin')['pages'], 'the default is 8 a page: 13 photos make 2 pages');
+        $r = ApPhotoPdf::build($ids, 'builtin', 6);
         $this->assertSame(3, $r['pages'], '13 photos at 6 a page');
         $this->assertSame(13, $r['photos']);
         $this->assertSame(3, preg_match_all('#/Type\s*/Page\b#', $r['bytes']));
@@ -93,6 +94,28 @@ final class ApPhotoPdfTest extends TestCase
         $this->assertSame(13, $one['pages']);
         $this->assertLessThan(strlen($one['bytes']) * 0.5, strlen($r['bytes']), 'shrunk to the size they are shown at');
         $this->assertLessThan(strlen($four['bytes']), strlen($r['bytes']), 'six to a page is smaller than four');
+    }
+
+    public function testEightToAPageTurnsThePageToSuitTheShotsAndKeepsThemBig(): void
+    {
+        $tall = []; $wide = [];
+        for ($i = 0; $i < 8; $i++) { $tall[] = $this->photo(1200, 1600); $wide[] = $this->photo(1600, 1200); }
+        $t = ApPhotoPdf::build($tall, 'builtin', 8);
+        $w = ApPhotoPdf::build($wide, 'builtin', 8);
+        $this->assertSame(1, $t['pages']);
+        $this->assertSame(1, $w['pages']);
+        $this->assertStringContainsString('/MediaBox [0 0 842 595]', $t['bytes'], 'tall photos: landscape page, 4 across and 2 down');
+        $this->assertStringContainsString('/MediaBox [0 0 595 842]', $w['bytes'], 'wide photos: portrait page, 2 across and 4 down');
+        $this->assertSame(2, ApPhotoPdf::build(array_merge($tall, [$this->photo(1200, 1600)]), 'builtin', 8)['pages']);
+        // the biggest the photo can be drawn: a tall shot in a 4 x 2 landscape grid is wider than in a 2 x 3 portrait grid cell
+        $this->assertGreaterThan(185.0, $this->firstImageWidth($t['bytes']));
+        $this->assertGreaterThan(160.0, $this->firstImageWidth($w['bytes']));
+    }
+
+    private function firstImageWidth(string $pdf): float
+    {
+        preg_match('#q ([\d.]+) 0 0 ([\d.]+) #', $pdf, $m);
+        return (float)$m[1];
     }
 
     public function testPhotosPerPageMustBeOneTwoFourOrSix(): void
