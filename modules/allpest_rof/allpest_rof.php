@@ -216,6 +216,11 @@ window.apLoadModal = function () {
       b.onclick = function () { var on = tb.classList.toggle('ap-folded'); FOLDED[i] = on; b.innerHTML = on ? '&#9656;' : '&#9662;'; };
     });
     [].forEach.call(document.querySelectorAll('[data-att]'), function (b) { b.onclick = function () { NuViewer.openList(F.map(function (a) { return {id: a.file_id, base: 'api/allpest/file.php', title: a.name}; }), +b.getAttribute('data-att')); }; });
+    [].forEach.call(document.querySelectorAll('[data-attdel]'), function (b) { b.onclick = function () {
+      var a = F[+b.getAttribute('data-attdel')]; if (!a || !window.confirm('Delete ' + a.name + '? You can upload it again afterwards.')) { return; }
+      b.disabled = true;
+      post({action: 'detach', treatment_id: tid, file_id: a.file_id}).then(function () { say('Deleted.'); load(tid); }, function (e) { b.disabled = false; say(e.message, true); });
+    }; });
     var ag = $('attgo'); if (ag) { ag.onclick = function () { uploadFiles($('attfile').files); }; }
     [].forEach.call(document.querySelectorAll('[data-view]'), function (b) { b.onclick = function () { viewReading(+b.getAttribute('data-view')); }; });
     [].forEach.call(document.querySelectorAll('[data-edit]'), function (b) { b.onclick = function () { openEditor(b.getAttribute('data-edit')); }; });

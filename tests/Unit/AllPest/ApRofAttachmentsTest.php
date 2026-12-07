@@ -74,7 +74,7 @@ final class ApRofAttachmentsTest extends TestCase
             $ids[] = ApUploads::store(['name' => 'p.jpg', 'tmp_name' => $p, 'error' => 0], 'rof_photo', 'u1', 't')['file_id'];
         }
         $r = ApRof::attachPhotosPdf($this->tid, $ids, 'u1');
-        $this->assertSame(3, $r['pages']);
+        $this->assertSame(3, $r['photos']);
         $list = ApRof::document($this->tid)['F']['attachments'];
         $this->assertCount(1, $list);
         $this->assertSame($r['file_id'], $list[0]['file_id']);
@@ -84,6 +84,39 @@ final class ApRofAttachmentsTest extends TestCase
         try { ApRof::attachPhotosPdf($this->tid, [], 'u1'); } catch (InvalidArgumentException $e) { $threw = true; }
         $this->assertTrue($threw, 'at least one photo');
         foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
+    public function testAnAttachmentCanBeDeletedAndUploadedAgain(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_rofdel_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $im = imagecreatetruecolor(200, 150); $p = tempnam(sys_get_temp_dir(), 'rd'); imagejpeg($im, $p, 80);
+        $id = ApUploads::store(['name' => 'a.jpg', 'tmp_name' => $p, 'error' => 0], 'other', 'u1', 't')['file_id'];
+        $path = (string)ApUploads::path($id);
+        ApRof::attach($this->tid, $id, 'u1');
+        $audit = [];
+        ApTreatments::setAuditor(function (string $a, string $t, array $d) use (&$audit): void { $audit[] = $a; });
+        ApRof::detach($this->tid, $id, 'u1');
+        $this->assertSame([], ApRof::document($this->tid)['F']['attachments']);
+        $this->assertFalse(is_file($path));
+        $this->assertNull($this->db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$id]) ?: null);
+        $this->assertContains('treatment.attachment_removed', $audit);
+        $id2 = ApUploads::store(['name' => 'b.jpg', 'tmp_name' => $p, 'error' => 0], 'other', 'u1', 't')['file_id'];
+        ApRof::attach($this->tid, $id2, 'u1');
+        $this->assertCount(1, ApRof::document($this->tid)['F']['attachments']);
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
+    public function testReadingPhotosAndOtherRecordsFilesCannotBeDeletedHere(): void
+    {
+        $f = $this->file('reading.jpg');
+        $rs = ApId::uuid();
+        $this->db->insert('ap_reading_sets', ['id' => $rs, 'treatment_id' => $this->tid, 'client_uuid' => ApId::uuid(), 'stage' => 'start_point', 'taken_at' => '2026-12-10 06:30:00', 'initials' => 'T']);
+        $this->db->insert('ap_reading_set_files', ['id' => ApId::uuid(), 'reading_set_id' => $rs, 'file_id' => $f]);
+        $threw = false;
+        try { ApRof::detach($this->tid, $f, 'u1'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'a photo taken with a reading is evidence, not an attachment');
+        $this->assertNotNull($this->db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$f]) ?: null);
     }
 
     public function testUnknownFileAndLockedRecordAreRefused(): void

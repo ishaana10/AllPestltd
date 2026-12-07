@@ -45,7 +45,7 @@ final class ApPhotoPdfTest extends TestCase
     public function testManyPhotosBecomeOnePdfWithOnePagePerPhoto(): void
     {
         $ids = [$this->photo(800, 600), $this->photo(600, 900), $this->photo(1200, 1200)];
-        $r = ApPhotoPdf::build($ids, 'builtin');
+        $r = ApPhotoPdf::build($ids, 'builtin', 1);
         $this->assertStringStartsWith('%PDF-', $r['bytes']);
         $this->assertSame('builtin', $r['engine']);
         $this->assertSame(3, $r['pages']);
@@ -58,7 +58,7 @@ final class ApPhotoPdfTest extends TestCase
     {
         $id = $this->photo(800, 600);
         $jpeg = (string)file_get_contents((string)ApUploads::path($id));
-        $r = ApPhotoPdf::build([$id], 'builtin');
+        $r = ApPhotoPdf::build([$id], 'builtin', 1);
         $this->assertStringContainsString($jpeg, $r['bytes'], 'the stored JPEG is embedded as is');
         $this->assertLessThan(strlen($jpeg) + 2000, strlen($r['bytes']));
     }
@@ -76,6 +76,28 @@ final class ApPhotoPdfTest extends TestCase
             $off = (int)substr($lines[2 + $i], 0, 10);
             $this->assertMatchesRegularExpression('#^' . $i . ' 0 obj#', substr($b, $off, 12), "object $i offset");
         }
+    }
+
+    public function testFourPhotosToAPageByDefault(): void
+    {
+        $ids = [];
+        for ($i = 0; $i < 9; $i++) { $ids[] = $this->photo(1600, 1200); }
+        $r = ApPhotoPdf::build($ids, 'builtin');
+        $this->assertSame(3, $r['pages'], '9 photos at 4 a page');
+        $this->assertSame(9, $r['photos']);
+        $this->assertSame(3, preg_match_all('#/Type\s*/Page\b#', $r['bytes']));
+        $this->assertSame(9, substr_count($r['bytes'], '/DCTDecode'));
+        $one = ApPhotoPdf::build($ids, 'builtin', 1);
+        $this->assertSame(9, $one['pages']);
+        $this->assertLessThan(strlen($one['bytes']) * 0.6, strlen($r['bytes']), 'shrunk to the size they are shown at');
+        $six = ApPhotoPdf::build($ids, 'builtin', 6);
+        $this->assertSame(2, $six['pages']);
+    }
+
+    public function testPhotosPerPageMustBeOneTwoFourOrSix(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        ApPhotoPdf::build([$this->photo(300, 300)], 'builtin', 3);
     }
 
     public function testBadInputIsRefused(): void
@@ -120,7 +142,7 @@ final class ApPhotoPdfTest extends TestCase
         $this->assertSame('Job photos.pdf', $row['original_name']);
         $this->assertSame('photo_pdf', $row['purpose']);
         $this->assertStringStartsWith('%PDF-', (string)file_get_contents((string)ApUploads::path($r['file_id'])));
-        $this->assertSame(2, $r['pages']);
+        $this->assertSame(2, $r['photos']);
     }
 
     public function testAutoUsesBuiltInWhenImagickIsMissing(): void

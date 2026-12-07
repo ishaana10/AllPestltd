@@ -71,6 +71,10 @@ try {
             ApRof::attach($tid, (string)($_POST['file_id'] ?? ''), $uid);
             echo json_encode(['attached' => true]);
             break;
+        case 'detach':
+            ApRof::detach($tid, (string)($_POST['file_id'] ?? ''), $uid);
+            echo json_encode(['removed' => true]);
+            break;
         case 'photos_pdf':
             $ids = json_decode((string)($_POST['file_ids'] ?? ''), true);
             echo json_encode(ApRof::attachPhotosPdf($tid, is_array($ids) ? $ids : [], $uid));

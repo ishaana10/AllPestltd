@@ -150,16 +150,48 @@ final class ApJobsTest extends TestCase
         ApUploads::configure($this->db, $dir);
         $j = $this->job();
         $r = ApJobs::addPhotos($j['job_id'], [$this->photoId(), $this->photoId(300, 500)], 'u-tech');
-        $this->assertSame(2, $r['pages']);
+        $this->assertSame(2, $r['photos']);
         $row = $this->db->fetchOne('SELECT photos_pdf_file_id, photo_ids FROM ap_jobs WHERE id = ?', [$j['job_id']]);
         $this->assertSame($r['file_id'], $row['photos_pdf_file_id']);
         $this->assertSame('application/pdf', $this->db->fetchOne('SELECT mime FROM ap_files WHERE id = ?', [$r['file_id']])['mime']);
         // adding more later rebuilds one PDF from all the photos and removes the old one
         $r2 = ApJobs::addPhotos($j['job_id'], [$this->photoId()], 'u-tech');
-        $this->assertSame(3, $r2['pages']);
+        $this->assertSame(3, $r2['photos']);
         $this->assertNotSame($r['file_id'], $r2['file_id']);
         $this->assertNull($this->db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$r['file_id']]) ?: null);
         $this->assertSame($r2['file_id'], ApJobs::list('u-tech', false)[0]['photos_pdf_file_id']);
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
+    public function testRemovingJobPhotosClearsThemAndAllowsAFreshUpload(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $j = $this->job();
+        $ids = [$this->photoId(), $this->photoId()];
+        $r = ApJobs::addPhotos($j['job_id'], $ids, 'u-tech');
+        $path = (string)ApUploads::path($r['file_id']);
+        $this->assertTrue(is_file($path));
+        ApJobs::removePhotos($j['job_id'], 'u-tech');
+        $row = $this->db->fetchOne('SELECT photo_ids, photos_pdf_file_id FROM ap_jobs WHERE id = ?', [$j['job_id']]);
+        $this->assertTrue(empty($row['photos_pdf_file_id']) && empty($row['photo_ids']));
+        $this->assertFalse(is_file($path), 'the PDF is gone from disk');
+        $this->assertSame(0, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_files')['n'], 'and so are the photos');
+        $again = ApJobs::addPhotos($j['job_id'], [$this->photoId()], 'u-tech');
+        $this->assertSame(1, $again['photos'], 'a new upload starts from scratch');
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
+    }
+
+    public function testOnlyTheJobsTechnicianCanRemovePhotos(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_jobph_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $j = $this->job();
+        ApJobs::addPhotos($j['job_id'], [$this->photoId()], 'u-tech');
+        $this->db->insert('ap_technicians', ['id' => ApId::uuid(), 'user_id' => 'u-other', 'full_name' => 'Other Tech', 'status' => 'active']);
+        $threw = false;
+        try { ApJobs::removePhotos($j['job_id'], 'u-other'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw);
         foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
     }
 

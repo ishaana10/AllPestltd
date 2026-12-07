@@ -11,6 +11,9 @@ require_once __DIR__ . '/ApUploads.php';
 final class ApPhotoPdf
 {
     public const MAX_PHOTOS = 50;
+    public const PER_PAGE = [1, 2, 4, 6];
+    public const DEFAULT_PER_PAGE = 4;
+    private const CELL_PX = 800;   // longest side of a photo placed several to a page (about 150 dpi at that size)
 
     /** @var (callable(string):?string)|null null = use the real gs binary when there is one */
     private static $gs = null;
@@ -25,11 +28,13 @@ final class ApPhotoPdf
 
     /**
      * @param string[] $fileIds ap_files ids of JPEG photos, in page order
-     * @param string|null $engine 'imagick' | 'builtin' | null = best available
-     * @return array{bytes:string,engine:string,pages:int,compressed:bool}
+     * @param string|null $engine 'imagick' | 'builtin' | null = best available (Imagick only for one photo per page)
+     * @param int $perPage photos on each A4 page: 1, 2, 4 (2 x 2) or 6 (2 x 3)
+     * @return array{bytes:string,engine:string,pages:int,photos:int,compressed:bool}
      */
-    public static function build(array $fileIds, ?string $engine = null): array
+    public static function build(array $fileIds, ?string $engine = null, int $perPage = self::DEFAULT_PER_PAGE): array
     {
+        if (!in_array($perPage, self::PER_PAGE, true)) { throw new InvalidArgumentException('Photos per page must be 1, 2, 4 or 6.'); }
         $fileIds = array_values(array_filter(array_map('strval', $fileIds), fn (string $s): bool => $s !== ''));
         if (count($fileIds) < 1) { throw new InvalidArgumentException('Choose at least one photo.'); }
         if (count($fileIds) > self::MAX_PHOTOS) { throw new InvalidArgumentException('At most ' . self::MAX_PHOTOS . ' photos can go into one PDF.'); }
@@ -43,12 +48,13 @@ final class ApPhotoPdf
             $photos[] = ['path' => $path, 'raw' => $raw] + $info;
         }
 
-        $use = $engine ?? (extension_loaded('imagick') ? 'imagick' : 'builtin');
+        $use = $engine ?? (extension_loaded('imagick') && $perPage === 1 ? 'imagick' : 'builtin');
+        if ($perPage > 1) { $use = 'builtin'; }
         $bytes = null;
         if ($use === 'imagick') {
             try { $bytes = self::withImagick($photos); } catch (Throwable $e) { error_log('[allpest photo pdf] imagick failed, using the built-in writer: ' . $e->getMessage()); $use = 'builtin'; }
         }
-        if ($bytes === null) { $bytes = self::builtin($photos); $use = 'builtin'; }
+        if ($bytes === null) { $bytes = self::builtin($photos, $perPage); $use = 'builtin'; }
 
         $compressed = false;
         try {
@@ -57,19 +63,19 @@ final class ApPhotoPdf
         } catch (Throwable $e) {
             error_log('[allpest photo pdf] ghostscript failed: ' . $e->getMessage());
         }
-        return ['bytes' => $bytes, 'engine' => $use, 'pages' => count($photos), 'compressed' => $compressed];
+        return ['bytes' => $bytes, 'engine' => $use, 'pages' => (int)ceil(count($photos) / $perPage), 'photos' => count($photos), 'compressed' => $compressed];
     }
 
     /**
      * Build the PDF and keep it as a stored file.
      * @param string[] $fileIds
-     * @return array{file_id:string,bytes:int,sha256:string,pages:int}
+     * @return array{file_id:string,bytes:int,sha256:string,pages:int,photos:int}
      */
-    public static function storePdf(array $fileIds, string $name, string $purpose, string $userOrIp, string $device, ?string $engine = null): array
+    public static function storePdf(array $fileIds, string $name, string $purpose, string $userOrIp, string $device, ?string $engine = null, int $perPage = self::DEFAULT_PER_PAGE): array
     {
-        $r = self::build($fileIds, $engine);
+        $r = self::build($fileIds, $engine, $perPage);
         $s = ApUploads::storeBytes($r['bytes'], 'pdf', 'application/pdf', $name, $purpose, $userOrIp, $device);
-        return $s + ['pages' => $r['pages']];
+        return $s + ['pages' => $r['pages'], 'photos' => $r['photos']];
     }
 
     /** @return array{w:int,h:int,comps:int}|null */
@@ -94,28 +100,42 @@ final class ApPhotoPdf
         return null;
     }
 
-    /** One A4 page per photo (portrait or landscape to suit it), the photo scaled to fit inside a 20 pt margin and centred. */
-    private static function builtin(array $photos): string
+    /**
+     * A4 pages (portrait; one photo to a page uses landscape for a wide photo). With several photos to a page they sit in a grid, each scaled
+     * to fit its cell and centred, and are first shrunk to about 150 dpi at that size so the PDF stays small. One to a page embeds the stored JPEG as it is.
+     */
+    private static function builtin(array $photos, int $perPage): string
     {
-        $objs = [];                       // object number => body
-        $n = count($photos);
+        $cols = $perPage >= 4 ? 2 : 1;
+        $rowsPer = (int)($perPage / $cols);
+        $margin = 24.0; $gap = 12.0;
+        $pages = array_chunk($photos, $perPage);
+        $objs = [];
         $kids = [];
-        // 1 catalog, 2 pages, then per photo: page, contents, image
-        for ($k = 0; $k < $n; $k++) { $kids[] = (3 + $k * 3) . ' 0 R'; }
+        $next = 3 + count($pages);      // 1 catalog, 2 pages, 3.. one page object each, then per-page contents and images
+        foreach ($pages as $pi => $group) { $kids[] = (3 + $pi) . ' 0 R'; }
         $objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-        $objs[2] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . $n . ' >>';
-        foreach ($photos as $k => $p) {
-            [$pw, $ph] = $p['w'] > $p['h'] ? [842, 595] : [595, 842];
-            $box = 20.0;
-            $scale = min(($pw - 2 * $box) / $p['w'], ($ph - 2 * $box) / $p['h']);
-            $dw = $p['w'] * $scale; $dh = $p['h'] * $scale;
-            $x = ($pw - $dw) / 2; $y = ($ph - $dh) / 2;
-            $page = 3 + $k * 3; $content = $page + 1; $img = $page + 2;
-            $stream = sprintf("q %.2f 0 0 %.2f %.2f %.2f cm /Im0 Do Q", $dw, $dh, $x, $y);
-            $objs[$page] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $pw $ph] /Resources << /XObject << /Im0 $img 0 R >> >> /Contents $content 0 R >>";
+        $objs[2] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . count($pages) . ' >>';
+        foreach ($pages as $pi => $group) {
+            [$pw, $ph] = ($perPage === 1 && $group[0]['w'] > $group[0]['h']) ? [842, 595] : [595, 842];
+            $cellW = ($pw - 2 * $margin - ($cols - 1) * $gap) / $cols;
+            $cellH = ($ph - 2 * $margin - ($rowsPer - 1) * $gap) / $rowsPer;
+            $xobj = []; $stream = '';
+            foreach ($group as $k => $p) {
+                $img = $perPage > 1 ? self::shrink($p) : $p;
+                $scale = min($cellW / $img['w'], $cellH / $img['h']);
+                $dw = $img['w'] * $scale; $dh = $img['h'] * $scale;
+                $cx = $margin + ($k % $cols) * ($cellW + $gap); $cy = $ph - $margin - (intdiv($k, $cols) + 1) * $cellH - intdiv($k, $cols) * $gap;
+                $x = $cx + ($cellW - $dw) / 2; $y = $cy + ($cellH - $dh) / 2;
+                $num = $next++;
+                $objs[$num] = '<< /Type /XObject /Subtype /Image /Width ' . $img['w'] . ' /Height ' . $img['h'] . ' /ColorSpace /' . ($img['comps'] === 1 ? 'DeviceGray' : 'DeviceRGB')
+                    . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($img['raw']) . " >>\nstream\n" . $img['raw'] . "\nendstream";
+                $xobj[] = "/Im$k $num 0 R";
+                $stream .= sprintf("q %.2f 0 0 %.2f %.2f %.2f cm /Im%d Do Q\n", $dw, $dh, $x, $y, $k);
+            }
+            $content = $next++;
             $objs[$content] = '<< /Length ' . strlen($stream) . " >>\nstream\n$stream\nendstream";
-            $objs[$img] = '<< /Type /XObject /Subtype /Image /Width ' . $p['w'] . ' /Height ' . $p['h'] . ' /ColorSpace /' . ($p['comps'] === 1 ? 'DeviceGray' : 'DeviceRGB')
-                . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($p['raw']) . " >>\nstream\n" . $p['raw'] . "\nendstream";
+            $objs[3 + $pi] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $pw $ph] /Resources << /XObject << " . implode(' ', $xobj) . " >> >> /Contents $content 0 R >>";
         }
         $out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
         $offsets = [];
@@ -130,6 +150,20 @@ final class ApPhotoPdf
         foreach ($offsets as $off) { $out .= sprintf("%010d 00000 n \n", $off); }
         $out .= "trailer\n<< /Size $count /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n";
         return $out;
+    }
+
+    /** @return array{raw:string,w:int,h:int,comps:int} the photo scaled so its longest side is at most CELL_PX (as is when already smaller) */
+    private static function shrink(array $p): array
+    {
+        if (max($p['w'], $p['h']) <= self::CELL_PX || !function_exists('imagecreatefromstring')) { return $p; }
+        $im = @imagecreatefromstring($p['raw']);
+        if ($im === false) { return $p; }
+        $k = self::CELL_PX / max($p['w'], $p['h']);
+        $small = imagescale($im, max(1, (int)round($p['w'] * $k)), max(1, (int)round($p['h'] * $k)));
+        if ($small === false) { return $p; }
+        ob_start(); imagejpeg($small, null, 75); $raw = (string)ob_get_clean();
+        $info = self::jpegInfo($raw);
+        return $info === null ? $p : ['raw' => $raw] + $info;
     }
 
     private static function withImagick(array $photos): string

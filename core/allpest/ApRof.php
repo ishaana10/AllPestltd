@@ -166,6 +166,24 @@ final class ApRof
     }
 
     /**
+     * Delete a file attached to the record (so a corrected one can be uploaded). Photos taken with a reading are evidence and cannot be removed here.
+     * The same rules as attach(): a signed open record is read-only. The removal is audited; the file leaves the disk unless another record still uses it.
+     */
+    public static function detach(string $treatmentId, string $fileId, string $userId = ''): void
+    {
+        $db = ApDb::get();
+        $t = $db->fetchOne('SELECT id, locked_at, status FROM ap_treatments WHERE id = ?', [$treatmentId]);
+        if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
+        if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
+        $row = $db->fetchOne('SELECT id FROM ap_treatment_files WHERE treatment_id = ? AND file_id = ?', [$treatmentId, $fileId]);
+        if (!$row) { throw new InvalidArgumentException('That file is not an attachment of this record.'); }
+        $db->exec("DELETE FROM ap_treatment_files WHERE id = '" . str_replace("'", "''", (string)$row['id']) . "'");
+        $other = $db->fetchOne('SELECT id FROM ap_treatment_files WHERE file_id = ?', [$fileId]) ?: $db->fetchOne('SELECT id FROM ap_reading_set_files WHERE file_id = ?', [$fileId]);
+        if (!$other) { ApUploads::remove($fileId); }
+        ApTreatments::audit('treatment.attachment_removed', $treatmentId, ['file' => $fileId, 'user' => $userId]);
+    }
+
+    /**
      * Combine several photos into one compressed PDF and attach that PDF to the record (the same rules as attach(): a signed open record is read-only).
      * @param string[] $fileIds ap_files ids returned by the upload endpoint
      * @return array{file_id:string,pages:int}
@@ -179,7 +197,8 @@ final class ApRof
         $label = trim((string)($t['rof_no'] ?? '')) !== '' ? (string)$t['rof_no'] : substr($treatmentId, 0, 8);
         $pdf = ApPhotoPdf::storePdf($fileIds, 'Photos ' . $label . ' ' . gmdate('Ymd-His') . '.pdf', 'photo_pdf', $userId, 'rof');
         self::attach($treatmentId, $pdf['file_id'], $userId);
-        return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages']];
+        foreach ($fileIds as $fid) { ApUploads::remove((string)$fid); }   // the PDF holds the photos; keep only that on disk
+        return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages'], 'photos' => $pdf['photos']];
     }
 
     /** Files on the record: those attached to it, then photos taken with earlier readings. @return array<int,array<string,mixed>> */
