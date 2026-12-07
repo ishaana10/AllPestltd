@@ -316,6 +316,7 @@ final class ApCertificates
     private static function send(string $to, string $subject, string $body, array $attachments): void
     {
         if (self::$mailer !== null) { (self::$mailer)($to, $subject, $body, $attachments); return; }
+        if (!class_exists('EmailService') && is_file(dirname(__DIR__) . '/EmailService.php')) { require_once dirname(__DIR__) . '/EmailService.php'; }
         if (!class_exists('EmailService')) { throw new RuntimeException('Email is not available.'); }
         $r = (new EmailService())->send($to, $subject, $body, ['attachments' => $attachments, 'source' => 'allpest']);
         if (empty($r['success'])) { throw new RuntimeException((string)($r['message'] ?? 'send failed')); }

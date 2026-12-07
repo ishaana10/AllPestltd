@@ -353,6 +353,7 @@ final class ApInvoices
         if (self::$mailer !== null) {
             (self::$mailer)($to, $subject, $body, $attachments);
         } else {
+            if (!class_exists('EmailService') && is_file(dirname(__DIR__) . '/EmailService.php')) { require_once dirname(__DIR__) . '/EmailService.php'; }
             if (!class_exists('EmailService')) { throw new RuntimeException('Email is not available.'); }
             $r = (new EmailService())->send($to, $subject, $body, ['attachments' => $attachments, 'source' => 'allpest']);
             if (empty($r['success'])) { throw new RuntimeException((string)($r['message'] ?? 'send failed')); }
@@ -445,9 +446,11 @@ final class ApInvoices
         $req = $db->fetchOne('SELECT reference, erpx_party_id FROM ap_requests WHERE id = ?', [$inv['request_id']]);
         $client = self::client();
         $rate = (float)$inv['tax_rate'];
+        $job = $db->fetchOne('SELECT service FROM ap_jobs WHERE request_id = ?', [$inv['request_id']]);
+        $itemName = $job ? ucfirst((string)$job['service']) : 'Methyl bromide fumigation';
         $items = [];
         foreach ($db->fetchAll('SELECT * FROM ap_invoice_lines WHERE invoice_id = ? ORDER BY sort_no', [$inv['id']]) as $l) {
-            $items[] = ['item_name' => 'Methyl bromide fumigation', 'description' => $l['description'], 'qty' => (float)$l['qty'], 'unit_price' => self::dec($l['unit_price']),
+            $items[] = ['item_name' => $itemName, 'description' => $l['description'], 'qty' => (float)$l['qty'], 'unit_price' => self::dec($l['unit_price']),
                 'tax_rate' => $rate, 'tax_amount' => self::dec($l['tax_amount']), 'amount' => self::dec($l['amount'])];
         }
         // A customer who came from the ERPX portal already has their ERPX id; otherwise find or create them by email / TIN.

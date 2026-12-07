@@ -137,6 +137,17 @@ final class ApJobsTest extends TestCase
         $this->job(['unit' => '20ft', 'qty' => '1.5']);
     }
 
+    public function testTheErpxLineIsNamedAfterTheServiceNotFumigation(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        $j = $this->job(['service' => 'misting']);
+        ApJobs::complete($j['job_id'], 'u-tech');
+        $posted = array_values(array_filter($this->calls, fn ($c) => $c['m'] === 'POST' && str_contains($c['u'], 'invoices.php')));
+        $this->assertCount(1, $posted);
+        $item = json_decode((string)$posted[0]['b'], true)['items'][0] ?? [];
+        $this->assertSame('Misting', $item['item_name'] ?? null);
+    }
+
     public function testEachServiceUsesItsOwnErpxProduct(): void
     {
         $this->assertSame(3.5, $this->unitPriceFor('misting'));
