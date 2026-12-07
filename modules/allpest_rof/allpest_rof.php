@@ -185,7 +185,7 @@ window.apLoadModal = function () {
     h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section F: Attachments (photos and documents)</th></tr>' +
       F.map(function (a, i) { return '<tr><td>' + v(a.name) + '</td><td>' + (a.source === 'reading' ? 'taken with a reading' : 'attached') + (a.at ? ' &middot; ' + when(a.at) : '') + '</td><td><button type="button" class="ap-btn alt noprint" data-att="' + i + '">View</button></td></tr>'; }).join('') +
       (F.length ? '' : '<tr><td colspan="3" class="ap-muted">Nothing attached yet.</td></tr>') +
-      (dis && d.status !== 'closed' ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><button type="button" class="ap-btn" id="attgo">Upload</button></td></tr>') + '</table>';
+      (dis && d.status !== 'closed' ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><label class="ap-muted"><input type="checkbox" id="attpdf" checked> Combine several photos into one PDF</label> <button type="button" class="ap-btn" id="attgo">Upload</button></td></tr>') + '</table>';
     var nextStep = {planned: 'Do the pre-treatment check.', prechecked: 'Apply the gas and record the dose.', dosed: 'Take the start-point readings.', exposure: 'Take exposure readings, then top-up if needed and start ventilation.', ventilating: 'Record the TLV readings, then close the treatment.', closed: 'Sign the record and issue certificates.'}[d.status] || '';
     h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + ' &middot; Signed by: ' + (E.signatures.length ? E.signatures.map(function (x) { return esc(x.signer_name) + ' (' + esc(x.role === 'officer' ? 'officer' : 'fumigator') + ')'; }).join(', ') : '<span class="ap-muted">nobody yet</span>') + ' &middot; Certificates: <strong id="certst">' + (d.status === 'closed' ? '...' : 'not yet') + '</strong></p>';
     var acts = dis ? '' : ((d.status === 'planned' || d.status === 'prechecked' ? '<button type="button" class="ap-btn" id="goWork">Do the pre-treatment check</button> ' : '') +
@@ -235,14 +235,20 @@ window.apLoadModal = function () {
   function uploadFiles(files) {
     if (!files || !files.length) { say('Choose a file first.', true); return; }
     say('Uploading...');
-    var p = window.apLoadReadingLibs(), list = [].slice.call(files);
+    var p = window.apLoadReadingLibs(), list = [].slice.call(files), combine = !!(document.getElementById('attpdf') && document.getElementById('attpdf').checked);
+    var photoIds = [], photoCount = list.filter(function (f) { return /^image\//.test(f.type); }).length, merge = combine && photoCount > 1;
     list.forEach(function (f) {
-      p = p.then(function () { return /^image\//.test(f.type) ? window.ApCompress.image(f) : f; }).then(function (blob) {
-        var fd = new FormData(); fd.append('purpose', 'other'); fd.append('file', blob, f.name);
+      var isImg = /^image\//.test(f.type);
+      p = p.then(function () { return isImg ? window.ApCompress.image(f) : f; }).then(function (blob) {
+        var fd = new FormData(); fd.append('purpose', isImg && merge ? 'rof_photo' : 'other'); fd.append('file', blob, f.name);
         return fetch('api/allpest/upload.php', {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Upload failed'); } return j; }); });
-      }).then(function (j) { return post({action: 'attach', treatment_id: tid, file_id: j.file_id}); });
+      }).then(function (j) {
+        if (isImg && merge) { photoIds.push(j.file_id); return null; }
+        return post({action: 'attach', treatment_id: tid, file_id: j.file_id});
+      });
     });
-    p.then(function () { say('Uploaded.'); load(tid); }, function (e) { say(e.message, true); });
+    if (merge) { p = p.then(function () { return post({action: 'photos_pdf', treatment_id: tid, file_ids: JSON.stringify(photoIds)}); }); }
+    p.then(function () { say(merge ? 'Uploaded. The photos are combined into one PDF.' : 'Uploaded.'); load(tid); }, function (e) { say(e.message, true); });
   }
 
   function openEditor(sec) {

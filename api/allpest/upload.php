@@ -18,7 +18,7 @@ ApDb::set($__db);
 ApAccess::guard('treatment.record');
 
 $purpose = (string)($_POST['purpose'] ?? '');
-if (!in_array($purpose, ['reading_photo', 'signature', 'technician_cert', 'equipment', 'other'], true)) {
+if (!in_array($purpose, ['reading_photo', 'signature', 'technician_cert', 'equipment', 'job_photo', 'rof_photo', 'other'], true)) {
     http_response_code(422); echo json_encode(['error' => 'Unknown purpose']); exit;
 }
 if (!isset($_FILES['file']) || !is_uploaded_file((string)($_FILES['file']['tmp_name'] ?? ''))) {

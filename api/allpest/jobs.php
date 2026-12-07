@@ -3,16 +3,17 @@ declare(strict_types=1);
 /**
  * Spraying / misting / fogging jobs. A technician sees and works their own jobs; an administrator sees all.
  * GET [?status=open|completed]   -> {data: jobs}
- * POST action = create | update (id) | complete (id: finishes the job and raises the invoice at once)
+ * POST action = create | update (id) | complete (id: finishes the job and raises the invoice at once) | photos (id, file_ids[]: site photos from upload.php, kept as one compressed PDF)
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApAudit', 'ApRequests', 'ApInvoices', 'ApJobs'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApAudit', 'ApRequests', 'ApInvoices', 'ApUploads', 'ApJobs'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 header('Content-Type: application/json');
 $db = NuDatabase::getInstance();
 ApSchema::ensure($db);
 ApDb::set($db);
+ApUploads::configure($db, null);
 $user = (string)($_SESSION['nu_user_id'] ?? '');
 $isAdmin = ApAccess::can($user, 'admin.jobs');
 if (!$isAdmin) { ApAccess::guard('job.manage'); }
@@ -28,6 +29,7 @@ try {
         case 'create': $r = ApJobs::create($in, $user); break;
         case 'update': ApJobs::update($id, $in, $user); $r = ['ok' => true]; break;
         case 'complete': $r = ApJobs::complete($id, $user); break;
+        case 'photos': $r = ApJobs::addPhotos($id, (array)($in['file_ids'] ?? []), $user); break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']); exit;
     }
     echo json_encode($r);

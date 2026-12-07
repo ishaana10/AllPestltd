@@ -119,6 +119,23 @@ final class ApUploads
         return ['file_id' => $id, 'bytes' => strlen($bytes), 'sha256' => $sha];
     }
 
+    /**
+     * Store bytes this class (or a sibling) produced itself, such as a generated PDF. No upload limits apply: nothing here came from a client.
+     * @return array{file_id:string,bytes:int,sha256:string}
+     */
+    public static function storeBytes(string $bytes, string $ext, string $mime, string $name, string $purpose, string $userOrIp, string $device): array
+    {
+        return self::persist($bytes, $ext, $mime, $name, $purpose, $userOrIp, $device);
+    }
+
+    /** Delete a stored file and its row (a generated file that was replaced). */
+    public static function remove(string $fileId): void
+    {
+        $p = self::path($fileId);
+        if ($p !== null && is_file($p)) { @unlink($p); }
+        self::db()->exec('DELETE FROM ap_files WHERE id = ' . "'" . str_replace("'", "''", $fileId) . "'");
+    }
+
     /** Absolute path of a stored file, or null when unknown. */
     public static function path(string $fileId): ?string
     {

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/ApPhotoPdf.php';
+
 require_once __DIR__ . '/ApBranding.php';
 
 require_once __DIR__ . '/ApId.php';
@@ -161,6 +163,23 @@ final class ApRof
         if ($db->fetchOne('SELECT id FROM ap_treatment_files WHERE treatment_id = ? AND file_id = ?', [$treatmentId, $fileId])) { return; }
         $db->insert('ap_treatment_files', ['id' => ApId::uuid(), 'treatment_id' => $treatmentId, 'file_id' => $fileId, 'created_by' => $userId, 'created_at' => gmdate('Y-m-d H:i:s')]);
         ApTreatments::audit('treatment.attachment_added', $treatmentId, ['file' => $fileId, 'user' => $userId]);
+    }
+
+    /**
+     * Combine several photos into one compressed PDF and attach that PDF to the record (the same rules as attach(): a signed open record is read-only).
+     * @param string[] $fileIds ap_files ids returned by the upload endpoint
+     * @return array{file_id:string,pages:int}
+     */
+    public static function attachPhotosPdf(string $treatmentId, array $fileIds, string $userId = ''): array
+    {
+        $db = ApDb::get();
+        $t = $db->fetchOne('SELECT id, rof_no, locked_at, status FROM ap_treatments WHERE id = ?', [$treatmentId]);
+        if (!$t) { throw new InvalidArgumentException('Unknown treatment.'); }
+        if (!empty($t['locked_at']) && $t['status'] !== 'closed') { throw new ApLockedException('This record is signed and read-only.'); }
+        $label = trim((string)($t['rof_no'] ?? '')) !== '' ? (string)$t['rof_no'] : substr($treatmentId, 0, 8);
+        $pdf = ApPhotoPdf::storePdf($fileIds, 'Photos ' . $label . ' ' . gmdate('Ymd-His') . '.pdf', 'photo_pdf', $userId, 'rof');
+        self::attach($treatmentId, $pdf['file_id'], $userId);
+        return ['file_id' => $pdf['file_id'], 'pages' => $pdf['pages']];
     }
 
     /** Files on the record: those attached to it, then photos taken with earlier readings. @return array<int,array<string,mixed>> */

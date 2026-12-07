@@ -4,7 +4,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests'] as $c) {
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf', 'ApRequests'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 
@@ -87,6 +87,31 @@ final class ApIntakeTest extends TestCase
         $this->assertSame(gmdate('Ym'), substr(str_replace('AP-', '', $r['reference']), 0, 6));
         $bol = $this->db->fetchOne('SELECT bol_file_id FROM ap_consignments WHERE container_no = ?', ['MSKU0000001']);
         $this->assertNotNull($bol['bol_file_id']);
+    }
+
+    public function testSeveralPhotosOnARequestBecomeOneCompressedPdf(): void
+    {
+        $r = ApRequests::submitPublic($this->input(), [], '1.1.1.1', [$this->jpegFile(), $this->jpegFile(), $this->jpegFile()]);
+        $req = $this->db->fetchOne('SELECT photos_pdf_file_id FROM ap_requests WHERE id = ?', [$r['request_id']]);
+        $this->assertNotNull($req['photos_pdf_file_id']);
+        $f = $this->db->fetchOne('SELECT * FROM ap_files WHERE id = ?', [$req['photos_pdf_file_id']]);
+        $this->assertSame('application/pdf', $f['mime']);
+        $this->assertSame(1, $this->count('ap_files'), 'only the PDF is kept, not the separate photos');
+    }
+
+    public function testABadPhotoRejectsTheWholeRequestAndLeavesNothingBehind(): void
+    {
+        $msg = '';
+        try { ApRequests::submitPublic($this->input(), [], '1.1.1.1', [$this->jpegFile(), $this->textFile()]); } catch (ApIntakeRejected $e) { $msg = $e->getMessage(); }
+        $this->assertStringContainsString('Photo 2', $msg);
+        $this->assertSame(0, $this->count('ap_requests'));
+        $this->assertSame(0, $this->count('ap_files'));
+    }
+
+    public function testAtMostTenPhotosPerRequest(): void
+    {
+        $this->expectException(ApIntakeRejected::class);
+        ApRequests::submitPublic($this->input(), [], '1.1.1.1', array_map(fn () => $this->jpegFile(), range(1, 11)));
     }
 
     public function testReferencesIncrementWithinTheMonth(): void
