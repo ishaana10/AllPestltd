@@ -13,7 +13,7 @@ ApDb::set($db);
 ApAccess::guard('admin.settings');
 
 const AP_SETTING_KEYS = ['company_name', 'company_address', 'company_phone', 'company_email', 'company_website', 'treatment_provider_id', 'staff_email', 'default_site_lat', 'default_site_lng', 'country_code', 'intake_limit_ip', 'intake_limit_email', 'intake_limit_portal', 'erpx.portal_secret', 'invoice.mode', 'invoice.auto_email', 'erpx.base_url', 'erpx.api_key', 'erpx.product.general', 'erpx.product.perishable', 'erpx.product.spraying', 'erpx.product.misting', 'erpx.product.fogging', 'erpx.product.spraying_20ft', 'erpx.product.spraying_40ft', 'erpx.product.misting_20ft', 'erpx.product.misting_40ft', 'erpx.product.fogging_20ft', 'erpx.product.fogging_40ft',
-    'erpx.tax_rate', 'invoice.company_tin', 'invoice.vat_no', 'invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'certificate_admin_verify', 'certificate_target', 'certificate_additional_declarations', 'stock.low_threshold_g'];
+    'erpx.tax_rate', 'invoice.company_tin', 'invoice.vat_no', 'invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'certificate_admin_verify', 'certificate_target', 'certificate_additional_declarations', 'stock.low_threshold_g', 'photos.per_page'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['logo'])) {
     $b = ApBranding::load();
@@ -56,6 +56,7 @@ if ($k === 'invoice.mode' && !in_array($v, ['auto', 'reviewed'], true)) { http_r
 if (in_array($k, ['staff_email', 'company_email'], true) && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) { http_response_code(422); echo json_encode(['error' => 'Not a valid email address']); exit; }
 if ($k === 'invoice.label_color' && $v !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Colour is like #1e3a8a']); exit; }
 if ($k === 'erpx.tax_rate' && !preg_match('/^\d{1,3}(\.\d{1,2})?$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Tax rate is a percentage like 15 or 12.5']); exit; }
+if ($k === 'photos.per_page' && !in_array($v, ['4', '6', '8', '10'], true)) { http_response_code(422); echo json_encode(['error' => 'Choose 4, 6, 8 or 10 photos to a page']); exit; }
 if ($k === 'invoice.auto_email' && !in_array($v, ['0', '1', 'generated', 'posted'], true)) { http_response_code(422); echo json_encode(['error' => 'Choose when to email']); exit; }
 ApSettings::set($k, $v);
 echo json_encode(['ok' => true]);

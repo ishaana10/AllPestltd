@@ -11,11 +11,14 @@ require_once __DIR__ . '/ApUploads.php';
 final class ApPhotoPdf
 {
     public const MAX_PHOTOS = 50;
-    public const PER_PAGE = [1, 2, 4, 6, 8];
+    public const PER_PAGE = [1, 2, 4, 6, 8, 10];
+    /** What staff can pick: photos to a page. The setting and the upload choice both use these. */
+    public const CHOICES = [4, 6, 8, 10];
     public const DEFAULT_PER_PAGE = 8;
     private const CELL_PX = 800;   // longest side of a photo placed 2 or 4 to a page (about 150 dpi at that size)
     private const CELL_PX_SIX = 650;
     private const CELL_PX_EIGHT = 560;
+    private const CELL_PX_TEN = 480;
 
     /** @var (callable(string):?string)|null null = use the real gs binary when there is one */
     private static $gs = null;
@@ -31,12 +34,29 @@ final class ApPhotoPdf
     /**
      * @param string[] $fileIds ap_files ids of JPEG photos, in page order
      * @param string|null $engine 'imagick' | 'builtin' | null = best available (Imagick only for one photo per page)
-     * @param int $perPage photos on each A4 page: 1, 2, 4 (2 x 2), 6 or 8 (the page turns to suit the shots)
+     * @param int $perPage photos on each A4 page: 1, 2, 4 (2 x 2), 6, 8 or 10 (the page turns to suit the shots)
      * @return array{bytes:string,engine:string,pages:int,photos:int,compressed:bool}
      */
+    /** Photos to a page saved in Settings (photos.per_page); eight when nothing valid is saved. */
+    public static function configured(): int
+    {
+        try {
+            require_once __DIR__ . '/ApSettings.php';
+            $v = (int)ApSettings::get('photos.per_page', '');
+        } catch (Throwable $e) { return self::DEFAULT_PER_PAGE; }
+        return in_array($v, self::CHOICES, true) ? $v : self::DEFAULT_PER_PAGE;
+    }
+
+    /** A choice made when uploading (4, 6, 8 or 10), else the setting. @param mixed $value */
+    public static function choose($value): int
+    {
+        $v = (int)$value;
+        return in_array($v, self::CHOICES, true) ? $v : self::configured();
+    }
+
     public static function build(array $fileIds, ?string $engine = null, int $perPage = self::DEFAULT_PER_PAGE): array
     {
-        if (!in_array($perPage, self::PER_PAGE, true)) { throw new InvalidArgumentException('Photos per page must be 1, 2, 4, 6 or 8.'); }
+        if (!in_array($perPage, self::PER_PAGE, true)) { throw new InvalidArgumentException('Photos per page must be 1, 2, 4, 6, 8 or 10.'); }
         $fileIds = array_values(array_filter(array_map('strval', $fileIds), fn (string $s): bool => $s !== ''));
         if (count($fileIds) < 1) { throw new InvalidArgumentException('Choose at least one photo.'); }
         if (count($fileIds) > self::MAX_PHOTOS) { throw new InvalidArgumentException('At most ' . self::MAX_PHOTOS . ' photos can go into one PDF.'); }
@@ -73,9 +93,9 @@ final class ApPhotoPdf
      * @param string[] $fileIds
      * @return array{file_id:string,bytes:int,sha256:string,pages:int,photos:int}
      */
-    public static function storePdf(array $fileIds, string $name, string $purpose, string $userOrIp, string $device, ?string $engine = null, int $perPage = self::DEFAULT_PER_PAGE): array
+    public static function storePdf(array $fileIds, string $name, string $purpose, string $userOrIp, string $device, ?string $engine = null, ?int $perPage = null): array
     {
-        $r = self::build($fileIds, $engine, $perPage);
+        $r = self::build($fileIds, $engine, $perPage ?? self::configured());
         $s = ApUploads::storeBytes($r['bytes'], 'pdf', 'application/pdf', $name, $purpose, $userOrIp, $device);
         return $s + ['pages' => $r['pages'], 'photos' => $r['photos']];
     }
@@ -108,7 +128,7 @@ final class ApPhotoPdf
      */
     private static function builtin(array $photos, int $perPage): string
     {
-        // 6 and 8 to a page: mostly tall shots go on a landscape page (more across), mostly wide shots on a portrait page (more down), so the photos stay as big as they can
+        // 6, 8 and 10 to a page: mostly tall shots go on a landscape page (more across), mostly wide shots on a portrait page (more down), so the photos stay as big as they can
         $tall = count(array_filter($photos, fn (array $p): bool => $p['h'] > $p['w'])) * 2 > count($photos);
         $landscapePage = $perPage >= 6 && $tall;
         $cols = $perPage >= 4 ? 2 : 1;
@@ -128,7 +148,7 @@ final class ApPhotoPdf
             $cellH = ($ph - 2 * $margin - ($rowsPer - 1) * $gap) / $rowsPer;
             $xobj = []; $stream = '';
             foreach ($group as $k => $p) {
-                $img = $perPage > 1 ? self::shrink($p, $perPage >= 8 ? self::CELL_PX_EIGHT : ($perPage >= 6 ? self::CELL_PX_SIX : self::CELL_PX)) : $p;
+                $img = $perPage > 1 ? self::shrink($p, $perPage >= 10 ? self::CELL_PX_TEN : ($perPage >= 8 ? self::CELL_PX_EIGHT : ($perPage >= 6 ? self::CELL_PX_SIX : self::CELL_PX))) : $p;
                 $scale = min($cellW / $img['w'], $cellH / $img['h']);
                 $dw = $img['w'] * $scale; $dh = $img['h'] * $scale;
                 $cx = $margin + ($k % $cols) * ($cellW + $gap); $cy = $ph - $margin - (intdiv($k, $cols) + 1) * $cellH - intdiv($k, $cols) * $gap;

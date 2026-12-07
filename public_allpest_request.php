@@ -77,9 +77,11 @@ input[readonly],textarea[readonly]{background:#eef2ee}
   <button type="button" class="secondary" id="add">+ Add container</button>
  </fieldset>
  <div id="msg" role="status"></div>
+ <div id="prog"></div>
  <button type="submit" id="go">Send request</button>
 </form>
 </main>
+<script nonce="<?= $nonce ?>" src="assets/js/allpest/upload.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/allpest/upload.js'); ?>"></script>
 <script nonce="<?= $nonce ?>">
 (function(){
  var MAX=50, rows=document.getElementById('rows'), msg=document.getElementById('msg'), f=document.getElementById('f'), go=document.getElementById('go');
@@ -144,13 +146,14 @@ input[readonly],textarea[readonly]{background:#eef2ee}
   if(ph.length>10){show('You can add at most 10 photos.','err');return;}
   ph.forEach(function(file){jobs.push(shrink(file).then(function(b){fd.append('photos[]',b,'photo.jpg');}));});
   if(used>10){show('You can attach at most 10 bills of lading. Upload one combined file for the rest.','err');return;}
-  go.disabled=true;show('Sending...','ok');
-  Promise.all(jobs).then(function(){return fetch('api/allpest/request_public.php',{method:'POST',body:fd});})
-   .then(function(r){return r.json().catch(function(){return{success:false,message:'Unexpected reply.'};});})
+  go.disabled=true;show('Preparing your files...','ok');
+  var bar=window.ApUpload?window.ApUpload.bar(document.getElementById('prog')):null;
+  Promise.all(jobs).then(function(){show('Sending...','ok');return window.ApUpload?window.ApUpload.send('api/allpest/request_public.php',fd,function(p){if(bar){bar.set(p,'Uploading');if(p>=1){bar.working('Building your photo PDF and saving the request...');}}}):fetch('api/allpest/request_public.php',{method:'POST',body:fd}).then(function(r){return r.json();});})
+   .then(function(j){if(bar){bar.done();}return j;},function(e){if(bar){bar.done();}return{success:false,message:e.message};})
    .then(function(j){
     if(j.success){f.style.display='none';show('Thank you. Your request reference is '+j.reference+'. We emailed you a confirmation.','ok');}
     else{go.disabled=false;show(j.message||j.error||'Could not send your request. If you are signed in to the staff system, open this page in a private window.','err');}
-   }).catch(function(){go.disabled=false;show('Network problem. Please try again.','err');});
+   }).catch(function(){go.disabled=false;if(bar){bar.done();}show('Network problem. Please try again.','err');});
  });
 })();
 </script></body></html>
