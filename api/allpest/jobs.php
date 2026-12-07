@@ -1,0 +1,41 @@
+<?php
+declare(strict_types=1);
+/**
+ * Spraying / misting / fogging jobs. A technician sees and works their own jobs; an administrator sees all.
+ * GET [?status=open|completed]   -> {data: jobs}
+ * POST action = create | update (id) | complete (id: finishes the job and raises the invoice at once)
+ */
+require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
+require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApAudit', 'ApRequests', 'ApInvoices', 'ApJobs'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+
+header('Content-Type: application/json');
+$db = NuDatabase::getInstance();
+ApSchema::ensure($db);
+ApDb::set($db);
+$user = (string)($_SESSION['nu_user_id'] ?? '');
+$isAdmin = ApAccess::can($user, 'admin.jobs');
+if (!$isAdmin) { ApAccess::guard('job.manage'); }
+try {
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        echo json_encode(['data' => ApJobs::list($user, $isAdmin, (string)($_GET['status'] ?? ''))]);
+        exit;
+    }
+    $in = $_POST ?: (json_decode((string)file_get_contents('php://input'), true) ?: []);
+    $action = (string)($in['action'] ?? '');
+    $id = (string)($in['id'] ?? '');
+    switch ($action) {
+        case 'create': $r = ApJobs::create($in, $user); break;
+        case 'update': ApJobs::update($id, $in, $user); $r = ['ok' => true]; break;
+        case 'complete': $r = ApJobs::complete($id, $user); break;
+        default: http_response_code(400); echo json_encode(['error' => 'Unknown action']); exit;
+    }
+    echo json_encode($r);
+} catch (InvalidArgumentException $e) {
+    http_response_code(422);
+    echo json_encode(['error' => $e->getMessage()]);
+} catch (Throwable $e) {
+    error_log('[allpest jobs] ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode(['error' => 'Could not save the job.']);
+}

@@ -322,7 +322,7 @@ final class ApRequests
     }
 
     /** AP-YYYYMM-NNNN, numbered within the month (UTC). */
-    private static function nextReference(): string
+    public static function nextReference(): string
     {
         $prefix = 'AP-' . gmdate('Ym') . '-';
         $last = ApDb::get()->fetchOne('SELECT reference FROM ap_requests WHERE reference LIKE ? ORDER BY reference DESC', [$prefix . '%']);

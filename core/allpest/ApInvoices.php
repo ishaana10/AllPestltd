@@ -140,6 +140,47 @@ final class ApInvoices
     }
 
     /**
+     * Invoice a finished spraying / misting / fogging job: one draft line, price from the ERPX product of that service (erpx.product.<service>)
+     * times the quantity (area or visits). Same draft, review, post and email path as a fumigation invoice. Returns the invoice id.
+     */
+    public static function raiseForJob(string $requestId): ?string
+    {
+        $db = ApDb::get();
+        if ($db->fetchOne('SELECT id FROM ap_invoices WHERE request_id = ?', [$requestId])) { return null; }
+        $req = $db->fetchOne('SELECT * FROM ap_requests WHERE id = ?', [$requestId]);
+        $job = $db->fetchOne('SELECT * FROM ap_jobs WHERE request_id = ?', [$requestId]);
+        if (!$req || !$job) { return null; }
+        $rate = (string)ApSettings::get('erpx.tax_rate', '0');
+        $fiji = self::now()->setTimezone(new DateTimeZone('Pacific/Fiji'));
+        $now = self::now()->format('Y-m-d H:i:s');
+        $code = trim((string)ApSettings::get('erpx.product.' . $job['service'], ''));
+        $price = self::priceFor($code);
+        $qty = (float)$job['qty'];
+        $net = (int)round($price * $qty);
+        $tax = self::taxCents($net, $rate);
+        $id = ApId::uuid();
+        $unit = $job['unit'] === 'm2' ? 'm²' : 'visit(s)';
+        $desc = ucfirst((string)$job['service']) . ' - ' . trim((string)$req['site_address']) . ' - ' . rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.') . ' ' . $unit
+            . ($job['target_pests'] ? ' - ' . $job['target_pests'] : '');
+        try {
+            $db->insert('ap_invoices', ['id' => $id, 'request_id' => $requestId, 'invoice_no' => self::nextNumber(), 'status' => 'draft',
+                'invoice_date' => $fiji->format('Y-m-d'), 'due_date' => $fiji->modify('+30 days')->format('Y-m-d'),
+                'customer_name' => $req['customer_name'], 'customer_email' => strtolower((string)$req['customer_email']), 'customer_tin' => $req['customer_tin'],
+                'customer_phone' => $req['customer_phone'], 'customer_address' => $req['customer_address'], 'tax_rate' => $rate === '' ? '0' : $rate,
+                'subtotal' => self::money($net), 'tax_amount' => self::money($tax), 'discount' => '0.00', 'total' => self::money($net + $tax),
+                'notes' => ucfirst((string)$job['service']) . ' job ' . $job['job_no'], 'created_at' => $now, 'updated_at' => $now]);
+        } catch (Throwable $e) {
+            return null;
+        }
+        $db->insert('ap_invoice_lines', ['id' => ApId::uuid(), 'invoice_id' => $id, 'sort_no' => 1, 'description' => mb_substr($desc, 0, 255), 'qty' => number_format($qty, 2, '.', ''),
+            'unit_price' => self::money($price), 'tax_amount' => self::money($tax), 'amount' => self::money($net + $tax)]);
+        ApAudit::request('invoice.drafted', $requestId, ['invoice_id' => $id]);
+        self::autoPost($id);
+        self::autoEmail($id, 'generated');
+        return $id;
+    }
+
+    /**
      * "Push to ERPX automatically" (setting invoice.mode = auto; the default "reviewed" leaves it to finance): verify and post a new draft straight away. Only when a person would also
      * be allowed to: every line priced, customer identifiable. Otherwise the draft waits for finance. ERPX being down is fine: the invoice
      * is queued and the worker finishes it.
@@ -258,7 +299,8 @@ final class ApInvoices
         if (!ApAccess::can($userId, 'invoice.view')) { return false; }
         $db = ApDb::get();
         $tech = $db->fetchOne("SELECT id FROM ap_technicians WHERE user_id = ? AND status = 'active'", [$userId]);
-        return $tech && $db->fetchOne('SELECT id FROM ap_treatments WHERE request_id = ? AND technician_id = ?', [$requestId, $tech['id']]);
+        return $tech && ($db->fetchOne('SELECT id FROM ap_treatments WHERE request_id = ? AND technician_id = ?', [$requestId, $tech['id']])
+            || $db->fetchOne('SELECT id FROM ap_jobs WHERE request_id = ? AND technician_id = ?', [$requestId, $tech['id']]));
     }
 
     /** The invoice as a PDF in the ERPX layout, built in memory (never stored). @return array{name:string,data:string} */
