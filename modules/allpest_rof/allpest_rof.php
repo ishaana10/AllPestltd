@@ -8,8 +8,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
 $uid = (string)($_SESSION['nu_user_id'] ?? '');
-$perPageNow = 8;
-try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; } $perPageNow = ApPhotoPdf::configured(); } catch (Throwable $e) { $perPageNow = 8; }
+$perPageNow = 10;
+try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; } $perPageNow = ApPhotoPdf::configured(); } catch (Throwable $e) { $perPageNow = 10; }
 if (!ApAccess::can($uid, 'admin.pages') && !ApAccess::can($uid, 'treatment.record')) {
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
@@ -68,7 +68,7 @@ if (ApAccess::can($uid, 'admin.settings')) {
 </div>
 <span id="apv" data-v="<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/modal.js'); ?>" data-per="<?php echo (int)$perPageNow; ?>" hidden></span>
 <script>
-window.AP_PERPAGE = +((document.getElementById('apv') || {getAttribute: function () { return 8; }}).getAttribute('data-per')) || 8;
+window.AP_PERPAGE = +((document.getElementById('apv') || {getAttribute: function () { return 10; }}).getAttribute('data-per')) || 10;
 window.apLoadReadingLibs = function () {
   window.AP_API = 'api/allpest/';
   var v = document.getElementById('apv'), ver = v ? v.getAttribute('data-v') : '';
@@ -188,7 +188,7 @@ window.apLoadModal = function () {
     h += '<table><tr><th class="sec" colspan="3"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section F: Attachments (photos and documents)</th></tr>' +
       F.map(function (a, i) { return '<tr><td>' + v(a.name) + '</td><td>' + (a.source === 'reading' ? 'taken with a reading' : 'attached') + (a.at ? ' &middot; ' + when(a.at) : '') + '</td><td><button type="button" class="ap-btn alt noprint" data-att="' + i + '">View</button>' + (a.source === 'record' && d.F && d.F.can_delete ? ' <button type="button" class="ap-btn warn noprint" data-attdel="' + i + '">Delete</button>' : '') + '</td></tr>'; }).join('') +
       (F.length ? '' : '<tr><td colspan="3" class="ap-muted">Nothing attached yet.</td></tr>') +
-      (dis && d.status !== 'closed' ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><label class="ap-muted"><input type="checkbox" id="attpdf" checked> Combine several photos into one PDF</label> <label class="ap-muted">Photos to a page <select id="attper">' + [4, 6, 8, 10].map(function (n) { return '<option value="' + n + '"' + (n === (window.AP_PERPAGE || 8) ? ' selected' : '') + '>' + n + (n === (window.AP_PERPAGE || 8) ? ' (default)' : '') + '</option>'; }).join('') + '</select></label> <button type="button" class="ap-btn" id="attgo">Upload</button><div id="attprog"></div></td></tr>') + '</table>';
+      (dis && d.status !== 'closed' ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos or documents for this record (audit and verification)</span><input id="attfile" type="file" multiple accept="image/*,application/pdf"></label><label class="ap-muted"><input type="checkbox" id="attpdf" checked> Combine several photos into one PDF</label> <label class="ap-muted">Photos to a page <select id="attper">' + [4, 6, 8, 10].map(function (n) { return '<option value="' + n + '"' + (n === (window.AP_PERPAGE || 10) ? ' selected' : '') + '>' + n + (n === (window.AP_PERPAGE || 10) ? ' (default)' : '') + '</option>'; }).join('') + '</select></label> <button type="button" class="ap-btn" id="attgo">Upload</button><div id="attprog"></div></td></tr>') + '</table>';
     var nextStep = {planned: 'Do the pre-treatment check.', prechecked: 'Apply the gas and record the dose.', dosed: 'Take the start-point readings.', exposure: 'Take exposure readings, then top-up if needed and start ventilation.', ventilating: 'Record the TLV readings, then close the treatment.', closed: 'Sign the record and issue certificates.'}[d.status] || '';
     h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + ' &middot; Signed by: ' + (E.signatures.length ? E.signatures.map(function (x) { return esc(x.signer_name) + ' (' + esc(x.role === 'officer' ? 'officer' : 'fumigator') + ')'; }).join(', ') : '<span class="ap-muted">nobody yet</span>') + ' &middot; Certificates: <strong id="certst">' + (d.status === 'closed' ? '...' : 'not yet') + '</strong></p>';
     var acts = dis ? '' : ((d.status === 'planned' || d.status === 'prechecked' ? '<button type="button" class="ap-btn" id="goWork">Do the pre-treatment check</button> ' : '') +

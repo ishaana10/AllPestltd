@@ -172,7 +172,10 @@ final class ApJobsTest extends TestCase
         $this->assertSame(2, ApJobs::addPhotos($j['job_id'], $ids, 'u-tech', 4)['pages'], 'five photos, four to a page');
         ApJobs::removePhotos($j['job_id'], 'u-tech');
         $again = []; for ($i = 0; $i < 5; $i++) { $again[] = $this->photoId(); }
-        $this->assertSame(1, ApJobs::addPhotos($j['job_id'], $again, 'u-tech')['pages'], 'no choice: the default of eight');
+        $this->assertSame(1, ApJobs::addPhotos($j['job_id'], $again, 'u-tech')['pages'], 'no choice: the default of ten');
+        ApJobs::removePhotos($j['job_id'], 'u-tech');
+        $eleven = []; for ($i = 0; $i < 11; $i++) { $eleven[] = $this->photoId(); }
+        $this->assertSame(2, ApJobs::addPhotos($j['job_id'], $eleven, 'u-tech')['pages'], 'eleven photos need a second page at ten to a page');
         foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir);
     }
 

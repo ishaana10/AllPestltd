@@ -30,7 +30,7 @@ $fields = [
       <?php if ($type === 'mode'): ?>
         <select data-k="<?php echo $k; ?>"><option value="reviewed">Reviewed by office first</option><option value="auto">Send automatically</option></select>
       <?php elseif ($type === 'perpage'): ?>
-        <select data-k="<?php echo $k; ?>"><option value="4">4 to a page (largest photos)</option><option value="6">6 to a page</option><option value="8">8 to a page (default)</option><option value="10">10 to a page (smallest file)</option></select>
+        <select data-k="<?php echo $k; ?>"><option value="4">4 to a page (largest photos)</option><option value="6">6 to a page</option><option value="8">8 to a page</option><option value="10">10 to a page (default, smallest file)</option></select>
       <?php elseif ($type === 'emailwhen'): ?>
         <select data-k="<?php echo $k; ?>"><option value="0">No, finance sends it</option><option value="generated">As soon as the invoice is generated</option><option value="posted">When it is posted to ERPX</option></select>
       <?php else: ?>
@@ -62,7 +62,7 @@ $fields = [
   var api = 'api/allpest/settings.php', msg = document.getElementById('msg');
   function say(t, bad) { msg.textContent = t; msg.style.color = bad ? '#b91c1c' : ''; }
   fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
-    document.querySelectorAll('[data-k]').forEach(function (el) { el.value = (j.settings || {})[el.dataset.k] || (el.dataset.k === 'invoice.mode' ? 'reviewed' : (el.dataset.k === 'invoice.auto_email' ? '0' : (el.dataset.k === 'photos.per_page' ? '8' : ''))); });
+    document.querySelectorAll('[data-k]').forEach(function (el) { el.value = (j.settings || {})[el.dataset.k] || (el.dataset.k === 'invoice.mode' ? 'reviewed' : (el.dataset.k === 'invoice.auto_email' ? '0' : (el.dataset.k === 'photos.per_page' ? '10' : ''))); });
   }).catch(function () { say('Could not load settings.', true); });
   var si = document.getElementById('sync-info');
   function syncInfo(j) { si.textContent = j.last_sync ? 'Last synced ' + j.last_sync + ' UTC: ' + j.customers + ' customers, ' + j.products + ' products.' + (j.last_error ? ' Last attempt failed: ' + j.last_error : '') : 'Not synced yet.' + (j.last_error ? ' ' + j.last_error : ''); }

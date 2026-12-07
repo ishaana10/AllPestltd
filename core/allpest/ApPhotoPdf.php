@@ -14,7 +14,7 @@ final class ApPhotoPdf
     public const PER_PAGE = [1, 2, 4, 6, 8, 10];
     /** What staff can pick: photos to a page. The setting and the upload choice both use these. */
     public const CHOICES = [4, 6, 8, 10];
-    public const DEFAULT_PER_PAGE = 8;
+    public const DEFAULT_PER_PAGE = 10;
     private const CELL_PX = 800;   // longest side of a photo placed 2 or 4 to a page (about 150 dpi at that size)
     private const CELL_PX_SIX = 650;
     private const CELL_PX_EIGHT = 560;
@@ -37,7 +37,7 @@ final class ApPhotoPdf
      * @param int $perPage photos on each A4 page: 1, 2, 4 (2 x 2), 6, 8 or 10 (the page turns to suit the shots)
      * @return array{bytes:string,engine:string,pages:int,photos:int,compressed:bool}
      */
-    /** Photos to a page saved in Settings (photos.per_page); eight when nothing valid is saved. */
+    /** Photos to a page saved in Settings (photos.per_page); ten when nothing valid is saved. */
     public static function configured(): int
     {
         try {
