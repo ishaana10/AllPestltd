@@ -12,7 +12,7 @@ final class ApAccess
 {
     public const ROLE_ADMIN = 'ap_admin';
     public const ROLE_TECH = 'ap_technician';
-    private const TREATMENT_ACTIONS = ['treatment.view', 'treatment.record', 'treatment.sign', 'invoice.view', 'invoice.send'];
+    private const TREATMENT_ACTIONS = ['treatment.view', 'treatment.record', 'treatment.sign', 'invoice.view', 'invoice.send', 'job.manage'];
 
     public static function can(string $userId, string $action, ?string $treatmentId = null): bool
     {

@@ -189,7 +189,7 @@ final class ApForms
     /** Sidebar entries that open a studio module rather than a form: target => [label, order, roles]. */
     public static function moduleEntries(): array
     {
-        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
+        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
     }
 
     /** PHP run when the staff request form is opened: bring in the containers of any new public requests first. */
