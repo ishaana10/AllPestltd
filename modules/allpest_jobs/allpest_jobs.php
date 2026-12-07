@@ -29,7 +29,7 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
     <label class="ap-field"><span>Site address</span><input id="j-site"></label>
     <div class="ap-grid">
       <label class="ap-field"><span>Quantity</span><input id="j-qty" inputmode="decimal" placeholder="e.g. 150"></label>
-      <label class="ap-field"><span>Measured in</span><select id="j-unit"><option value="m2">Area (m²)</option><option value="visit">Visits</option></select></label>
+      <label class="ap-field"><span>Measured in</span><select id="j-unit"><option value="m2">Area (m²)</option><option value="visit">Visits</option><option value="20ft">20ft containers</option><option value="40ft">40ft containers</option></select></label>
     </div>
     <label class="ap-field"><span>Target pests</span><input id="j-pests" placeholder="e.g. cockroaches, ants, mosquitoes"></label>
     <div class="ap-grid">
@@ -90,7 +90,7 @@ if (!ApAccess::can($u, 'admin.jobs') && !ApAccess::can($u, 'job.manage')) {
       var rows = j.data || [];
       if (!rows.length) { $('j-list').textContent = 'No jobs yet.'; return; }
       $('j-list').innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Job</th><th>Date</th><th>Service</th><th>Customer / site</th><th>Qty</th><th>Status</th><th>Invoice</th><th></th></tr>' + rows.map(function (r) {
-        return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span></td><td>' + esc(r.qty) + ' ' + (r.unit === 'm2' ? 'm²' : 'visit(s)') + '</td><td>' + esc(r.status) + '</td><td>' + (r.invoice_no ? esc(r.invoice_no) + ' <span class="ap-muted">(' + esc(r.invoice_status) + ')</span>' : '') + '</td><td>' +
+        return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span></td><td>' + esc(r.qty) + ' ' + ({m2: 'm²', '20ft': '× 20ft', '40ft': '× 40ft'}[r.unit] || 'visit(s)') + '</td><td>' + esc(r.status) + '</td><td>' + (r.invoice_no ? esc(r.invoice_no) + ' <span class="ap-muted">(' + esc(r.invoice_status) + ')</span>' : '') + '</td><td>' +
           (r.status === 'open' ? '<button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button>' : '') + '</td></tr>';
       }).join('') + '</table></div>';
     }).catch(function () { $('j-list').textContent = 'Could not load jobs.'; });

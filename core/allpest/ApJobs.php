@@ -18,7 +18,7 @@ require_once __DIR__ . '/ApInvoices.php';
 final class ApJobs
 {
     public const SERVICES = ['spraying', 'misting', 'fogging'];
-    public const UNITS = ['m2', 'visit'];
+    public const UNITS = ['m2', 'visit', '20ft', '40ft'];
     private const CHEM_UNITS = ['', 'ml', 'l', 'g', 'kg'];
 
     /** @return array{job_id:string,request_id:string,reference:string} */
@@ -120,7 +120,8 @@ final class ApJobs
         $qtyRaw = trim((string)($in['qty'] ?? ''));
         if (!is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000) { throw new InvalidArgumentException('Enter the area or number of visits (more than 0).'); }
         $unit = (string)($in['unit'] ?? 'm2');
-        if (!in_array($unit, self::UNITS, true)) { throw new InvalidArgumentException('The quantity is in m2 or visits.'); }
+        if (!in_array($unit, self::UNITS, true)) { throw new InvalidArgumentException('The quantity is in m2, visits, 20ft containers or 40ft containers.'); }
+        if (in_array($unit, ['20ft', '40ft'], true) && (float)$qtyRaw != floor((float)$qtyRaw)) { throw new InvalidArgumentException('Enter a whole number of containers.'); }
         $cu = (string)($in['chemical_unit'] ?? '');
         if (!in_array($cu, self::CHEM_UNITS, true)) { throw new InvalidArgumentException('Chemical unit is ml, l, g or kg.'); }
         $cq = trim((string)($in['chemical_qty'] ?? ''));
