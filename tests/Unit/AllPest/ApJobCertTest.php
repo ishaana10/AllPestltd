@@ -59,7 +59,7 @@ final class ApJobCertTest extends TestCase
     {
         ApSettings::set('jobcert.next', '71');
         $c = ApJobCert::ensure($this->fog(), 'u-tech');
-        $this->assertSame('C:071', $c['cert_no']);
+        $this->assertSame('AP-FO-071', $c['cert_no']);
         $this->assertSame('Carpenters Shipping', $c['agent']);
         $this->assertSame('Lautoka Wharf', $c['place']);
         $this->assertSame('Fogging', $c['method']);
@@ -68,9 +68,9 @@ final class ApJobCertTest extends TestCase
         $this->assertSame('Demo Technician', $c['technician_names']);
         $this->assertSame('draft', $c['status']);
         $again = ApJobCert::ensure($c['job_id'], 'u-tech');
-        $this->assertSame('C:071', $again['cert_no'], 'asking again does not use another number');
+        $this->assertSame('AP-FO-071', $again['cert_no'], 'asking again does not use another number');
         $c2 = ApJobCert::ensure($this->fog(), 'u-tech');
-        $this->assertSame('C:072', $c2['cert_no']);
+        $this->assertSame('AP-FO-072', $c2['cert_no']);
         $this->assertSame('73', ApSettings::get('jobcert.next'));
     }
 
@@ -132,7 +132,7 @@ final class ApJobCertTest extends TestCase
         $c = ApJobCert::ensure($job, 'u-tech');
         $this->assertSame('draft', $c['status']);
         $this->assertEmpty($c['officer_signature_file_id']);
-        $this->assertSame('C:001', $c['cert_no'], 'the number stays with the certificate');
+        $this->assertSame('AP-FO-001', $c['cert_no'], 'the number stays with the certificate');
     }
 
     public function testThePdfIsBuiltFromTheSettingsBrandingAndGrowsWhenSigned(): void
@@ -143,7 +143,7 @@ final class ApJobCertTest extends TestCase
         ApJobCert::save($job, ['vessel' => 'Master MV. South Islander', 'treated_at' => '2026-11-05T11:30', 'cleared_at' => '2026-11-05T17:30'], 'u-tech');
         $draft = ApJobCert::pdf($job, 'u-tech');
         $this->assertStringStartsWith('%PDF', $draft['data']);
-        $this->assertSame('certificate-C-001.pdf', $draft['name']);
+        $this->assertSame('certificate-AP-FO-001.pdf', $draft['name']);
         ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'u-tech');
         $signed = ApJobCert::pdf($job, 'u-tech');
         $this->assertGreaterThan(strlen($draft['data']), strlen($signed['data']), 'the two signature images are in the signed copy');
@@ -163,8 +163,8 @@ final class ApJobCertTest extends TestCase
         $first = $this->fog();
         $this->db->insert('ap_job_certs', ['id' => ApId::uuid(), 'job_id' => ApId::uuid(), 'cert_no' => 'C:070', 'status' => 'issued', 'created_at' => '2026-11-05 00:00:00']);
         ApSettings::set('jobcert.next', '1');
-        $this->assertSame('C:071', ApJobCert::ensure($first, 'u-tech')['cert_no']);
-        $this->assertSame('C:072', ApJobCert::ensure($this->fog(), 'u-tech')['cert_no']);
+        $this->assertSame('AP-FO-071', ApJobCert::ensure($first, 'u-tech')['cert_no']);
+        $this->assertSame('AP-FO-072', ApJobCert::ensure($this->fog(), 'u-tech')['cert_no']);
         $this->assertSame('73', ApSettings::get('jobcert.next'));
     }
 

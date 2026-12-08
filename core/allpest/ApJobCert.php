@@ -36,7 +36,7 @@ final class ApJobCert
             $top = 0;   // never reuse a number: continue after the highest one already issued, even if the setting was left behind
             foreach ($db->fetchAll('SELECT cert_no FROM ap_job_certs') as $x) { if (preg_match('/(\d+)$/', (string)$x['cert_no'], $m)) { $top = max($top, (int)$m[1]); } }
             $n = max(1, (int)ApSettings::get('jobcert.next', '1'), $top + 1);
-            $no = (string)ApSettings::get('jobcert.prefix', 'C:') . str_pad((string)$n, 3, '0', STR_PAD_LEFT);
+            $no = (string)ApSettings::get('jobcert.prefix', 'AP-FO-') . str_pad((string)$n, 3, '0', STR_PAD_LEFT);
             ApSettings::set('jobcert.next', (string)($n + 1));
             $db->insert('ap_job_certs', ['id' => ApId::uuid(), 'job_id' => $jobId, 'cert_no' => $no, 'status' => 'draft', 'agent' => (string)($req['customer_name'] ?? ''), 'place' => (string)($req['site_address'] ?? ''),
                 'method' => 'Fogging', 'chemical' => $job['chemical'] ?: null, 'dose' => $job['dilution'] ?: null, 'technician_names' => (string)($tech['full_name'] ?? ''), 'created_at' => $now, 'updated_at' => $now]);
