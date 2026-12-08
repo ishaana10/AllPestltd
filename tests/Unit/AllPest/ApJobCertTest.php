@@ -1,0 +1,160 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/ApTestDb.php';
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApJobs', 'ApJobCert'] as $c) {
+    require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
+}
+
+/** The certificate of treatment that a fogging job produces: prefilled from the job, signed by the technician (stored signature) and the officer (drawn on a pad). */
+final class ApJobCertTest extends TestCase
+{
+    private ApTestDb $db;
+    private string $tech;
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        $this->db = new ApTestDb();
+        ApSchema::ensure($this->db);
+        ApDb::set($this->db);
+        $this->db->exec('CREATE TABLE nu_users (usr_id TEXT PRIMARY KEY, usr_role TEXT, usr_active INTEGER DEFAULT 1)');
+        $this->db->exec('CREATE TABLE nu_roles (role_id INTEGER PRIMARY KEY AUTOINCREMENT, role_code TEXT UNIQUE, role_name TEXT, role_description TEXT DEFAULT "", role_active INTEGER DEFAULT 1, role_is_system INTEGER DEFAULT 0, tenant_code TEXT DEFAULT "default")');
+        $this->db->exec('CREATE TABLE nu_permissions (perm_id INTEGER PRIMARY KEY AUTOINCREMENT, perm_code TEXT UNIQUE, perm_name TEXT, perm_category TEXT, perm_description TEXT)');
+        $this->db->exec('CREATE TABLE nu_role_permissions (rp_id INTEGER PRIMARY KEY AUTOINCREMENT, rp_role_id INTEGER, rp_perm_id INTEGER, UNIQUE (rp_role_id, rp_perm_id))');
+        $this->db->exec('CREATE TABLE nu_menus (menu_id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER DEFAULT 1, menu_label TEXT, menu_type TEXT, menu_target TEXT, menu_parent_id INTEGER DEFAULT 0, menu_order INTEGER DEFAULT 0, menu_roles TEXT, menu_role_access TEXT, menu_active INTEGER DEFAULT 1, menu_icon TEXT, menu_open_mode TEXT, menu_browse_mode TEXT, menu_preview_mode TEXT, menu_default_view TEXT)');
+        ApAccess::install($this->db, 1);
+        foreach ([['u-tech', 'ap_technician'], ['u-other', 'ap_technician'], ['admin', 'ap_admin']] as [$id, $role]) { $this->db->insert('nu_users', ['usr_id' => $id, 'usr_role' => $role]); }
+        $this->tech = ApId::uuid();
+        $this->db->insert('ap_technicians', ['id' => $this->tech, 'user_id' => 'u-tech', 'full_name' => 'Demo Technician', 'status' => 'active']);
+        $this->dir = sys_get_temp_dir() . '/ap_cert_' . bin2hex(random_bytes(3)); mkdir($this->dir);
+        ApUploads::configure($this->db, $this->dir);
+    }
+
+    private function fog(string $user = 'u-tech', array $over = []): string
+    {
+        return ApJobs::create($over + ['service' => 'fogging', 'customer_name' => 'Carpenters Shipping', 'customer_email' => 'ship@carp.fj', 'site_address' => 'Lautoka Wharf', 'qty' => '5400', 'unit' => 'm2',
+            'chemical' => 'Barricade / Astrfog', 'chemical_qty' => '20', 'chemical_unit' => 'l', 'dilution' => '2:1', 'job_date' => '2026-11-05'], $user)['job_id'];
+    }
+
+    private function png(): string
+    {
+        $im = imagecreatetruecolor(200, 80); imagesavealpha($im, true); imagealphablending($im, false);
+        $clear = imagecolorallocatealpha($im, 0, 0, 0, 127); imagefill($im, 0, 0, $clear);
+        $ink = imagecolorallocate($im, 0, 0, 0); imagesetthickness($im, 4); imageline($im, 10, 10, 190, 70, $ink); imageline($im, 10, 70, 190, 10, $ink);
+        ob_start(); imagepng($im); return 'data:image/png;base64,' . base64_encode((string)ob_get_clean());
+    }
+
+    private function storedSignature(): string
+    {
+        $b64 = substr($this->png(), strlen('data:image/png;base64,'));
+        $id = ApUploads::storePng((string)base64_decode($b64), 'signature', 'u-tech', 'test')['file_id'];
+        $this->db->update('ap_technicians', ['signature_file_id' => $id], 'id = ?', [$this->tech]);
+        return $id;
+    }
+
+    public function testACertificateIsPrefilledFromTheFoggingJobAndNumberedFromTheSetting(): void
+    {
+        ApSettings::set('jobcert.next', '71');
+        $c = ApJobCert::ensure($this->fog(), 'u-tech');
+        $this->assertSame('C:071', $c['cert_no']);
+        $this->assertSame('Carpenters Shipping', $c['agent']);
+        $this->assertSame('Lautoka Wharf', $c['place']);
+        $this->assertSame('Fogging', $c['method']);
+        $this->assertSame('Barricade / Astrfog', $c['chemical']);
+        $this->assertSame('2:1', $c['dose']);
+        $this->assertSame('Demo Technician', $c['technician_names']);
+        $this->assertSame('draft', $c['status']);
+        $again = ApJobCert::ensure($c['job_id'], 'u-tech');
+        $this->assertSame('C:071', $again['cert_no'], 'asking again does not use another number');
+        $c2 = ApJobCert::ensure($this->fog(), 'u-tech');
+        $this->assertSame('C:072', $c2['cert_no']);
+        $this->assertSame('73', ApSettings::get('jobcert.next'));
+    }
+
+    public function testOnlyFoggingJobsGetACertificateAndOnlyTheirTechnicianOrAnAdmin(): void
+    {
+        $spray = ApJobs::create(['service' => 'spraying', 'customer_name' => 'X', 'customer_email' => 'x@x.fj', 'site_address' => 'Nadi', 'qty' => '1', 'unit' => 'visit'], 'u-tech')['job_id'];
+        try { ApJobCert::ensure($spray, 'u-tech'); $this->fail('spraying has no certificate'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('fogging', $e->getMessage()); }
+        $job = $this->fog();
+        try { ApJobCert::ensure($job, 'u-other'); $this->fail('not their job'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('not your job', $e->getMessage()); }
+        $this->assertSame('draft', ApJobCert::ensure($job, 'admin')['status']);
+    }
+
+    public function testDetailsAreSavedAndCleaned(): void
+    {
+        $job = $this->fog();
+        $c = ApJobCert::save($job, ['agent' => '  Carpenters Shipping ', 'origin' => 'China', 'destination' => 'Fiji', 'vessel' => 'Master MV. South Islander', 'description' => 'Car carrier',
+            'areas' => "Hold No.1: 998.95 m3\nHold No.2: 2135.53 m3", 'duration' => '6 hours', 'treated_at' => '2026-11-05T11:30', 'cleared_at' => '2026-11-05T17:30', 'technician_names' => 'Jasneel / Joshua / Nem'], 'u-tech');
+        $this->assertSame('Carpenters Shipping', $c['agent']);
+        $this->assertSame('2026-11-05 11:30:00', $c['treated_at']);
+        $this->assertSame('2026-11-05 17:30:00', $c['cleared_at']);
+        $this->assertStringContainsString("Hold No.2", $c['areas']);
+        try { ApJobCert::save($job, ['treated_at' => 'yesterday'], 'u-tech'); $this->fail('bad date'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('date', strtolower($e->getMessage())); }
+        try { ApJobCert::save($job, ['treated_at' => '2026-11-05T11:30', 'cleared_at' => '2026-11-05T09:00'], 'u-tech'); $this->fail('clearance before treatment'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('after', $e->getMessage()); }
+    }
+
+    public function testTheOfficerSignsOnThePadAndTheTechniciansStoredSignatureIsInserted(): void
+    {
+        $job = $this->fog();
+        $stored = $this->storedSignature();
+        $c = ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'u-tech');
+        $this->assertSame('issued', $c['status']);
+        $this->assertSame($stored, $c['tech_signature_file_id'], 'the technician signature comes from the profile, nothing to draw');
+        $this->assertNotEmpty($c['officer_signature_file_id']);
+        $this->assertSame('Laisiana', $c['officer_name']);
+        $this->assertNotEmpty($c['issued_at']);
+        try { ApJobCert::save($job, ['agent' => 'Changed'], 'u-tech'); $this->fail('locked'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('issued', $e->getMessage()); }
+        try { ApJobCert::sign($job, 'Other', 'Officer', $this->png(), 'u-tech'); $this->fail('already signed'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('issued', $e->getMessage()); }
+    }
+
+    public function testSigningNeedsATechnicianSignatureOnFileAndARealDrawing(): void
+    {
+        $job = $this->fog();
+        try { ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'u-tech'); $this->fail('no stored signature'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('signature', strtolower($e->getMessage())); }
+        $this->storedSignature();
+        try { ApJobCert::sign($job, '', 'Biosecurity Officer', $this->png(), 'u-tech'); $this->fail('name'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('name', strtolower($e->getMessage())); }
+        $blank = imagecreatetruecolor(50, 20); imagesavealpha($blank, true); imagealphablending($blank, false); imagefill($blank, 0, 0, imagecolorallocatealpha($blank, 0, 0, 0, 127));
+        ob_start(); imagepng($blank); $b = 'data:image/png;base64,' . base64_encode((string)ob_get_clean());
+        try { ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $b, 'u-tech'); $this->fail('blank'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('signature', strtolower($e->getMessage())); }
+        try { ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', 'data:image/png;base64,AAAA', 'u-tech'); $this->fail('junk'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('not valid', $e->getMessage()); }
+        try { ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'u-other'); $this->fail('not their job'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('not your job', $e->getMessage()); }
+    }
+
+    public function testOnlyAnAdministratorReopensAnIssuedCertificate(): void
+    {
+        $job = $this->fog(); $this->storedSignature();
+        ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'u-tech');
+        try { ApJobCert::reopen($job, 'u-tech'); $this->fail('technician cannot'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('administrator', $e->getMessage()); }
+        ApJobCert::reopen($job, 'admin');
+        $c = ApJobCert::ensure($job, 'u-tech');
+        $this->assertSame('draft', $c['status']);
+        $this->assertEmpty($c['officer_signature_file_id']);
+        $this->assertSame('C:001', $c['cert_no'], 'the number stays with the certificate');
+    }
+
+    public function testThePdfIsBuiltFromTheSettingsBrandingAndGrowsWhenSigned(): void
+    {
+        ApSettings::set('company_name', 'All Pest & Hygiene Solutions PTE Ltd');
+        ApSettings::set('company_address', 'Lot 1/Shop 4, All Trade Building');
+        $job = $this->fog(); $this->storedSignature();
+        ApJobCert::save($job, ['vessel' => 'Master MV. South Islander', 'treated_at' => '2026-11-05T11:30', 'cleared_at' => '2026-11-05T17:30'], 'u-tech');
+        $draft = ApJobCert::pdf($job, 'u-tech');
+        $this->assertStringStartsWith('%PDF', $draft['data']);
+        $this->assertSame('certificate-C-001.pdf', $draft['name']);
+        ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'u-tech');
+        $signed = ApJobCert::pdf($job, 'u-tech');
+        $this->assertGreaterThan(strlen($draft['data']), strlen($signed['data']), 'the two signature images are in the signed copy');
+        $req = (string)$this->db->fetchOne('SELECT request_id FROM ap_jobs WHERE id = ?', [$job])['request_id'];
+        $this->assertSame($signed['name'], ApJobCert::issuedPdfForRequest($req)['name']);
+    }
+
+    public function testNoIssuedPdfForARequestUntilTheOfficerHasSigned(): void
+    {
+        $job = $this->fog(); ApJobCert::ensure($job, 'u-tech');
+        $req = (string)$this->db->fetchOne('SELECT request_id FROM ap_jobs WHERE id = ?', [$job])['request_id'];
+        $this->assertNull(ApJobCert::issuedPdfForRequest($req));
+    }
+}

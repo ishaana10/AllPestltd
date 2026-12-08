@@ -75,6 +75,9 @@ final class ApJobs
         }
         $db->update('ap_requests', ['status' => 'completed', 'updated_at' => $now], 'id = ?', [$job['request_id']]);
         ApAudit::request('job.completed', (string)$job['request_id'], ['by' => $userId]);
+        if ($job['service'] === 'fogging') {   // the certificate of treatment is made with the job, ready for the officer to sign
+            try { require_once __DIR__ . '/ApJobCert.php'; ApJobCert::ensure($jobId, $userId); } catch (Throwable $e) { error_log('[allpest jobcert] ' . $e->getMessage()); }
+        }
         return ['invoice_id' => ApInvoices::raiseForJob((string)$job['request_id'])];
     }
 
@@ -209,7 +212,8 @@ final class ApJobs
         if (in_array($status, ['requested', 'open', 'completed', 'cancelled'], true)) { $w .= ' AND j.status = ?'; $args[] = $status; }
         return $db->fetchAll("SELECT j.*, r.customer_name, r.customer_email, r.customer_phone, r.customer_tin, r.customer_address, r.site_address, r.site_town, r.erpx_party_id, r.photos_pdf_file_id AS request_photos_file_id, r.extra_pdf_ids, t.full_name AS technician,
             (SELECT i.id FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_id, (SELECT i.status FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_status,
-            (SELECT i.invoice_no FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_no
+            (SELECT i.invoice_no FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_no,
+            (SELECT c.status FROM ap_job_certs c WHERE c.job_id = j.id) AS cert_status, (SELECT c.cert_no FROM ap_job_certs c WHERE c.job_id = j.id) AS cert_no
             FROM ap_jobs j JOIN ap_requests r ON r.id = j.request_id LEFT JOIN ap_technicians t ON t.id = j.technician_id WHERE $w ORDER BY j.created_at DESC LIMIT 500", $args);
     }
 
@@ -243,7 +247,8 @@ final class ApJobs
         }
     }
 
-    private static function mine(string $jobId, string $userId): array
+    /** The job, if this user is its technician or an administrator. */
+    public static function mine(string $jobId, string $userId): array
     {
         $db = ApDb::get();
         $job = $db->fetchOne('SELECT * FROM ap_jobs WHERE id = ?', [$jobId]);

@@ -1,0 +1,138 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/ApId.php';
+require_once __DIR__ . '/ApDb.php';
+require_once __DIR__ . '/ApSettings.php';
+require_once __DIR__ . '/ApUploads.php';
+require_once __DIR__ . '/ApBranding.php';
+require_once __DIR__ . '/ApAccess.php';
+require_once __DIR__ . '/ApSigning.php';
+require_once __DIR__ . '/ApAudit.php';
+require_once __DIR__ . '/ApJobs.php';
+
+/**
+ * Certificate of treatment for a fogging job. One per job, prefilled from the job. The technician's signature is the one stored on their
+ * profile (inserted automatically when the certificate is issued); the supervising officer draws theirs on a pad. Issuing locks the
+ * details; only an administrator can reopen it. The PDF is built on demand from the saved data and the branding in Settings.
+ */
+final class ApJobCert
+{
+    private const TEXT = ['agent' => 200, 'origin' => 100, 'destination' => 100, 'vessel' => 200, 'description' => 300, 'areas' => 1500, 'place' => 300, 'duration' => 60, 'method' => 60, 'chemical' => 150, 'dose' => 80, 'technician_names' => 300];
+
+    /** The certificate for a fogging job, created (prefilled, numbered) the first time. @return array<string,mixed> */
+    public static function ensure(string $jobId, string $userId): array
+    {
+        $job = ApJobs::mine($jobId, $userId);
+        if ($job['service'] !== 'fogging') { throw new InvalidArgumentException('A certificate of treatment is issued for fogging jobs.'); }
+        $db = ApDb::get();
+        $row = $db->fetchOne('SELECT * FROM ap_job_certs WHERE job_id = ?', [$jobId]);
+        if ($row) { return $row; }
+        $req = $db->fetchOne('SELECT customer_name, site_address FROM ap_requests WHERE id = ?', [$job['request_id']]);
+        $tech = $job['technician_id'] ? $db->fetchOne('SELECT full_name FROM ap_technicians WHERE id = ?', [$job['technician_id']]) : null;
+        $now = gmdate('Y-m-d H:i:s');
+        $db->beginTransaction();
+        try {
+            $n = max(1, (int)ApSettings::get('jobcert.next', '1'));
+            $no = (string)ApSettings::get('jobcert.prefix', 'C:') . str_pad((string)$n, 3, '0', STR_PAD_LEFT);
+            ApSettings::set('jobcert.next', (string)($n + 1));
+            $db->insert('ap_job_certs', ['id' => ApId::uuid(), 'job_id' => $jobId, 'cert_no' => $no, 'status' => 'draft', 'agent' => (string)($req['customer_name'] ?? ''), 'place' => (string)($req['site_address'] ?? ''),
+                'method' => 'Fogging', 'chemical' => $job['chemical'] ?: null, 'dose' => $job['dilution'] ?: null, 'technician_names' => (string)($tech['full_name'] ?? ''), 'created_at' => $now, 'updated_at' => $now]);
+            $db->commit();
+        } catch (Throwable $e) { $db->rollback(); throw $e; }
+        return $db->fetchOne('SELECT * FROM ap_job_certs WHERE job_id = ?', [$jobId]);
+    }
+
+    /** @param array<string,mixed> $in @return array<string,mixed> */
+    public static function save(string $jobId, array $in, string $userId): array
+    {
+        $c = self::open($jobId, $userId);
+        $f = [];
+        foreach (self::TEXT as $k => $max) {
+            if (array_key_exists($k, $in)) { $v = mb_substr(trim(str_replace("\r", '', (string)$in[$k])), 0, $max); $f[$k] = $v === '' ? null : $v; }
+        }
+        foreach (['treated_at', 'cleared_at'] as $k) {
+            if (array_key_exists($k, $in)) { $f[$k] = self::moment((string)$in[$k]); }
+        }
+        $t = array_key_exists('treated_at', $f) ? $f['treated_at'] : $c['treated_at'];
+        $cl = array_key_exists('cleared_at', $f) ? $f['cleared_at'] : $c['cleared_at'];
+        if ($t && $cl && strcmp((string)$cl, (string)$t) <= 0) { throw new InvalidArgumentException('The clearance time must be after the treatment time.'); }
+        if ($f) { ApDb::get()->update('ap_job_certs', $f + ['updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$c['id']]); }
+        return ApDb::get()->fetchOne('SELECT * FROM ap_job_certs WHERE id = ?', [$c['id']]);
+    }
+
+    /** The officer's signature, drawn on the pad, issues the certificate. @return array<string,mixed> */
+    public static function sign(string $jobId, string $officerName, string $designation, string $pngDataUrl, string $userId): array
+    {
+        $c = self::open($jobId, $userId);
+        $db = ApDb::get();
+        $job = $db->fetchOne('SELECT technician_id FROM ap_jobs WHERE id = ?', [$jobId]);
+        $tech = $job && $job['technician_id'] ? $db->fetchOne('SELECT signature_file_id FROM ap_technicians WHERE id = ?', [$job['technician_id']]) : null;
+        if (!$tech || empty($tech['signature_file_id'])) { throw new InvalidArgumentException('The technician has no signature saved. Add it to the technician profile first.'); }
+        $name = mb_substr(trim($officerName), 0, 150);
+        $des = mb_substr(trim($designation), 0, 150);
+        if ($name === '') { throw new InvalidArgumentException('Enter the officer\'s name.'); }
+        if ($des === '') { throw new InvalidArgumentException('Enter the officer\'s designation.'); }
+        try { $png = ApSigning::checkedPng($pngDataUrl); } catch (ApSigningRefused $e) { throw new InvalidArgumentException($e->getMessage()); }
+        $file = ApUploads::storePng($png, 'signature', $userId, mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? 'cli'), 0, 255));
+        $now = gmdate('Y-m-d H:i:s');
+        $db->update('ap_job_certs', ['status' => 'issued', 'tech_signature_file_id' => $tech['signature_file_id'], 'officer_name' => $name, 'officer_designation' => $des, 'officer_signature_file_id' => $file['file_id'],
+            'officer_signed_at' => $now, 'issued_at' => $now, 'updated_at' => $now], "id = ? AND status = 'draft'", [$c['id']]);
+        ApAudit::request('jobcert.issued', (string)ApJobs::mine($jobId, $userId)['request_id'], ['cert' => $c['cert_no'], 'officer' => $name, 'by' => $userId]);
+        return $db->fetchOne('SELECT * FROM ap_job_certs WHERE id = ?', [$c['id']]);
+    }
+
+    /** An administrator takes an issued certificate back to draft (the signatures are cleared; the number stays). */
+    public static function reopen(string $jobId, string $userId): void
+    {
+        if (!ApAccess::can($userId, 'admin.jobs')) { throw new InvalidArgumentException('Only an administrator can reopen an issued certificate.'); }
+        $c = self::ensure($jobId, $userId);
+        $now = gmdate('Y-m-d H:i:s');
+        ApDb::get()->update('ap_job_certs', ['status' => 'draft', 'tech_signature_file_id' => null, 'officer_signature_file_id' => null, 'officer_signed_at' => null, 'issued_at' => null, 'updated_at' => $now], 'id = ?', [$c['id']]);
+        ApAudit::request('jobcert.reopened', (string)ApJobs::mine($jobId, $userId)['request_id'], ['cert' => $c['cert_no'], 'by' => $userId]);
+    }
+
+    /** @return array{name:string,data:string} */
+    public static function pdf(string $jobId, string $userId): array
+    {
+        $c = self::ensure($jobId, $userId);
+        return self::render($c);
+    }
+
+    /** The issued certificate of a request's fogging job, for the invoice email; null until the officer has signed. @return array{name:string,data:string}|null */
+    public static function issuedPdfForRequest(string $requestId): ?array
+    {
+        $c = ApDb::get()->fetchOne("SELECT c.* FROM ap_job_certs c JOIN ap_jobs j ON j.id = c.job_id WHERE j.request_id = ? AND c.status = 'issued'", [$requestId]);
+        return $c ? self::render($c) : null;
+    }
+
+    /** @param array<string,mixed> $c @return array{name:string,data:string} */
+    private static function render(array $c): array
+    {
+        require_once __DIR__ . '/ApJobCertRenderer.php';
+        $c['_branding'] = ApBranding::load();
+        foreach (['tech' => 'tech_signature_file_id', 'officer' => 'officer_signature_file_id'] as $k => $col) {
+            $p = !empty($c[$col]) ? ApUploads::path((string)$c[$col]) : null;
+            $c['_sig_' . $k] = $p !== null && is_file($p) ? $p : null;
+        }
+        return ['name' => 'certificate-' . preg_replace('/[^A-Za-z0-9]+/', '-', (string)$c['cert_no']) . '.pdf', 'data' => ApJobCertRenderer::render($c)];
+    }
+
+    /** @return array<string,mixed> the certificate, which must still be a draft */
+    private static function open(string $jobId, string $userId): array
+    {
+        $c = self::ensure($jobId, $userId);
+        if ($c['status'] === 'issued') { throw new InvalidArgumentException('This certificate is already issued and cannot be changed. An administrator can reopen it.'); }
+        return $c;
+    }
+
+    private static function moment(string $v): ?string
+    {
+        $v = trim($v);
+        if ($v === '') { return null; }
+        if (!preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?$/', $v, $m) || !checkdate((int)substr($m[1], 5, 2), (int)substr($m[1], 8, 2), (int)substr($m[1], 0, 4)) || (int)$m[2] > 23 || (int)$m[3] > 59) {
+            throw new InvalidArgumentException('Enter a valid date and time.');
+        }
+        return $m[1] . ' ' . $m[2] . ':' . $m[3] . ':00';
+    }
+}

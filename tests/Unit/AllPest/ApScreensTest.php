@@ -156,4 +156,16 @@ final class ApScreensTest extends TestCase
         foreach (['<dialog id="reqpanel">', 'showModal()', 'class="bd-stats"', 'bd-card', 'id="bd-q"', 'bs-in_progress', 'max-width:720px', 'n_cont', 'rq-sec'] as $n) { $this->assertStringContainsString($n, $b, $n); }
         $this->assertStringNotContainsString('panel.hidden', $b, 'the panel is a modal now');
     }
+
+    public function testFoggingJobsHaveACertificateWithAPopupSignaturePad(): void
+    {
+        $j = (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php');
+        foreach (['<dialog id="c-dlg">', '<dialog id="s-dlg">', 'id="s-pad"', 'ApSignPad', 'data-cert=', "r.service === 'fogging'", 'api/allpest/job_cert.php', "action: 'sign'", 'stored signature'] as $n) { $this->assertStringContainsString($n, $j, $n); }
+        $api = (string)file_get_contents($this->root . '/api/allpest/job_cert.php');
+        foreach (['ApJobCert::sign', 'ApJobCert::save', 'ApJobCert::reopen', 'ApJobCert::pdf', 'ApAccess::'] as $n) { $this->assertStringContainsString($n, $api, $n); }
+        $r = (string)file_get_contents($this->root . '/core/allpest/ApJobCertRenderer.php');
+        $this->assertStringContainsString('ApBranding', $r, 'logo and details come from Settings');
+        $this->assertStringContainsString("'jobcert.next'", (string)file_get_contents($this->root . '/api/allpest/settings.php'));
+        $this->assertStringContainsString('jobcert.next', (string)file_get_contents($this->root . '/modules/allpest_settings/allpest_settings.php'));
+    }
 }

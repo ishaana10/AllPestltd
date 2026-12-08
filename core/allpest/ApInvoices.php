@@ -350,6 +350,11 @@ final class ApInvoices
         $body = '<p>Dear ' . $e((string)$inv['customer_name']) . ',</p><p>Please find attached invoice <b>' . $e((string)$inv['invoice_no']) . '</b> for ' . $e((string)$inv['notes'])
             . '. Total ' . $e($cur) . ' ' . number_format((float)$inv['total'], 2) . ($inv['due_date'] ? ', due ' . $e(date('d M Y', strtotime((string)$inv['due_date']))) : '') . '.</p><p>Thank you,<br>' . $e($company) . '</p>';
         $attachments = [['filename' => $pdf['name'], 'mimetype' => 'application/pdf', 'data' => $pdf['data']]];
+        try {   // a fogging job's signed certificate of treatment travels with the invoice
+            require_once __DIR__ . '/ApJobCert.php';
+            $cert = ApJobCert::issuedPdfForRequest((string)$inv['request_id']);
+            if ($cert !== null) { $attachments[] = ['filename' => $cert['name'], 'mimetype' => 'application/pdf', 'data' => $cert['data']]; $body .= '<p>The signed certificate of treatment is attached.</p>'; }
+        } catch (Throwable $e) { error_log('[allpest jobcert mail] ' . $e->getMessage()); }
         if (self::$mailer !== null) {
             (self::$mailer)($to, $subject, $body, $attachments);
         } else {

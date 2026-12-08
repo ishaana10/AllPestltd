@@ -251,7 +251,10 @@ final class ApSigning
     }
 
     /** Decode a data URL, check it is a real drawing (enough non-transparent pixels), and return the PNG bytes. */
-    private function decodePng(string $dataUrl): string
+    private function decodePng(string $dataUrl): string { return self::checkedPng($dataUrl); }
+
+    /** The same check for other callers (job certificates): a real PNG drawing, not blank, within size limits. @throws ApSigningRefused */
+    public static function checkedPng(string $dataUrl): string
     {
         if (!preg_match('#^data:image/png;base64,([A-Za-z0-9+/=\s]+)$#', $dataUrl, $m)) { throw new ApSigningRefused('The signature image is not valid.'); }
         $bytes = base64_decode(preg_replace('/\s+/', '', $m[1]), true);
