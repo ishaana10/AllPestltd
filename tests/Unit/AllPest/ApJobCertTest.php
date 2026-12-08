@@ -243,4 +243,28 @@ final class ApJobCertTest extends TestCase
         ApJobCert::reopen($job, 'admin');
         $this->assertFalse(ApJobCert::publicStatus($c['cert_no'], $h)['found'], 'a reopened certificate no longer verifies');
     }
+
+    public function testReopeningAnOldNumberedCertificateRenumbersItAndWorks(): void
+    {
+        $job = $this->fog();
+        ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'admin', $this->png());
+        $this->db->update('ap_job_certs', ['cert_no' => 'C:001'], 'job_id = ?', [$job]);
+        ApJobCert::reopen($job, 'admin');
+        $c = ApJobCert::ensure($job, 'admin');
+        $this->assertSame('draft', $c['status']);
+        $this->assertStringStartsWith('AP-FO-', $c['cert_no']);
+        $this->assertSame(null, $c['officer_signed_at']);
+    }
+
+    public function testAnInstallFromBeforeTheQrCodeGetsTheVerificationColumns(): void
+    {
+        $this->db->exec('ALTER TABLE ap_job_certs DROP COLUMN content_sha256');
+        $this->db->exec('ALTER TABLE ap_job_certs DROP COLUMN container_nos');
+        ApSchema::ensure($this->db);
+        $job = $this->fog();
+        $c = ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'admin', $this->png());
+        $this->assertNotEmpty($c['content_sha256']);
+        ApJobCert::reopen($job, 'admin');
+        $this->assertSame('draft', ApJobCert::ensure($job, 'admin')['status']);
+    }
 }
