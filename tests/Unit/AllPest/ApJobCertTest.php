@@ -191,10 +191,25 @@ final class ApJobCertTest extends TestCase
         $this->assertSame($stored, $next['tech_signature_file_id'], 'the stored signature is used from now on');
     }
 
-    public function testAnAdministratorCannotDrawTheTechniciansSignatureForThem(): void
+    public function testAnAdministratorCanDrawTheTechniciansSignatureButAnotherTechnicianCannot(): void
     {
         $job = $this->fog();
-        try { ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'admin', $this->png()); $this->fail('only the technician draws their own'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('technician', strtolower($e->getMessage())); }
+        $threw = false;
+        try { ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'u-other', $this->png()); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'another technician cannot');
+        $c = ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'admin', $this->png());
+        $this->assertSame('issued', $c['status']);
+        $this->assertNotEmpty($this->db->fetchOne('SELECT signature_file_id FROM ap_technicians WHERE id = ?', [$this->tech])['signature_file_id'], 'kept on the technician profile for next time');
+    }
+
+    public function testOriginAndDestinationMustBeCountriesFromTheList(): void
+    {
+        $job = $this->fog();
+        $c = ApJobCert::save($job, ['origin' => 'Fiji', 'destination' => 'New Zealand'], 'u-tech');
+        $this->assertSame('Fiji', $c['origin']);
+        try { ApJobCert::save($job, ['origin' => 'Narnia'], 'u-tech'); $this->fail('not a country'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('country', strtolower($e->getMessage())); }
+        $this->assertSame('Fiji', ApJobCert::save($job, ['agent' => 'x'], 'u-tech')['origin'], 'a field left alone is not re-checked');
+        $this->assertNull(ApJobCert::save($job, ['destination' => ''], 'u-tech')['destination'], 'blank is allowed');
     }
 
     public function testADraftWithAnOldStyleNumberIsRenumberedButAnIssuedOneIsNot(): void

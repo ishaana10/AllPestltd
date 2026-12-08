@@ -181,4 +181,13 @@ final class ApScreensTest extends TestCase
         $this->assertStringContainsString('name="container_nos"', $p);
         $this->assertStringContainsString('name="vessel"', $p);
     }
+
+    public function testJobScreensCentreModalsShowInvoicesCountriesDurationsAndMixedContainers(): void
+    {
+        $css = (string)file_get_contents($this->root . '/assets/css/allpest-studio.css');
+        $this->assertStringContainsString('dialog[open]{position:fixed;inset:0;margin:auto', $css, 'modals open in the middle');
+        $j = (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php');
+        foreach (['value="mixed"', 'id="j-q20"', 'id="j-q40"', 'data-inv=', 'data-raise=', 'id="i-dlg"', 'api/allpest/invoices.php?id=', 'lookups_public.php', 'DURATIONS', 'autoClear'] as $needle) { $this->assertStringContainsString($needle, $j, $needle); }
+        $this->assertStringContainsString("case 'raise_invoice'", (string)file_get_contents($this->root . '/api/allpest/jobs.php'));
+    }
 }

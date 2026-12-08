@@ -77,3 +77,6 @@
   .ap-scope .rof .ap-actions .ap-btn,.ap-scope .ap-modal-foot .ap-btn{flex:1 1 100%;min-height:50px}
   .ap-scope .ap-modal-foot{flex-direction:column-reverse;align-items:stretch}
 }
+
+/* Modals open in the middle of the screen (the studio shell resets dialog margins, which pushed them into a corner). */
+.ap-scope dialog[open]{position:fixed;inset:0;margin:auto;height:fit-content;max-height:92vh;overflow:auto;z-index:1000}

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Spraying / misting / fogging jobs. A technician sees and works their own jobs; an administrator sees all.
  * GET [?status=requested|open|completed|cancelled]   -> {data: jobs}      GET ?options=1 -> {technicians, is_admin} for the add/edit form
- * POST action = create | update (id; a completed job can still have its details corrected, not its service, site or quantity) | complete (id: finishes the job and raises the invoice at once) | accept (id + job fields + technician_id: an administrator turns a customer's request into an open job) | decline (id) | remove_photos (id: delete the photos so a new set can be uploaded) | photos (id, file_ids[]: site photos from upload.php, kept as one compressed PDF)
+ * POST action = create | update (id; a completed job can still have its details corrected, not its service, site or quantity) | complete (id: finishes the job and raises the invoice at once) | raise_invoice (id: a completed job whose invoice was not made) | accept (id + job fields + technician_id: an administrator turns a customer's request into an open job) | decline (id) | remove_photos (id: delete the photos so a new set can be uploaded) | photos (id, file_ids[]: site photos from upload.php, kept as one compressed PDF)
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
@@ -35,6 +35,7 @@ try {
         case 'accept': ApJobs::accept($id, $in, $user); $r = ['ok' => true]; break;
         case 'decline': ApJobs::decline($id, $user); $r = ['ok' => true]; break;
         case 'complete': $r = ApJobs::complete($id, $user); break;
+        case 'raise_invoice': $r = ApJobs::raiseInvoice($id, $user); break;
         case 'remove_photos': ApJobs::removePhotos($id, $user); $r = ['ok' => true]; break;
         case 'photos': $r = ApJobs::addPhotos($id, (array)($in['file_ids'] ?? []), $user, ApPhotoPdf::choose($in['per_page'] ?? '')); break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']); exit;

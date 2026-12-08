@@ -561,4 +561,62 @@ final class ApJobsTest extends TestCase
         $this->assertSame('MV Pacific', $row['vessel']);
         $this->assertSame("TGBU1111111\nTGBU2222222", $row['container_nos']);
     }
+
+    public function testOneTreatmentCanHaveBothTwentyAndFortyFootContainers(): void
+    {
+        $j = $this->job(['unit' => 'mixed', 'qty_20ft' => '2', 'qty_40ft' => '1', 'site_address' => 'Lautoka wharf']);
+        $row = $this->db->fetchOne('SELECT * FROM ap_jobs WHERE id = ?', [$j['job_id']]);
+        $this->assertSame('mixed', $row['unit']);
+        $this->assertSame(3.0, (float)$row['qty'], 'the quantity is the number of containers');
+        $this->assertSame([2, 1], [(int)$row['qty_20ft'], (int)$row['qty_40ft']]);
+        $r = ApJobs::complete($j['job_id'], 'u-tech');
+        $lines = $this->db->fetchAll('SELECT * FROM ap_invoice_lines WHERE invoice_id = ? ORDER BY sort_no', [$r['invoice_id']]);
+        $this->assertCount(2, $lines, 'one invoice line per size');
+        $this->assertSame([60.0, 2.0], [(float)$lines[0]['unit_price'], (float)$lines[0]['qty']]);
+        $this->assertSame([100.0, 1.0], [(float)$lines[1]['unit_price'], (float)$lines[1]['qty']]);
+        $inv = $this->db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$r['invoice_id']]);
+        $this->assertSame(220.0, (float)$inv['subtotal']);
+        $this->assertSame(247.5, (float)$inv['total']);
+        $this->assertStringContainsString('20ft', (string)$lines[0]['description']);
+        $this->assertStringContainsString('40ft', (string)$lines[1]['description']);
+    }
+
+    public function testMixedContainersNeedWholeNumbersAndAtLeastOne(): void
+    {
+        foreach ([['qty_20ft' => '0', 'qty_40ft' => '0'], ['qty_20ft' => '1.5', 'qty_40ft' => '1'], ['qty_20ft' => '-1', 'qty_40ft' => '2'], ['qty_20ft' => 'x', 'qty_40ft' => '1']] as $bad) {
+            $threw = false;
+            try { $this->job(['unit' => 'mixed'] + $bad); } catch (InvalidArgumentException $e) { $threw = true; }
+            $this->assertTrue($threw, json_encode($bad));
+        }
+        $one = $this->job(['unit' => 'mixed', 'qty_20ft' => '', 'qty_40ft' => '2']);
+        $this->assertSame(2.0, (float)$this->db->fetchOne('SELECT qty FROM ap_jobs WHERE id = ?', [$one['job_id']])['qty'], 'a blank size counts as none');
+    }
+
+    public function testTheJobListSaysWhichInvoiceBelongsToTheJob(): void
+    {
+        $j = $this->job();
+        $row = ApJobs::list('u-tech', false)[0];
+        $this->assertNull($row['invoice_id'], 'an open job has no invoice yet');
+        $r = ApJobs::complete($j['job_id'], 'u-tech');
+        $row = ApJobs::list('u-tech', false)[0];
+        $this->assertSame($r['invoice_id'], $row['invoice_id']);
+        $this->assertSame('draft', $row['invoice_status']);
+        $this->assertNotEmpty($row['invoice_no']);
+    }
+
+    public function testACompletedJobWithNoInvoiceCanHaveOneRaised(): void
+    {
+        $j = $this->job();
+        ApJobs::complete($j['job_id'], 'u-tech');
+        $this->db->exec('DELETE FROM ap_invoice_lines'); $this->db->exec('DELETE FROM ap_invoices');
+        $r = ApJobs::raiseInvoice($j['job_id'], 'u-tech');
+        $this->assertNotEmpty($r['invoice_id']);
+        $again = ApJobs::raiseInvoice($j['job_id'], 'u-tech');
+        $this->assertSame(1, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_invoices')['n'], 'never a second invoice');
+        $this->assertSame($r['invoice_id'], $again['invoice_id']);
+        $open = $this->job();
+        $threw = false;
+        try { ApJobs::raiseInvoice($open['job_id'], 'u-tech'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'only a completed job is invoiced');
+    }
 }
