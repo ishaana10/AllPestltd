@@ -75,6 +75,7 @@ final class ApJobCertRenderer
         // Details grid: shaded label column, value column.
         $rows = [
             ['Agent', $c['agent'] ?? ''], ['Country of origin', $c['origin'] ?? ''], ['Country of destination', $c['destination'] ?? ''],
+            ['Container numbers', str_replace("\n", ', ', (string)($c['container_nos'] ?? ''))],
         ];
         $treat = [
             ['Chemical application', $c['chemical'] ?? ''], ['Dose applied', $c['dose'] ?? ''], ['Vessel', $c['vessel'] ?? ''], ['Description', $c['description'] ?? ''],

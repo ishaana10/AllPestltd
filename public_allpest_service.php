@@ -59,6 +59,8 @@ input[readonly],textarea[readonly]{background:#eef2ee}
  <fieldset><legend>Treatment</legend>
   <label for="service">What do you need? *</label>
   <select id="service" name="service" required><option value="">Choose</option><option value="spraying"<?= $svc === 'spraying' ? ' selected' : '' ?>>Spraying</option><option value="misting"<?= $svc === 'misting' ? ' selected' : '' ?>>Misting</option><option value="fogging"<?= $svc === 'fogging' ? ' selected' : '' ?>>Fogging</option></select>
+  <label for="vessel">Vessel (if the treatment is for a ship, optional)</label><input id="vessel" name="vessel" maxlength="200">
+  <label for="container_nos">Container numbers (optional, one per line)</label><textarea id="container_nos" name="container_nos" rows="3"></textarea>
   <label for="target_pests">Pests (e.g. cockroaches, mosquitoes, ants)</label><input id="target_pests" name="target_pests" maxlength="300">
   <div class="grid">
    <div><label for="qty">Approx. size (optional)</label><input id="qty" name="qty" type="number" step="any" min="0" inputmode="decimal"></div>
@@ -112,7 +114,7 @@ input[readonly],textarea[readonly]{background:#eef2ee}
  f.addEventListener('submit',function(e){
   e.preventDefault();
   var fd=new FormData();
-  ['website','erpx','service','target_pests','qty','unit','requested_date','customer_name','customer_email','customer_phone','customer_tin','customer_address','site_address','site_town','notes'].forEach(function(n){fd.append(n,f.elements[n].value);});
+  ['website','erpx','service','vessel','container_nos','target_pests','qty','unit','requested_date','customer_name','customer_email','customer_phone','customer_tin','customer_address','site_address','site_town','notes'].forEach(function(n){fd.append(n,f.elements[n].value);});
   fd.append('client_token',token);
   if(!f.elements.service.value){show('Please choose the treatment you need.','err');return;}
   if(!f.elements.customer_name.value.trim()||!f.elements.customer_email.value.trim()||!f.elements.site_address.value.trim()){show('Please fill in your name, email and the site address.','err');return;}

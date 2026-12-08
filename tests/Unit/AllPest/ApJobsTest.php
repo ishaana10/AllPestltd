@@ -413,9 +413,10 @@ final class ApJobsTest extends TestCase
         ApJobs::update($j['job_id'], ['qty' => '200', 'target_pests' => 'rats'], 'u-tech');
         $this->assertSame(200.0, (float)$this->db->fetchOne('SELECT qty FROM ap_jobs WHERE id = ?', [$j['job_id']])['qty']);
         ApJobs::complete($j['job_id'], 'u-tech');
-        $threw = false;
-        try { ApJobs::update($j['job_id'], ['qty' => '5'], 'u-tech'); } catch (InvalidArgumentException $e) { $threw = true; }
-        $this->assertTrue($threw);
+        ApJobs::update($j['job_id'], ['qty' => '5', 'target_pests' => 'flies'], 'u-tech');
+        $row = $this->db->fetchOne('SELECT qty, target_pests FROM ap_jobs WHERE id = ?', [$j['job_id']]);
+        $this->assertSame(200.0, (float)$row['qty'], 'the billed quantity stays once completed');
+        $this->assertSame('flies', $row['target_pests'], 'but the details can still be corrected');
     }
 
     public function testATechnicianSeesOnlyTheirOwnJobs(): void
@@ -488,5 +489,76 @@ final class ApJobsTest extends TestCase
         $this->assertCount(2, $this->sent[0]['att'], 'invoice plus certificate');
         $this->assertStringStartsWith('certificate-', $this->sent[0]['att'][1]['filename']);
         $this->assertStringStartsWith('%PDF', $this->sent[0]['att'][1]['data']);
+    }
+
+    public function testAJobKeepsContainerNumbersAndTheVessel(): void
+    {
+        $j = $this->job(['unit' => '20ft', 'qty' => '3', 'vessel' => ' MV Pacific Star ', 'container_nos' => "tgbu 1234567, MSKU7654321\nTGBU 1234567;  "]);
+        $row = $this->db->fetchOne('SELECT * FROM ap_jobs WHERE id = ?', [$j['job_id']]);
+        $this->assertSame('MV Pacific Star', $row['vessel']);
+        $this->assertSame("TGBU 1234567\nMSKU7654321", $row['container_nos'], 'split on commas, semicolons and lines; upper case; no repeats');
+        $blank = $this->job();
+        $this->assertNull($this->db->fetchOne('SELECT vessel FROM ap_jobs WHERE id = ?', [$blank['job_id']])['vessel']);
+        $threw = false;
+        try { $this->job(['container_nos' => implode(',', array_map(fn ($n) => 'C' . $n, range(1, 101)))]); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'at most 100 container numbers');
+        $this->assertNotSame('', $j['job_id']);
+    }
+
+    public function testAnOpenJobCanBeEditedForContainersAndVessel(): void
+    {
+        $j = $this->job();
+        ApJobs::update($j['job_id'], ['service' => 'fogging', 'site_address' => '12 Beach Rd, Nadi', 'qty' => '2', 'unit' => '40ft', 'vessel' => 'MV Tui', 'container_nos' => 'abcd1111111'], 'u-tech');
+        $row = $this->db->fetchOne('SELECT * FROM ap_jobs WHERE id = ?', [$j['job_id']]);
+        $this->assertSame('MV Tui', $row['vessel']);
+        $this->assertSame('ABCD1111111', $row['container_nos']);
+        $this->assertSame('fogging', $row['service']);
+    }
+
+    public function testACompletedJobCanStillHaveItsDetailsCorrectedButNotItsBilling(): void
+    {
+        $j = $this->job(['service' => 'fogging']);
+        ApJobs::complete($j['job_id'], 'u-tech');
+        ApJobs::update($j['job_id'], ['service' => 'spraying', 'site_address' => 'elsewhere', 'qty' => '999', 'unit' => 'visit', 'vessel' => 'MV Late', 'container_nos' => 'TEMU1', 'chemical' => 'Fixed Chem', 'notes' => 'corrected'], 'u-tech');
+        $row = $this->db->fetchOne('SELECT * FROM ap_jobs WHERE id = ?', [$j['job_id']]);
+        $this->assertSame('completed', $row['status']);
+        $this->assertSame('MV Late', $row['vessel']);
+        $this->assertSame('Fixed Chem', $row['chemical']);
+        $this->assertSame('corrected', $row['notes']);
+        $this->assertSame('fogging', $row['service'], 'the service is not changed after the invoice');
+        $this->assertSame(150.0, (float)$row['qty'], 'nor the quantity that was billed');
+        $this->assertSame('m2', $row['unit']);
+        $this->assertSame('12 Beach Rd, Nadi', (string)$this->db->fetchOne('SELECT site_address FROM ap_requests WHERE id = ?', [$row['request_id']])['site_address']);
+        $c = $this->db->fetchOne('SELECT * FROM ap_job_certs WHERE job_id = ?', [$j['job_id']]);
+        $this->assertSame('MV Late', $c['vessel'], 'the draft certificate follows the correction');
+        $this->assertSame('TEMU1', $c['container_nos']);
+    }
+
+    public function testAnIssuedCertificateIsNotChangedByEditingTheJob(): void
+    {
+        $j = $this->job(['service' => 'fogging', 'vessel' => 'MV One']);
+        ApJobs::complete($j['job_id'], 'u-tech');
+        $this->db->update('ap_job_certs', ['status' => 'issued'], 'job_id = ?', [$j['job_id']]);
+        ApJobs::update($j['job_id'], ['vessel' => 'MV Two'], 'u-tech');
+        $this->assertSame('MV One', $this->db->fetchOne('SELECT vessel FROM ap_job_certs WHERE job_id = ?', [$j['job_id']])['vessel']);
+    }
+
+    public function testTheDraftCertificateStartsWithTheJobsVesselAndContainers(): void
+    {
+        $j = $this->job(['service' => 'fogging', 'vessel' => 'MV Pacific', 'container_nos' => 'TGBU1111111, TGBU2222222']);
+        ApJobs::complete($j['job_id'], 'u-tech');
+        $c = $this->db->fetchOne('SELECT * FROM ap_job_certs WHERE job_id = ?', [$j['job_id']]);
+        $this->assertSame('MV Pacific', $c['vessel']);
+        $this->assertSame("TGBU1111111\nTGBU2222222", $c['container_nos']);
+        $this->assertStringContainsString('Container', (string)file_get_contents(dirname(__DIR__, 3) . '/core/allpest/ApJobCertRenderer.php'));
+    }
+
+    public function testACustomerCanGiveContainersAndAVesselOnThePublicRequest(): void
+    {
+        $this->mailCapture();
+        $r = ApJobs::submitPublic($this->ask(['vessel' => 'MV Pacific', 'container_nos' => "tgbu1111111\ntgbu2222222"]), [], '203.0.113.5');
+        $row = $this->db->fetchOne('SELECT * FROM ap_jobs WHERE job_no = ?', [$r['reference']]);
+        $this->assertSame('MV Pacific', $row['vessel']);
+        $this->assertSame("TGBU1111111\nTGBU2222222", $row['container_nos']);
     }
 }

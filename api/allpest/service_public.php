@@ -2,7 +2,7 @@
 declare(strict_types=1);
 /**
  * Public (no sign-in) endpoint behind public_allpest_service.php: a customer asks for spraying, misting or fogging. POST multipart only; INSERT-only; never returns stored data.
- * Fields: service, customer_*, site_address, site_town, requested_date, qty (optional estimate), unit, target_pests, notes, client_token, website (honeypot), erpx (portal link), photos[] (pictures or PDFs, up to 10).
+ * Fields: service, customer_*, site_address, site_town, requested_date, qty (optional estimate), unit, vessel, container_nos (optional, one per line), target_pests, notes, client_token, website (honeypot), erpx (portal link), photos[] (pictures or PDFs, up to 10).
  */
 require_once dirname(__DIR__, 2) . '/config.php';
 require_once dirname(__DIR__, 2) . '/core/Database.php';
