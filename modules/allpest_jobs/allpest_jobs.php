@@ -21,6 +21,8 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
 .ap-scope dialog{width:min(760px,96vw);max-height:92vh;overflow:auto;border:1px solid #9fb0a5;border-radius:10px;padding:16px}
 .ap-scope dialog::backdrop{background:rgba(0,0,0,.4)}
 .ap-scope .jb-req{background:#fff8e6;border:1px solid #f0d58a;border-radius:8px;padding:10px;margin:0 0 10px}
+.ap-scope .jb-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.ap-scope .jb-grid .wide{grid-column:1/-1}
+@media(max-width:720px){.ap-scope dialog{width:100vw;max-width:100vw;max-height:100vh;border-radius:0}.ap-scope .jb-grid{grid-template-columns:1fr}.ap-scope dialog input,.ap-scope dialog select,.ap-scope dialog textarea{font-size:16px}}
 .ap-scope .jb-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.8rem;background:#eef2ee}
 .ap-scope .jb-tag.requested{background:#fff1c9}.ap-scope .jb-tag.open{background:#dbeafe}.ap-scope .jb-tag.completed{background:#dcfce7}.ap-scope .jb-tag.cancelled{background:#eee;color:#666}
 </style>
@@ -70,6 +72,19 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     </div>
     <p id="j-dmsg" class="ap-muted" role="status"></p>
     <p id="j-btns"></p>
+  </dialog>
+  <dialog id="c-dlg">
+    <h2 id="c-title">Certificate of treatment</h2>
+    <div id="c-body">Loading…</div>
+    <p id="c-msg" class="ap-muted" role="status"></p>
+    <p id="c-btns"></p>
+  </dialog>
+  <dialog id="s-dlg">
+    <h2>Officer signature</h2>
+    <p class="ap-muted">The Biosecurity officer signs in the box with a finger or stylus. The technician's stored signature is inserted automatically.</p>
+    <canvas id="s-pad" style="width:100%;height:200px;border:2px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none"></canvas>
+    <p id="s-msg" class="ap-muted" role="status"></p>
+    <p><button class="ap-btn" id="s-ok" type="button">Sign and issue certificate</button> <button class="ap-btn alt" id="s-clear" type="button">Clear</button> <button class="ap-btn alt" id="s-cancel" type="button">Cancel</button></p>
   </dialog>
 </div>
 <script>
@@ -135,6 +150,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
       if (r.status === 'requested') { act += '<button type="button" class="ap-btn" data-edit="' + esc(r.id) + '">Review</button> '; }
       if (r.status === 'open') { act += '<button type="button" class="ap-btn alt" data-edit="' + esc(r.id) + '">Edit</button> <button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button> '; }
       act += extraLinks(r);
+      if (r.service === 'fogging' && (r.status === 'open' || r.status === 'completed')) { act += '<button type="button" class="ap-btn' + (r.cert_status === 'issued' ? ' alt' : '') + '" data-cert="' + esc(r.id) + '">' + (r.cert_status === 'issued' ? 'Certificate ' + esc(r.cert_no) : 'Certificate') + '</button> '; }
       if (r.status !== 'requested' && r.status !== 'cancelled') {
         act += (r.photos_pdf_file_id ? '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(r.photos_pdf_file_id) + '">Photos PDF</a> <button type="button" class="ap-btn alt" data-rmphotos="' + esc(r.id) + '">Delete photos</button> ' : '') +
           '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ';
@@ -225,12 +241,78 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   });
   ['j-name', 'j-email', 'j-tin'].forEach(function (id) { $(id).addEventListener('input', function () { picked = 0; }); });
 
+
+  /* ---- certificate of treatment (fogging) ---- */
+  var cur = null, cert = null, pad = null;
+  var CF = [['agent', 'Agent', 'wide'], ['origin', 'Country of origin'], ['destination', 'Country of destination'], ['vessel', 'Vessel', 'wide'], ['description', 'Description'], ['place', 'Place of treatment'],
+    ['areas', 'Areas covered (one per line)', 'wide', 'area'], ['duration', 'Duration (e.g. 6 hours)'], ['method', 'Method of treatment'], ['treated_at', 'Date and time of treatment', '', 'dt'], ['cleared_at', 'Clearance date and time', '', 'dt'],
+    ['chemical', 'Chemical application'], ['dose', 'Dose applied'], ['technician_names', 'Technician(s)', 'wide']];
+  function loadScript(src) { return new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
+  function cget(url) { return fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Failed'); } return j; }); }); }
+  function cpost(data) {
+    var b = new URLSearchParams(); Object.keys(data).forEach(function (k) { b.append(k, data[k]); });
+    return fetch('api/allpest/job_cert.php', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: b}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Failed'); } return j; }); });
+  }
+  function csay(t, bad) { $('c-msg').textContent = t; $('c-msg').style.color = bad ? '#b91c1c' : ''; }
+  function paintCert(j) {
+    cert = j.cert; var c = cert, issued = c.status === 'issued', dis = issued ? ' disabled' : '';
+    $('c-title').innerHTML = 'Certificate of treatment ' + esc(c.cert_no) + ' <span class="jb-tag ' + (issued ? 'completed' : 'requested') + '">' + (issued ? 'Issued' : 'Draft') + '</span>';
+    var h = '<div class="jb-grid">' + CF.map(function (f) {
+      var v = c[f[0]] || '', id = 'cf-' + f[0], cls = f[2] === 'wide' ? ' wide' : '';
+      if (f[3] === 'dt') { v = v ? String(v).replace(' ', 'T').slice(0, 16) : ''; return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span><input id="' + id + '" type="datetime-local" value="' + esc(v) + '"' + dis + '></label>'; }
+      if (f[3] === 'area') { return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span><textarea id="' + id + '" rows="3"' + dis + '>' + esc(v) + '</textarea></label>'; }
+      return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span><input id="' + id + '" value="' + esc(v) + '"' + dis + '></label>';
+    }).join('') + '</div>';
+    h += '<div class="jb-req"><strong>Signatures</strong><br>Technician: ' + (j.has_tech_signature ? 'the stored signature of ' + esc(j.technician) + ' is inserted automatically.' : '<span style="color:#b91c1c">no signature is saved on ' + esc(j.technician || 'the technician') + '\'s profile yet. Add it under Technicians first.</span>') + '<br>';
+    if (issued) { h += 'Biosecurity officer: ' + esc(c.officer_name) + ', ' + esc(c.officer_designation) + ' (signed ' + esc(String(c.officer_signed_at).slice(0, 16)) + ' UTC).'; }
+    else {
+      h += 'Biosecurity officer:<div class="jb-grid"><label class="ap-field"><span>Choose an officer</span><select id="cf-off"><option value="">Type a name below</option>' + (j.officers || []).map(function (o) { return '<option value="' + esc(o.id) + '" data-n="' + esc(o.full_name) + '" data-d="' + esc(o.designation || 'Biosecurity Officer') + '">' + esc(o.full_name) + '</option>'; }).join('') + '</select></label><span></span>' +
+        '<label class="ap-field"><span>Officer name</span><input id="cf-oname" value="' + esc(c.officer_name || '') + '"></label><label class="ap-field"><span>Designation</span><input id="cf-odes" value="' + esc(c.officer_designation || 'Biosecurity Officer') + '"></label></div>';
+    }
+    $('c-body').innerHTML = h + '</div>';
+    var btn = '';
+    if (!issued) { btn += '<button class="ap-btn alt" type="button" data-c="save">Save details</button> <button class="ap-btn" type="button" data-c="sign"' + (j.has_tech_signature ? '' : ' disabled') + '>Officer signs…</button> '; }
+    btn += '<a class="ap-btn alt" target="_blank" rel="noopener" href="api/allpest/job_cert.php?job_id=' + encodeURIComponent(cur) + '&pdf=1" style="text-decoration:none">View PDF</a> <a class="ap-btn alt" href="api/allpest/job_cert.php?job_id=' + encodeURIComponent(cur) + '&pdf=1&download=1" style="text-decoration:none">Download</a> ';
+    if (issued && j.is_admin) { btn += '<button class="ap-btn alt" type="button" data-c="reopen">Reopen</button> '; }
+    $('c-btns').innerHTML = btn + '<button class="ap-btn alt" type="button" data-c="close">Close</button>';
+  }
+  function certForm() {
+    var o = {action: 'save', job_id: cur}; CF.forEach(function (f) { o[f[0]] = $('cf-' + f[0]).value; }); return o;
+  }
+  function openCert(id) {
+    cur = id; csay(''); $('c-body').textContent = 'Loading…'; $('c-btns').innerHTML = ''; $('c-dlg').showModal();
+    cget('api/allpest/job_cert.php?job_id=' + encodeURIComponent(id)).then(paintCert).catch(function (e) { $('c-body').textContent = e.message; $('c-btns').innerHTML = '<button class="ap-btn alt" type="button" data-c="close">Close</button>'; });
+  }
+  $('c-body').addEventListener('change', function (ev) {
+    if (ev.target.id !== 'cf-off') { return; }
+    var o = ev.target.selectedOptions[0]; if (o && o.value) { $('cf-oname').value = o.getAttribute('data-n'); $('cf-odes').value = o.getAttribute('data-d'); }
+  });
+  $('c-btns').addEventListener('click', function (ev) {
+    var a = ev.target.getAttribute && ev.target.getAttribute('data-c'); if (!a) { return; }
+    if (a === 'close') { $('c-dlg').close(); load(); return; }
+    if (a === 'save') { csay('Saving…'); cpost(certForm()).then(function (j) { paintCert(j); csay('Saved.'); }).catch(function (e) { csay(e.message, true); }); return; }
+    if (a === 'reopen') { if (!window.confirm('Reopen this certificate? Both signatures are cleared and it must be signed again.')) { return; } cpost({action: 'reopen', job_id: cur}).then(function (j) { paintCert(j); csay('Reopened as a draft.'); }).catch(function (e) { csay(e.message, true); }); return; }
+    if (a === 'sign') {
+      if (!$('cf-oname').value.trim()) { csay('Enter the officer\'s name first.', true); return; }
+      cpost(certForm()).then(function () { $('s-msg').textContent = ''; $('s-dlg').showModal(); return (window.ApSignPad ? Promise.resolve() : loadScript('assets/js/allpest/signpad.js?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/signpad.js'); ?>')); })
+        .then(function () { pad = window.ApSignPad($('s-pad')); }).catch(function (e) { $('s-dlg').close(); csay(e.message, true); });
+    }
+  });
+  $('s-clear').onclick = function () { if (pad) { pad.clear(); } };
+  $('s-cancel').onclick = function () { $('s-dlg').close(); };
+  $('s-ok').onclick = function () {
+    var png = pad ? pad.toPng() : null; if (!png) { $('s-msg').textContent = 'Please sign in the box first.'; $('s-msg').style.color = '#b91c1c'; return; }
+    $('s-ok').disabled = true;
+    cpost({action: 'sign', job_id: cur, officer_name: $('cf-oname').value, officer_designation: $('cf-odes').value, signature: png}).then(function (j) { $('s-dlg').close(); paintCert(j); csay('Certificate issued. It will be attached to the invoice email.'); load(); })
+      .catch(function (e) { $('s-msg').textContent = e.message; $('s-msg').style.color = '#b91c1c'; }).then(function () { $('s-ok').disabled = false; });
+  };
   $('j-list').addEventListener('change', function (ev) {
     var id = ev.target.getAttribute && ev.target.getAttribute('data-photos'); if (!id || !ev.target.files.length) { return; }
     attachPhotos(id, ev.target.files).then(function (r) { say('Photos saved as one PDF (' + r.pages + ' page(s)).'); load(); }).catch(function (e) { say(e.message, true); });
   });
   $('j-list').addEventListener('click', function (ev) {
     var t = ev.target, ed = t.getAttribute && t.getAttribute('data-edit');
+    var ce = t.getAttribute && t.getAttribute('data-cert'); if (ce) { openCert(ce); return; }
     if (ed) { var job = rows.filter(function (r) { return r.id === ed; })[0]; if (job) { openForm(job); } return; }
     var rm = t.getAttribute && t.getAttribute('data-rmphotos');
     if (rm) {

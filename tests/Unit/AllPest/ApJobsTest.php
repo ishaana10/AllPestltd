@@ -4,7 +4,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApInvoices', 'ApUploads', 'ApJobs'] as $c) {
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApInvoices', 'ApUploads', 'ApJobs', 'ApJobCert'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 
@@ -457,5 +457,36 @@ final class ApJobsTest extends TestCase
         $j = $this->job();
         $r = ApJobs::complete($j['job_id'], 'u-tech');
         $this->assertSame(0.0, (float)$this->db->fetchOne('SELECT unit_price FROM ap_invoice_lines WHERE invoice_id = ?', [$r['invoice_id']])['unit_price']);
+    }
+
+    public function testCompletingAFoggingJobMakesItsDraftCertificateButSprayingDoesNot(): void
+    {
+        $f = $this->job(['service' => 'fogging']);
+        ApJobs::complete($f['job_id'], 'u-tech');
+        $c = $this->db->fetchOne('SELECT * FROM ap_job_certs WHERE job_id = ?', [$f['job_id']]);
+        $this->assertSame('draft', $c['status']);
+        $this->assertSame('Hotel Lagoon', $c['agent']);
+        $s = $this->job();
+        ApJobs::complete($s['job_id'], 'u-tech');
+        $this->assertSame(1, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_job_certs')['n']);
+    }
+
+    public function testTheSignedCertificateTravelsWithTheInvoiceEmail(): void
+    {
+        $dir = sys_get_temp_dir() . '/ap_cm_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        ApSettings::set('invoice.mode', 'auto');
+        ApSettings::set('invoice.auto_email', 'generated');
+        $im = imagecreatetruecolor(200, 80); imagesavealpha($im, true); imagealphablending($im, false); imagefill($im, 0, 0, imagecolorallocatealpha($im, 0, 0, 0, 127));
+        imagesetthickness($im, 4); imageline($im, 10, 10, 190, 70, imagecolorallocate($im, 0, 0, 0));
+        ob_start(); imagepng($im); $png = (string)ob_get_clean();
+        $this->db->update('ap_technicians', ['signature_file_id' => ApUploads::storePng($png, 'signature', 'u-tech', 't')['file_id']], 'id = ?', [$this->tech]);
+        $f = $this->job(['service' => 'fogging']);
+        ApJobCert::sign($f['job_id'], 'Laisiana', 'Biosecurity Officer', 'data:image/png;base64,' . base64_encode($png), 'u-tech');
+        ApJobs::complete($f['job_id'], 'u-tech');
+        $this->assertCount(1, $this->sent);
+        $this->assertCount(2, $this->sent[0]['att'], 'invoice plus certificate');
+        $this->assertStringStartsWith('certificate-', $this->sent[0]['att'][1]['filename']);
+        $this->assertStringStartsWith('%PDF', $this->sent[0]['att'][1]['data']);
     }
 }
