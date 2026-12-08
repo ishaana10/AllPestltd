@@ -139,4 +139,14 @@ final class ApScreensTest extends TestCase
         $b = (string)file_get_contents($this->root . '/modules/allpest_board/allpest_board.php');
         $this->assertStringContainsString("job_type = \\'fumigation\\'", $b);
     }
+
+    public function testInvoicesHaveBadgesFiltersPagingAndAModal(): void
+    {
+        $v = (string)file_get_contents($this->root . '/modules/allpest_invoices/allpest_invoices.php');
+        $this->assertStringContainsString('<dialog id="inv">', $v, 'view and edit open in a modal');
+        $this->assertStringContainsString('showModal()', $v);
+        foreach (['ap-badge mail', 'ap-badge none', 'ap-badge err', "'notemailed'", "'emailed'", "'posted'", 'id="psize"', 'data-p=', 'data-open='] as $needle) { $this->assertStringContainsString($needle, $v, $needle); }
+        $this->assertStringContainsString("'Edit' : 'View'", $v, 'Edit for a draft, View otherwise');
+        $this->assertStringContainsString('LIMIT 1000', (string)file_get_contents($this->root . '/api/allpest/invoices.php'));
+    }
 }
