@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Certificate of treatment for a fogging job (the job's technician or an administrator).
  * GET ?job_id=          -> {cert, has_tech_signature, officers, is_admin}      (creates the draft, numbered, the first time)
  * GET ?job_id=&pdf=1[&download=1] -> the certificate PDF, built in memory from the saved data and the branding in Settings
- * POST action = save (job_id + details) | sign (job_id, officer_name, officer_designation, signature = PNG data URL) | reopen (job_id, administrator only)
+ * POST action = save (job_id + details) | sign (job_id, officer_name, officer_designation, signature = PNG data URL, tech_signature = PNG data URL, only when the technician has none stored: it is kept on their profile) | reopen (job_id, administrator only)
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
@@ -39,7 +39,7 @@ try {
     $jobId = (string)($in['job_id'] ?? '');
     switch ((string)($in['action'] ?? '')) {
         case 'save': ApJobCert::save($jobId, $in, $user); break;
-        case 'sign': ApJobCert::sign($jobId, (string)($in['officer_name'] ?? ''), (string)($in['officer_designation'] ?? ''), (string)($in['signature'] ?? ''), $user); break;
+        case 'sign': ApJobCert::sign($jobId, (string)($in['officer_name'] ?? ''), (string)($in['officer_designation'] ?? ''), (string)($in['signature'] ?? ''), $user, isset($in['tech_signature']) ? (string)$in['tech_signature'] : null); break;
         case 'reopen': ApJobCert::reopen($jobId, $user); break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']); exit;
     }

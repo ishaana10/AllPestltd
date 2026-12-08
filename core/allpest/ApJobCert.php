@@ -18,7 +18,7 @@ require_once __DIR__ . '/ApJobs.php';
  */
 final class ApJobCert
 {
-    private const TEXT = ['agent' => 200, 'origin' => 100, 'destination' => 100, 'vessel' => 200, 'description' => 300, 'areas' => 1500, 'place' => 300, 'duration' => 60, 'method' => 60, 'chemical' => 150, 'dose' => 80, 'technician_names' => 300];
+    private const TEXT = ['agent' => 200, 'origin' => 100, 'destination' => 100, 'vessel' => 200, 'description' => 300, 'areas' => 1500, 'place' => 300, 'duration' => 60, 'method' => 60, 'chemical' => 150, 'dose' => 80, 'technician_names' => 300, 'officer_name' => 150, 'officer_designation' => 150];
 
     /** The certificate for a fogging job, created (prefilled, numbered) the first time. @return array<string,mixed> */
     public static function ensure(string $jobId, string $userId): array
@@ -33,7 +33,9 @@ final class ApJobCert
         $now = gmdate('Y-m-d H:i:s');
         $db->beginTransaction();
         try {
-            $n = max(1, (int)ApSettings::get('jobcert.next', '1'));
+            $top = 0;   // never reuse a number: continue after the highest one already issued, even if the setting was left behind
+            foreach ($db->fetchAll('SELECT cert_no FROM ap_job_certs') as $x) { if (preg_match('/(\d+)$/', (string)$x['cert_no'], $m)) { $top = max($top, (int)$m[1]); } }
+            $n = max(1, (int)ApSettings::get('jobcert.next', '1'), $top + 1);
             $no = (string)ApSettings::get('jobcert.prefix', 'C:') . str_pad((string)$n, 3, '0', STR_PAD_LEFT);
             ApSettings::set('jobcert.next', (string)($n + 1));
             $db->insert('ap_job_certs', ['id' => ApId::uuid(), 'job_id' => $jobId, 'cert_no' => $no, 'status' => 'draft', 'agent' => (string)($req['customer_name'] ?? ''), 'place' => (string)($req['site_address'] ?? ''),
@@ -62,21 +64,30 @@ final class ApJobCert
     }
 
     /** The officer's signature, drawn on the pad, issues the certificate. @return array<string,mixed> */
-    public static function sign(string $jobId, string $officerName, string $designation, string $pngDataUrl, string $userId): array
+    public static function sign(string $jobId, string $officerName, string $designation, string $pngDataUrl, string $userId, ?string $techPngDataUrl = null): array
     {
         $c = self::open($jobId, $userId);
         $db = ApDb::get();
         $job = $db->fetchOne('SELECT technician_id FROM ap_jobs WHERE id = ?', [$jobId]);
-        $tech = $job && $job['technician_id'] ? $db->fetchOne('SELECT signature_file_id FROM ap_technicians WHERE id = ?', [$job['technician_id']]) : null;
-        if (!$tech || empty($tech['signature_file_id'])) { throw new InvalidArgumentException('The technician has no signature saved. Add it to the technician profile first.'); }
+        $tech = $job && $job['technician_id'] ? $db->fetchOne('SELECT id, user_id, signature_file_id FROM ap_technicians WHERE id = ?', [$job['technician_id']]) : null;
+        $techSig = $tech ? (string)($tech['signature_file_id'] ?? '') : '';
+        $techPng = null;
+        if ($techSig === '') {
+            // No stored signature yet: the technician draws it once, here, and it is kept on their profile for every later certificate.
+            if (!$tech || $techPngDataUrl === null || trim($techPngDataUrl) === '') { throw new InvalidArgumentException('The technician has no signature saved. They can draw it here once and it is kept on their profile.'); }
+            if ((string)$tech['user_id'] === '' || (string)$tech['user_id'] !== $userId) { throw new InvalidArgumentException('Only the technician can draw their own signature. Ask them to sign in, or add it to their profile.'); }
+            try { $techPng = ApSigning::checkedPng($techPngDataUrl); } catch (ApSigningRefused $e) { throw new InvalidArgumentException('Technician signature: ' . $e->getMessage()); }
+        }
         $name = mb_substr(trim($officerName), 0, 150);
         $des = mb_substr(trim($designation), 0, 150);
         if ($name === '') { throw new InvalidArgumentException('Enter the officer\'s name.'); }
         if ($des === '') { throw new InvalidArgumentException('Enter the officer\'s designation.'); }
         try { $png = ApSigning::checkedPng($pngDataUrl); } catch (ApSigningRefused $e) { throw new InvalidArgumentException($e->getMessage()); }
-        $file = ApUploads::storePng($png, 'signature', $userId, mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? 'cli'), 0, 255));
+        $dev = mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? 'cli'), 0, 255);
+        if ($techPng !== null) { $techSig = ApUploads::storePng($techPng, 'signature', $userId, $dev)['file_id']; $db->update('ap_technicians', ['signature_file_id' => $techSig], 'id = ?', [$tech['id']]); }
+        $file = ApUploads::storePng($png, 'signature', $userId, $dev);
         $now = gmdate('Y-m-d H:i:s');
-        $db->update('ap_job_certs', ['status' => 'issued', 'tech_signature_file_id' => $tech['signature_file_id'], 'officer_name' => $name, 'officer_designation' => $des, 'officer_signature_file_id' => $file['file_id'],
+        $db->update('ap_job_certs', ['status' => 'issued', 'tech_signature_file_id' => $techSig, 'officer_name' => $name, 'officer_designation' => $des, 'officer_signature_file_id' => $file['file_id'],
             'officer_signed_at' => $now, 'issued_at' => $now, 'updated_at' => $now], "id = ? AND status = 'draft'", [$c['id']]);
         ApAudit::request('jobcert.issued', (string)ApJobs::mine($jobId, $userId)['request_id'], ['cert' => $c['cert_no'], 'officer' => $name, 'by' => $userId]);
         return $db->fetchOne('SELECT * FROM ap_job_certs WHERE id = ?', [$c['id']]);

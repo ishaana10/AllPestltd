@@ -160,7 +160,8 @@ final class ApScreensTest extends TestCase
     public function testFoggingJobsHaveACertificateWithAPopupSignaturePad(): void
     {
         $j = (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php');
-        foreach (['<dialog id="c-dlg">', '<dialog id="s-dlg">', 'id="s-pad"', 'ApSignPad', 'data-cert=', "r.service === 'fogging'", 'api/allpest/job_cert.php', "action: 'sign'", 'stored signature'] as $n) { $this->assertStringContainsString($n, $j, $n); }
+        foreach (['<dialog id="c-dlg">', '<dialog id="s-dlg">', 'id="s-pad"', 'ApSignPad', 'data-cert=', "r.service === 'fogging'", 'api/allpest/job_cert.php', "action: 'sign'", 'stored signature', 'id="s-pad2"', 'tech_signature', 'o.officer_name'] as $n) { $this->assertStringContainsString($n, $j, $n); }
+        $this->assertStringNotContainsString("j.has_tech_signature ? '' : ' disabled'", $j, 'the sign button is never disabled; the technician can draw once');
         $api = (string)file_get_contents($this->root . '/api/allpest/job_cert.php');
         foreach (['ApJobCert::sign', 'ApJobCert::save', 'ApJobCert::reopen', 'ApJobCert::pdf', 'ApAccess::'] as $n) { $this->assertStringContainsString($n, $api, $n); }
         $r = (string)file_get_contents($this->root . '/core/allpest/ApJobCertRenderer.php');
