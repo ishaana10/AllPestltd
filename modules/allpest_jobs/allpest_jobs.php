@@ -153,7 +153,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
       if (r.status === 'requested') { act += '<button type="button" class="ap-btn" data-edit="' + esc(r.id) + '">Review</button> '; }
       if (r.status === 'open') { act += '<button type="button" class="ap-btn alt" data-edit="' + esc(r.id) + '">Edit</button> <button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button> '; }
       act += extraLinks(r);
-      if (r.service === 'fogging' && (r.status === 'open' || r.status === 'completed')) { act += '<button type="button" class="ap-btn' + (r.cert_status === 'issued' ? ' alt' : '') + '" data-cert="' + esc(r.id) + '">' + (r.cert_status === 'issued' ? 'Certificate ' + esc(r.cert_no) : 'Certificate') + '</button> '; }
+      if (r.status === 'open' || r.status === 'completed') { act += '<button type="button" class="ap-btn' + (r.cert_status === 'issued' ? ' alt' : '') + '" data-cert="' + esc(r.id) + '">' + (r.cert_status === 'issued' ? 'Certificate ' + esc(r.cert_no) : 'Certificate') + '</button> '; }
       if (r.status !== 'requested' && r.status !== 'cancelled') {
         act += (r.photos_pdf_file_id ? '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(r.photos_pdf_file_id) + '">Photos PDF</a> <button type="button" class="ap-btn alt" data-rmphotos="' + esc(r.id) + '">Delete photos</button> ' : '') +
           '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ';
@@ -245,7 +245,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   ['j-name', 'j-email', 'j-tin'].forEach(function (id) { $(id).addEventListener('input', function () { picked = 0; }); });
 
 
-  /* ---- certificate of treatment (fogging) ---- */
+  /* ---- certificate of treatment (spraying, misting and fogging) ---- */
   var cur = null, cert = null, pad = null, pad2 = null, hasTech = true;
   var CF = [['agent', 'Agent', 'wide'], ['origin', 'Country of origin'], ['destination', 'Country of destination'], ['vessel', 'Vessel', 'wide'], ['description', 'Description'], ['place', 'Place of treatment'],
     ['areas', 'Areas covered (one per line)', 'wide', 'area'], ['duration', 'Duration (e.g. 6 hours)'], ['method', 'Method of treatment'], ['treated_at', 'Date and time of treatment', '', 'dt'], ['cleared_at', 'Clearance date and time', '', 'dt'],

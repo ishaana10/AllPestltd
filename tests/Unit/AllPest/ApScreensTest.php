@@ -157,15 +157,18 @@ final class ApScreensTest extends TestCase
         $this->assertStringNotContainsString('panel.hidden', $b, 'the panel is a modal now');
     }
 
-    public function testFoggingJobsHaveACertificateWithAPopupSignaturePad(): void
+    public function testServiceJobsHaveACertificateWithAPopupSignaturePad(): void
     {
         $j = (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php');
-        foreach (['<dialog id="c-dlg">', '<dialog id="s-dlg">', 'id="s-pad"', 'ApSignPad', 'data-cert=', "r.service === 'fogging'", 'api/allpest/job_cert.php', "action: 'sign'", 'stored signature', 'id="s-pad2"', 'tech_signature', 'o.officer_name'] as $n) { $this->assertStringContainsString($n, $j, $n); }
+        foreach (['<dialog id="c-dlg">', '<dialog id="s-dlg">', 'id="s-pad"', 'ApSignPad', 'data-cert=', 'api/allpest/job_cert.php', "action: 'sign'", 'stored signature', 'id="s-pad2"', 'tech_signature', 'o.officer_name'] as $n) { $this->assertStringContainsString($n, $j, $n); }
         $this->assertStringNotContainsString("j.has_tech_signature ? '' : ' disabled'", $j, 'the sign button is never disabled; the technician can draw once');
         $api = (string)file_get_contents($this->root . '/api/allpest/job_cert.php');
         foreach (['ApJobCert::sign', 'ApJobCert::save', 'ApJobCert::reopen', 'ApJobCert::pdf', 'ApAccess::'] as $n) { $this->assertStringContainsString($n, $api, $n); }
         $r = (string)file_get_contents($this->root . '/core/allpest/ApJobCertRenderer.php');
         $this->assertStringContainsString('ApBranding', $r, 'logo and details come from Settings');
+        $this->assertStringContainsString('write2DBarcode', $r, 'a QR code for verification');
+        $this->assertStringContainsString('ApJobCert::publicStatus', (string)file_get_contents($this->root . '/api/allpest/verify_public.php'));
+        $this->assertStringNotContainsString("service === 'fogging'", $j, 'every service has a certificate');
         $this->assertStringContainsString("'jobcert.next'", (string)file_get_contents($this->root . '/api/allpest/settings.php'));
         $this->assertStringContainsString('jobcert.next', (string)file_get_contents($this->root . '/modules/allpest_settings/allpest_settings.php'));
     }

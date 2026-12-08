@@ -87,7 +87,7 @@ final class ApSchema
             // The certificate of treatment a fogging job produces (one per job). The technician signature is the one stored on their profile; the officer draws theirs on a pad.
             'job_certs' => [$id . ', job_id CHAR(36) NOT NULL, cert_no VARCHAR(20) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT \'draft\', agent VARCHAR(200) NULL, origin VARCHAR(100) NULL, destination VARCHAR(100) NULL, vessel VARCHAR(200) NULL, '
                 . 'description VARCHAR(300) NULL, areas TEXT NULL, place VARCHAR(300) NULL, duration VARCHAR(60) NULL, treated_at DATETIME NULL, cleared_at DATETIME NULL, method VARCHAR(60) NULL, chemical VARCHAR(150) NULL, dose VARCHAR(80) NULL, '
-                . 'technician_names VARCHAR(300) NULL, tech_signature_file_id CHAR(36) NULL, officer_name VARCHAR(150) NULL, officer_designation VARCHAR(150) NULL, officer_signature_file_id CHAR(36) NULL, officer_signed_at DATETIME NULL, issued_at DATETIME NULL, '
+                . 'technician_names VARCHAR(300) NULL, tech_signature_file_id CHAR(36) NULL, officer_name VARCHAR(150) NULL, officer_designation VARCHAR(150) NULL, officer_signature_file_id CHAR(36) NULL, officer_signed_at DATETIME NULL, issued_at DATETIME NULL, content_sha256 CHAR(64) NULL, '
                 . $created . ', ' . $updated, ['job_id']],
             'settings' => ['setting_key VARCHAR(100) NOT NULL PRIMARY KEY, setting_value TEXT NULL, ' . $updated, []],
             'files' => [$id . ', purpose VARCHAR(40) NOT NULL, original_name VARCHAR(255) NULL, stored_name VARCHAR(255) NULL, mime VARCHAR(100) NULL, '

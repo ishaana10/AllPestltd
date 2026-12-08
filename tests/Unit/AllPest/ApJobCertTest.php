@@ -74,10 +74,12 @@ final class ApJobCertTest extends TestCase
         $this->assertSame('73', ApSettings::get('jobcert.next'));
     }
 
-    public function testOnlyFoggingJobsGetACertificateAndOnlyTheirTechnicianOrAnAdmin(): void
+    public function testSprayingAndMistingJobsGetCertificatesTooAndOnlyTheirTechnicianOrAnAdmin(): void
     {
-        $spray = ApJobs::create(['service' => 'spraying', 'customer_name' => 'X', 'customer_email' => 'x@x.fj', 'site_address' => 'Nadi', 'qty' => '1', 'unit' => 'visit'], 'u-tech')['job_id'];
-        try { ApJobCert::ensure($spray, 'u-tech'); $this->fail('spraying has no certificate'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('fogging', $e->getMessage()); }
+        foreach (['spraying' => 'Spraying', 'misting' => 'Misting'] as $svc => $label) {
+            $j = $this->fog('u-tech', ['service' => $svc]);
+            $this->assertSame($label, ApJobCert::ensure($j, 'u-tech')['method']);
+        }
         $job = $this->fog();
         try { ApJobCert::ensure($job, 'u-other'); $this->fail('not their job'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('not your job', $e->getMessage()); }
         $this->assertSame('draft', ApJobCert::ensure($job, 'admin')['status']);
@@ -193,5 +195,37 @@ final class ApJobCertTest extends TestCase
     {
         $job = $this->fog();
         try { ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'admin', $this->png()); $this->fail('only the technician draws their own'); } catch (InvalidArgumentException $e) { $this->assertStringContainsString('technician', strtolower($e->getMessage())); }
+    }
+
+    public function testADraftWithAnOldStyleNumberIsRenumberedButAnIssuedOneIsNot(): void
+    {
+        $job = $this->fog();
+        $this->db->insert('ap_job_certs', ['id' => ApId::uuid(), 'job_id' => $job, 'cert_no' => 'C:001', 'status' => 'draft', 'created_at' => '2026-11-05 00:00:00']);
+        $this->assertSame('AP-FO-002', ApJobCert::ensure($job, 'u-tech')['cert_no'], 'continues after the old numbers, in the new format');
+        $this->storedSignature();
+        $other = $this->fog();
+        $this->db->insert('ap_job_certs', ['id' => ApId::uuid(), 'job_id' => $other, 'cert_no' => 'C:009', 'status' => 'issued', 'created_at' => '2026-11-05 00:00:00']);
+        $this->assertSame('C:009', ApJobCert::ensure($other, 'u-tech')['cert_no'], 'an issued certificate keeps its number');
+    }
+
+    public function testIssuingGivesAVerificationCodeThatTheQrPageChecks(): void
+    {
+        $job = $this->fog(); $this->storedSignature();
+        $draft = ApJobCert::ensure($job, 'u-tech');
+        $this->assertNull(ApJobCert::publicStatus($draft['cert_no'], str_repeat('a', 12))['found'] ? 'x' : null, 'a draft cannot be verified');
+        $c = ApJobCert::sign($job, 'Laisiana', 'Biosecurity Officer', $this->png(), 'u-tech');
+        $this->assertSame(64, strlen((string)$c['content_sha256']));
+        $h = substr((string)$c['content_sha256'], 0, 12);
+        $ok = ApJobCert::publicStatus($c['cert_no'], $h);
+        $this->assertTrue($ok['found']);
+        $this->assertSame('valid', $ok['status']);
+        $this->assertSame('Laisiana', $ok['officer']);
+        foreach (['agent', 'place', 'vessel', 'areas', 'customer_name'] as $secret) { $this->assertFalse(array_key_exists($secret, $ok), 'no customer details on the public page'); }
+        $this->assertFalse(ApJobCert::publicStatus($c['cert_no'], str_repeat('0', 12))['found'], 'a wrong code finds nothing');
+        $this->assertFalse(ApJobCert::publicStatus('AP-FO-999', $h)['found']);
+        $url = ApJobCert::verifyUrl($c);
+        $this->assertStringContainsString('verify_allpest_certificate.php?c=' . rawurlencode($c['cert_no']) . '&h=' . $h . '&t=job', $url);
+        ApJobCert::reopen($job, 'admin');
+        $this->assertFalse(ApJobCert::publicStatus($c['cert_no'], $h)['found'], 'a reopened certificate no longer verifies');
     }
 }
