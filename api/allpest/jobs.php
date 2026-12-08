@@ -2,8 +2,8 @@
 declare(strict_types=1);
 /**
  * Spraying / misting / fogging jobs. A technician sees and works their own jobs; an administrator sees all.
- * GET [?status=open|completed]   -> {data: jobs}
- * POST action = create | update (id) | complete (id: finishes the job and raises the invoice at once) | remove_photos (id: delete the photos so a new set can be uploaded) | photos (id, file_ids[]: site photos from upload.php, kept as one compressed PDF)
+ * GET [?status=requested|open|completed|cancelled]   -> {data: jobs}      GET ?options=1 -> {technicians, is_admin} for the add/edit form
+ * POST action = create | update (id) | complete (id: finishes the job and raises the invoice at once) | accept (id + job fields + technician_id: an administrator turns a customer's request into an open job) | decline (id) | remove_photos (id: delete the photos so a new set can be uploaded) | photos (id, file_ids[]: site photos from upload.php, kept as one compressed PDF)
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
@@ -18,6 +18,10 @@ $user = (string)($_SESSION['nu_user_id'] ?? '');
 $isAdmin = ApAccess::can($user, 'admin.jobs');
 if (!$isAdmin) { ApAccess::guard('job.manage'); }
 try {
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['options'])) {
+        echo json_encode(['technicians' => ApJobs::technicians($user), 'is_admin' => $isAdmin]);
+        exit;
+    }
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         echo json_encode(['data' => ApJobs::list($user, $isAdmin, (string)($_GET['status'] ?? ''))]);
         exit;
@@ -28,6 +32,8 @@ try {
     switch ($action) {
         case 'create': $r = ApJobs::create($in, $user); break;
         case 'update': ApJobs::update($id, $in, $user); $r = ['ok' => true]; break;
+        case 'accept': ApJobs::accept($id, $in, $user); $r = ['ok' => true]; break;
+        case 'decline': ApJobs::decline($id, $user); $r = ['ok' => true]; break;
         case 'complete': $r = ApJobs::complete($id, $user); break;
         case 'remove_photos': ApJobs::removePhotos($id, $user); $r = ['ok' => true]; break;
         case 'photos': $r = ApJobs::addPhotos($id, (array)($in['file_ids'] ?? []), $user, ApPhotoPdf::choose($in['per_page'] ?? '')); break;

@@ -11,6 +11,7 @@ require_once __DIR__ . '/ApSettings.php';
 require_once __DIR__ . '/ApErpxCatalog.php';
 require_once __DIR__ . '/ApRequests.php';
 require_once __DIR__ . '/ApInvoices.php';
+require_once __DIR__ . '/ApFijiTowns.php';
 
 /**
  * Spraying, misting and fogging. A technician makes the job themselves (no portal request needed), does the work and completes it;
@@ -77,6 +78,124 @@ final class ApJobs
         return ['invoice_id' => ApInvoices::raiseForJob((string)$job['request_id'])];
     }
 
+    /**
+     * A customer asks for spraying, misting or fogging on the public form. It lands as a 'requested' job with no technician (and no invoice) for the office to review:
+     * accept() turns it into an open job, decline() closes it. Photos and PDFs are kept as on the fumigation form.
+     * @param array<string,mixed> $input service, customer_*, site_address, site_town, requested_date, qty (optional estimate), unit, target_pests, notes, client_token, website (honeypot), erpx (portal link)
+     * @param array<int,array<string,mixed>> $photos $_FILES-style entries (pictures or PDFs), at most 10
+     * @return array{request_id:string,job_id:string,reference:string}
+     */
+    public static function submitPublic(array $input, array $photos, string $ip): array
+    {
+        $db = ApDb::get();
+        if (trim((string)($input['website'] ?? '')) !== '') { throw new ApIntakeRejected('Submission rejected.'); }
+        $portal = ApRequests::resolvePortal($input);
+        $token = trim((string)($input['client_token'] ?? ''));
+        if ($token !== '') {
+            $dup = $db->fetchOne('SELECT r.id, r.reference, j.id AS job_id FROM ap_requests r JOIN ap_jobs j ON j.request_id = r.id WHERE r.client_token = ?', [$token]);
+            if ($dup) { return ['request_id' => (string)$dup['id'], 'job_id' => (string)$dup['job_id'], 'reference' => (string)$dup['reference']]; }
+        }
+        $service = (string)($input['service'] ?? '');
+        if (!in_array($service, self::SERVICES, true)) { throw new ApIntakeRejected('Choose spraying, misting or fogging. For fumigation use the fumigation request form.'); }
+        $name = mb_substr(trim((string)($input['customer_name'] ?? '')), 0, 200);
+        $email = trim((string)($input['customer_email'] ?? ''));
+        $site = mb_substr(trim((string)($input['site_address'] ?? '')), 0, 500);
+        if ($name === '') { throw new ApIntakeRejected('Please enter your name or company.'); }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { throw new ApIntakeRejected('Please enter a valid email address.'); }
+        if ($site === '') { throw new ApIntakeRejected('Please enter the site where the work is to be done.'); }
+        $unit = (string)($input['unit'] ?? 'm2');
+        if ($unit === '') { $unit = 'm2'; }
+        if (!in_array($unit, self::UNITS, true)) { throw new ApIntakeRejected('The size is in m2, visits, 20ft containers or 40ft containers.'); }
+        $qtyRaw = trim((string)($input['qty'] ?? ''));
+        if ($qtyRaw !== '') {
+            if (!is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000) { throw new ApIntakeRejected('The size must be a number above 0, or leave it blank if you are not sure.'); }
+            if (in_array($unit, ['20ft', '40ft'], true) && (float)$qtyRaw != floor((float)$qtyRaw)) { throw new ApIntakeRejected('Enter a whole number of containers.'); }
+        }
+        $dateRaw = trim((string)($input['requested_date'] ?? ''));
+        if ($dateRaw !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateRaw) || !checkdate((int)substr($dateRaw, 5, 2), (int)substr($dateRaw, 8, 2), (int)substr($dateRaw, 0, 4)))) { throw new ApIntakeRejected('Enter the preferred date, or leave it blank.'); }
+        $photos = array_values(array_filter($photos, fn ($f): bool => is_array($f) && (int)($f['error'] ?? 4) !== UPLOAD_ERR_NO_FILE));
+        if (count($photos) > ApRequests::MAX_PHOTOS) { throw new ApIntakeRejected('At most ' . ApRequests::MAX_PHOTOS . ' photos or PDFs per request.'); }
+
+        if ($portal !== null) { ApRequests::throttlePortal($portal['tid'], $portal['pid']); } else { ApRequests::throttle($ip, $email); }
+
+        $t = static fn (string $k, int $n): ?string => ($v = mb_substr(trim((string)($input[$k] ?? '')), 0, $n)) === '' ? null : $v;
+        $now = gmdate('Y-m-d H:i:s');
+        $requestId = ApId::uuid(); $jobId = ApId::uuid();
+        $reference = ApRequests::nextReference();
+        $stored = [];
+        $db->beginTransaction();
+        try {
+            $db->insert('ap_requests', ['id' => $requestId, 'reference' => $reference, 'job_type' => $service, 'status' => 'new', 'customer_name' => $name, 'customer_email' => $email,
+                'customer_phone' => $t('customer_phone', 50), 'customer_tin' => $t('customer_tin', 50), 'customer_address' => $t('customer_address', 500), 'site_address' => $site,
+                'site_town' => ApFijiTowns::clean((string)($input['site_town'] ?? '')), 'erpx_party_id' => $portal['pid'] ?? null, 'erpx_tenant_id' => $portal['tid'] ?? null,
+                'requested_date' => $dateRaw !== '' ? $dateRaw : null, 'client_token' => $token !== '' ? mb_substr($token, 0, 64) : null, 'ip' => mb_substr($ip, 0, 45), 'created_at' => $now, 'updated_at' => $now]);
+            $db->insert('ap_jobs', ['id' => $jobId, 'request_id' => $requestId, 'job_no' => $reference, 'service' => $service, 'status' => 'requested', 'technician_id' => null, 'job_date' => $dateRaw !== '' ? $dateRaw : gmdate('Y-m-d'),
+                'qty' => $qtyRaw !== '' ? number_format((float)$qtyRaw, 2, '.', '') : '1.00', 'unit' => $unit, 'customer_qty' => $qtyRaw !== '' ? $qtyRaw . ' ' . $unit : '',
+                'target_pests' => $t('target_pests', 300), 'notes' => $t('notes', 2000), 'created_by' => 'public', 'created_at' => $now, 'updated_at' => $now]);
+            if ($photos) {
+                $all = ApRequests::storeIntakePhotos($photos, $reference, $ip, $stored);
+                $db->update('ap_requests', ['photos_pdf_file_id' => $all[0], 'extra_pdf_ids' => count($all) > 1 ? json_encode(array_slice($all, 1)) : null], 'id = ?', [$requestId]);
+            }
+            $db->commit();
+        } catch (Throwable $e) {
+            ApRequests::discardStored($stored);
+            $db->rollBack();
+            throw $e;
+        }
+        ApAudit::request('request.received', $requestId, ['reference' => $reference, 'service' => $service]);
+        $h = fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $staff = ApSettings::get('staff_email');
+        if ($staff) {
+            ApRequests::sendMail($staff, "New $service request $reference", '<p>New request <b>' . $h($reference) . '</b> for ' . $h($service) . ' from ' . $h($name) . ' (' . $h($email) . ').</p><p>Site: ' . $h($site) . '.</p><p>Open it under Pest control jobs to accept or decline.</p>');
+        }
+        ApRequests::sendMail($email, "We received your $service request $reference", '<p>Thank you, ' . $h($name) . '. We received your request <b>' . $h($reference) . '</b> for ' . $h($service) . '. Our team will contact you to confirm the date and the price.</p>');
+        return ['request_id' => $requestId, 'job_id' => $jobId, 'reference' => $reference];
+    }
+
+    /**
+     * The office accepts a customer's request: the details are confirmed (the quantity is required), a technician is chosen and it becomes an open job.
+     * @param array<string,mixed> $in the job fields (as for update) and technician_id
+     */
+    public static function accept(string $jobId, array $in, string $userId): void
+    {
+        $db = ApDb::get();
+        if (!ApAccess::can($userId, 'admin.jobs')) { throw new InvalidArgumentException('Only an administrator can accept a customer request.'); }
+        $job = $db->fetchOne('SELECT * FROM ap_jobs WHERE id = ?', [$jobId]);
+        if (!$job) { throw new InvalidArgumentException('Unknown job.'); }
+        if ($job['status'] !== 'requested') { throw new InvalidArgumentException('This job is not waiting for review.'); }
+        $f = self::clean($in + self::existing($job), false);
+        $tid = (string)($in['technician_id'] ?? '');
+        if ($tid === '' || !$db->fetchOne("SELECT id FROM ap_technicians WHERE id = ? AND status = 'active'", [$tid])) { throw new InvalidArgumentException('Choose the technician for this job.'); }
+        $now = gmdate('Y-m-d H:i:s');
+        $site = $f['site_address'];
+        if ($db->update('ap_jobs', array_diff_key($f, ['site_address' => 1]) + ['status' => 'open', 'technician_id' => $tid, 'updated_at' => $now], "id = ? AND status = 'requested'", [$jobId]) !== 1) {
+            throw new InvalidArgumentException('This job is not waiting for review.');
+        }
+        $db->update('ap_requests', ['site_address' => $site, 'job_type' => $f['service'], 'status' => 'in_progress', 'updated_at' => $now], 'id = ?', [$job['request_id']]);
+        ApAudit::request('job.accepted', (string)$job['request_id'], ['by' => $userId, 'technician' => $tid]);
+    }
+
+    /** The office turns a customer's request down. */
+    public static function decline(string $jobId, string $userId): void
+    {
+        $db = ApDb::get();
+        if (!ApAccess::can($userId, 'admin.jobs')) { throw new InvalidArgumentException('Only an administrator can decline a customer request.'); }
+        $job = $db->fetchOne('SELECT * FROM ap_jobs WHERE id = ?', [$jobId]);
+        if (!$job) { throw new InvalidArgumentException('Unknown job.'); }
+        $now = gmdate('Y-m-d H:i:s');
+        if ($db->update('ap_jobs', ['status' => 'cancelled', 'updated_at' => $now], "id = ? AND status = 'requested'", [$jobId]) !== 1) { throw new InvalidArgumentException('This job is not waiting for review.'); }
+        $db->update('ap_requests', ['status' => 'cancelled', 'updated_at' => $now], 'id = ?', [$job['request_id']]);
+        ApAudit::request('job.declined', (string)$job['request_id'], ['by' => $userId]);
+    }
+
+    /** Technicians the user may give a job to: an administrator any active one, a technician only themselves. @return array<int,array{id:string,full_name:string}> */
+    public static function technicians(string $userId): array
+    {
+        $db = ApDb::get();
+        if (ApAccess::can($userId, 'admin.jobs')) { return $db->fetchAll("SELECT id, full_name FROM ap_technicians WHERE status = 'active' ORDER BY full_name"); }
+        return $db->fetchAll("SELECT id, full_name FROM ap_technicians WHERE user_id = ? AND status = 'active'", [$userId]);
+    }
+
     /** @return array<int,array<string,mixed>> newest first; a technician gets their own jobs, an admin all of them. */
     public static function list(string $userId, bool $isAdmin, string $status = ''): array
     {
@@ -87,8 +206,8 @@ final class ApJobs
             if (!$t) { return []; }
             $w .= ' AND j.technician_id = ?'; $args[] = $t['id'];
         }
-        if (in_array($status, ['open', 'completed'], true)) { $w .= ' AND j.status = ?'; $args[] = $status; }
-        return $db->fetchAll("SELECT j.*, r.customer_name, r.customer_email, r.site_address, r.erpx_party_id, t.full_name AS technician,
+        if (in_array($status, ['requested', 'open', 'completed', 'cancelled'], true)) { $w .= ' AND j.status = ?'; $args[] = $status; }
+        return $db->fetchAll("SELECT j.*, r.customer_name, r.customer_email, r.customer_phone, r.customer_tin, r.customer_address, r.site_address, r.site_town, r.erpx_party_id, r.photos_pdf_file_id AS request_photos_file_id, r.extra_pdf_ids, t.full_name AS technician,
             (SELECT i.id FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_id, (SELECT i.status FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_status,
             (SELECT i.invoice_no FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_no
             FROM ap_jobs j JOIN ap_requests r ON r.id = j.request_id LEFT JOIN ap_technicians t ON t.id = j.technician_id WHERE $w ORDER BY j.created_at DESC LIMIT 500", $args);

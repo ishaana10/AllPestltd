@@ -111,4 +111,32 @@ final class ApScreensTest extends TestCase
         $s = (string)file_get_contents($this->root . '/assets/js/allpest/signpad.js');
         $this->assertStringContainsString('return ink < 40 ? null', $s);
     }
+
+    public function testJobsIsAListWithAnAddButtonAndAForm(): void
+    {
+        $j = (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php');
+        $this->assertStringContainsString('id="j-add"', $j, 'an Add button');
+        $this->assertStringContainsString('<dialog id="j-dlg">', $j, 'the form opens in a dialog');
+        $this->assertStringContainsString('showModal()', $j);
+        $this->assertLessThan(strpos($j, '<dialog'), strpos($j, 'id="j-list"'), 'the list comes before the form');
+        foreach (['requested', 'open', 'completed', 'cancelled'] as $st) { $this->assertStringContainsString("['$st'", $j, "filter for $st"); }
+        foreach (["action: 'accept'", "action: 'decline'", "action: 'update'", "options=1"] as $needle) { $this->assertStringContainsString($needle, $j); }
+    }
+
+    public function testPublicServicePageIsLinkedBothWaysAndSendsToItsEndpoint(): void
+    {
+        $svc = (string)file_get_contents($this->root . '/public_allpest_service.php');
+        $this->assertMatchesRegularExpression('#<script nonce="[^"]+" src="assets/js/allpest/upload\.js#', $svc);
+        $this->assertStringContainsString("api/allpest/service_public.php", $svc);
+        foreach (['spraying', 'misting', 'fogging'] as $x) { $this->assertStringContainsString('value="' . $x . '"', $svc); }
+        $this->assertStringContainsString('public_allpest_request.php', $svc);
+        $this->assertStringContainsString('public_allpest_service.php', (string)file_get_contents($this->root . '/public_allpest_request.php'));
+        $this->assertStringNotContainsString('$_POST', $svc);
+    }
+
+    public function testBoardShowsFumigationRequestsOnly(): void
+    {
+        $b = (string)file_get_contents($this->root . '/modules/allpest_board/allpest_board.php');
+        $this->assertStringContainsString("job_type = \\'fumigation\\'", $b);
+    }
 }

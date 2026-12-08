@@ -2,6 +2,7 @@
 declare(strict_types=1);
 /**
  * Request status board, loaded inline in the StudioX shell (sidebar: All Pest > Request Board). One column per status.
+ * Fumigation requests only: spraying, misting and fogging requests are reviewed under Pest control jobs.
  * Clicking a card opens a panel with the request's containers and the next step: Confirm (new), then Create treatment
  * (confirmed or scheduled), which goes through the engine so the steps and the audit trail stay in order.
  */
@@ -18,7 +19,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.requests')) {
     exit('<div style="padding:24px">Access denied.</div>');
 }
 $cols = ['new' => 'New', 'confirmed' => 'Confirmed', 'scheduled' => 'Scheduled', 'in_progress' => 'In progress', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
-$rows = $db->fetchAll('SELECT id, reference, customer_name, status, requested_date FROM ap_requests ORDER BY created_at DESC LIMIT 500');
+$rows = $db->fetchAll('SELECT id, reference, customer_name, status, requested_date FROM ap_requests WHERE job_type = \'fumigation\' ORDER BY created_at DESC LIMIT 500');
 $by = array_fill_keys(array_keys($cols), []);
 foreach ($rows as $r) { $by[isset($by[$r['status']]) ? $r['status'] : 'new'][] = $r; }
 $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');

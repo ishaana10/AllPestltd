@@ -19,7 +19,7 @@ final class ApSchema
         }
         // Columns added after the first release (installs made before then do not have them).
         foreach ([
-            'jobs' => ['photo_ids' => 'TEXT NULL', 'photos_pdf_file_id' => 'CHAR(36) NULL'],
+            'jobs' => ['photo_ids' => 'TEXT NULL', 'photos_pdf_file_id' => 'CHAR(36) NULL', 'customer_qty' => 'VARCHAR(40) NULL'],
             'requests' => ['photos_pdf_file_id' => 'CHAR(36) NULL', 'extra_pdf_ids' => 'TEXT NULL', 'container_list' => 'TEXT NULL', 'site_town' => 'VARCHAR(60) NULL', 'erpx_party_id' => 'INT NULL', 'erpx_tenant_id' => 'INT NULL'],
             'invoices' => ['sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
             'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL', 'container_size' => 'VARCHAR(10) NULL'],
@@ -83,7 +83,7 @@ final class ApSchema
             // One row per spraying / misting / fogging job a technician makes. It hangs off an ap_requests row (job_type = the service) so customers, invoices, emails and ERPX posting are shared with fumigation.
             'jobs' => [$id . ', request_id CHAR(36) NOT NULL, job_no VARCHAR(30) NOT NULL, service VARCHAR(20) NOT NULL, status VARCHAR(12) NOT NULL DEFAULT \'open\', technician_id CHAR(36) NULL, job_date DATE NOT NULL, '
                 . 'qty DECIMAL(10,2) NOT NULL DEFAULT 1, unit VARCHAR(10) NOT NULL DEFAULT \'m2\', target_pests VARCHAR(300) NULL, chemical VARCHAR(150) NULL, chemical_qty DECIMAL(10,3) NULL, chemical_unit VARCHAR(10) NULL, '
-                . 'dilution VARCHAR(60) NULL, notes TEXT NULL, created_by VARCHAR(64) NULL, completed_at DATETIME NULL, ' . $created . ', ' . $updated, ['request_id', 'technician_id']],
+                . 'dilution VARCHAR(60) NULL, notes TEXT NULL, customer_qty VARCHAR(40) NULL, created_by VARCHAR(64) NULL, completed_at DATETIME NULL, ' . $created . ', ' . $updated, ['request_id', 'technician_id']],
             'settings' => ['setting_key VARCHAR(100) NOT NULL PRIMARY KEY, setting_value TEXT NULL, ' . $updated, []],
             'files' => [$id . ', purpose VARCHAR(40) NOT NULL, original_name VARCHAR(255) NULL, stored_name VARCHAR(255) NULL, mime VARCHAR(100) NULL, '
                 . 'bytes INTEGER NOT NULL DEFAULT 0, sha256 CHAR(64) NULL, uploader VARCHAR(64) NULL, device VARCHAR(255) NULL, ' . $created, ['sha256']],

@@ -53,15 +53,7 @@ final class ApRequests
         if (trim((string)($input['website'] ?? '')) !== '') {
             throw new ApIntakeRejected('Submission rejected.');
         }
-        // A customer arriving from the NuvisERPX portal is vouched for by a signed link: their details come from it, not from the form.
-        $portal = null;
-        $erpxToken = trim((string)($input['erpx'] ?? ''));
-        if ($erpxToken !== '') {
-            $portal = ApPortalLink::verify($erpxToken, (string)ApSettings::get('erpx.portal_secret', ''), time());
-            if ($portal === null) { throw new ApIntakeRejected('Your sign-in link has expired. Please open the request form again from your customer portal.'); }
-            $input['customer_name'] = $portal['name']; $input['customer_email'] = $portal['email'];
-            foreach (['phone', 'tin', 'address'] as $k) { $input['customer_' . $k] = $portal[$k]; }
-        }
+        $portal = self::resolvePortal($input);
         $token = trim((string)($input['client_token'] ?? ''));
         if ($token !== '') {
             $dup = $db->fetchOne('SELECT id, reference FROM ap_requests WHERE client_token = ?', [$token]);
@@ -120,24 +112,7 @@ final class ApRequests
                 ]);
             }
             if ($photos) {
-                // Pictures are combined into one small PDF. A PDF the customer sends instead is kept as it is (made smaller where possible).
-                $photoIds = []; $pdfIds = [];
-                foreach ($photos as $n => $ph) {
-                    $isPdf = self::looksLikePdf((string)($ph['tmp_name'] ?? ''));
-                    try { $f = ApUploads::store($ph, 'request_photo', $ip, 'public-form'); } catch (ApUploadRejected $e) { throw new ApIntakeRejected(($isPdf ? 'File ' : 'Photo ') . ($n + 1) . ': ' . $e->getMessage()); }
-                    $stored[] = $f['file_id'];
-                    if ($isPdf) { $pdfIds[] = $f['file_id']; } else { $photoIds[] = $f['file_id']; }
-                }
-                $all = [];
-                if ($photoIds) {
-                    try { $pdf = ApPhotoPdf::storePdf($photoIds, 'Photos ' . $reference . '.pdf', 'photo_pdf', $ip, 'public-form'); }
-                    catch (InvalidArgumentException $e) { throw new ApIntakeRejected('Photos: ' . $e->getMessage()); }
-                    $stored[] = $pdf['file_id'];
-                    $all[] = $pdf['file_id'];
-                    foreach ($photoIds as $pid) { ApUploads::remove($pid); }   // the PDF holds them; keep only that on disk
-                    $stored = array_values(array_diff($stored, $photoIds));
-                }
-                $all = array_merge($all, $pdfIds);
+                $all = self::storeIntakePhotos($photos, $reference, $ip, $stored);
                 $db->update('ap_requests', ['photos_pdf_file_id' => $all[0], 'extra_pdf_ids' => count($all) > 1 ? json_encode(array_slice($all, 1)) : null], 'id = ?', [$requestId]);
             }
             $db->commit();
@@ -150,6 +125,72 @@ final class ApRequests
         ApAudit::request('request.received', $requestId, ['reference' => $reference, 'containers' => count($cons)]);
         self::notify($reference, $name, $email, count($cons), $site);
         return ['request_id' => $requestId, 'reference' => $reference];
+    }
+
+    /**
+     * A customer arriving from the NuvisERPX portal is vouched for by a signed link: their details replace what the form sent.
+     * @param array<string,mixed> $input changed in place
+     * @return array<string,mixed>|null the verified portal customer, or null when there is no link
+     */
+    public static function resolvePortal(array &$input): ?array
+    {
+        $portal = null;
+        $erpxToken = trim((string)($input['erpx'] ?? ''));
+        if ($erpxToken !== '') {
+            $portal = ApPortalLink::verify($erpxToken, (string)ApSettings::get('erpx.portal_secret', ''), time());
+            if ($portal === null) { throw new ApIntakeRejected('Your sign-in link has expired. Please open the request form again from your customer portal.'); }
+            $input['customer_name'] = $portal['name']; $input['customer_email'] = $portal['email'];
+            foreach (['phone', 'tin', 'address'] as $k) { $input['customer_' . $k] = $portal[$k]; }
+        }
+        return $portal;
+    }
+
+    /**
+     * Customer uploads from the public forms: pictures are combined into one small PDF, a PDF is kept as it is (made smaller where possible).
+     * @param array<int,array<string,mixed>> $photos $_FILES-style entries
+     * @param string[] $stored every file written, so the caller can remove them if the request fails
+     * @return string[] file ids: the photo PDF first (when there were pictures), then the customer's own PDFs
+     */
+    public static function storeIntakePhotos(array $photos, string $reference, string $ip, array &$stored): array
+    {
+        $photoIds = []; $pdfIds = [];
+        foreach ($photos as $n => $ph) {
+            $isPdf = self::looksLikePdf((string)($ph['tmp_name'] ?? ''));
+            try { $f = ApUploads::store($ph, 'request_photo', $ip, 'public-form'); } catch (ApUploadRejected $e) { throw new ApIntakeRejected(($isPdf ? 'File ' : 'Photo ') . ($n + 1) . ': ' . $e->getMessage()); }
+            $stored[] = $f['file_id'];
+            if ($isPdf) { $pdfIds[] = $f['file_id']; } else { $photoIds[] = $f['file_id']; }
+        }
+        $all = [];
+        if ($photoIds) {
+            try { $pdf = ApPhotoPdf::storePdf($photoIds, 'Photos ' . $reference . '.pdf', 'photo_pdf', $ip, 'public-form'); }
+            catch (InvalidArgumentException $e) { throw new ApIntakeRejected('Photos: ' . $e->getMessage()); }
+            $stored[] = $pdf['file_id'];
+            $all[] = $pdf['file_id'];
+            foreach ($photoIds as $pid) { ApUploads::remove($pid); }   // the PDF holds them; keep only that on disk
+            $stored = array_values(array_diff($stored, $photoIds));
+        }
+        return array_merge($all, $pdfIds);
+    }
+
+    /** Remove files written for a request that did not go through. @param string[] $fileIds */
+    public static function discardStored(array $fileIds): void
+    {
+        foreach ($fileIds as $fileId) { self::discardFile((string)$fileId); }
+    }
+
+    /** Best-effort email through the test hook or EmailService; a failure is logged, never thrown (the request is already saved). */
+    public static function sendMail(string $to, string $subject, string $body): void
+    {
+        try {
+            if (self::$mailer !== null) {
+                (self::$mailer)($to, $subject, $body);
+            } elseif (class_exists('EmailService')) {
+                $r = (new EmailService())->send($to, $subject, $body, ['source' => 'allpest']);
+                if (empty($r['success'])) { EmailService::logSkipped($to, $subject, (string)($r['message'] ?? 'send failed'), 'allpest'); }
+            }
+        } catch (Throwable $e) {
+            error_log('[allpest intake mail] ' . $e->getMessage());
+        }
     }
 
     private const NEXT = ['new' => 'confirmed', 'confirmed' => 'scheduled', 'scheduled' => 'in_progress', 'in_progress' => 'completed'];
@@ -314,7 +355,7 @@ final class ApRequests
     }
 
     /** A signed-in portal customer is limited as a customer (default 20 an hour), whatever network address they share with others. */
-    private static function throttlePortal(int $tenantId, int $partyId): void
+    public static function throttlePortal(int $tenantId, int $partyId): void
     {
         $db = ApDb::get();
         $key = 'p:' . $tenantId . ':' . $partyId;
@@ -330,7 +371,7 @@ final class ApRequests
     }
 
     /** Two hourly limits: per network address (generous, a shared network is normal) and per customer email (stops one person repeating). */
-    private static function throttle(string $ip, string $email): void
+    public static function throttle(string $ip, string $email): void
     {
         $db = ApDb::get();
         $since = gmdate('Y-m-d H:i:s', time() - 3600);
@@ -377,18 +418,7 @@ final class ApRequests
         }
         $mails[] = [$email, "We received your fumigation request $reference",
             '<p>Thank you, ' . $h($name) . '. We received your request <b>' . $h($reference) . '</b> for ' . $containers . ' container(s). Our team will confirm the schedule shortly.</p>'];
-        foreach ($mails as [$to, $subject, $body]) {
-            try {
-                if (self::$mailer !== null) {
-                    (self::$mailer)($to, $subject, $body);
-                } elseif (class_exists('EmailService')) {
-                    $r = (new EmailService())->send($to, $subject, $body, ['source' => 'allpest']);
-                    if (empty($r['success'])) { EmailService::logSkipped($to, $subject, (string)($r['message'] ?? 'send failed'), 'allpest'); }
-                }
-            } catch (Throwable $e) {
-                error_log('[allpest intake mail] ' . $e->getMessage()); // the request is already saved; email is best effort
-            }
-        }
+        foreach ($mails as [$to, $subject, $body]) { self::sendMail($to, $subject, $body); }
     }
 
     /** A country given as its name or two-letter code becomes the listed name; blank stays blank. @throws InvalidArgumentException */

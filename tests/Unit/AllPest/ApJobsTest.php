@@ -4,7 +4,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApInvoices', 'ApJobs'] as $c) {
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApInvoices', 'ApUploads', 'ApJobs'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 
@@ -68,6 +68,156 @@ final class ApJobsTest extends TestCase
         $this->assertSame('cockroaches, ants', $d['target_pests']);
         $this->assertSame('1:50', $d['dilution']);
         $this->assertSame('open', $d['status']);
+    }
+
+    /** @var array<int,array{0:string,1:string}> */
+    private array $mail = [];
+
+    /** @return array<string,mixed> what the public service form sends */
+    private function ask(array $over = []): array
+    {
+        return $over + ['website' => '', 'service' => 'misting', 'customer_name' => 'Cafe Blue', 'customer_email' => 'blue@cafe.fj', 'customer_phone' => '999 1234', 'site_address' => '5 Main St', 'site_town' => 'Nadi',
+            'requested_date' => '2099-02-03', 'qty' => '', 'unit' => 'm2', 'target_pests' => 'flies', 'notes' => 'Rear kitchen', 'client_token' => bin2hex(random_bytes(6))];
+    }
+
+    private function mailCapture(): void
+    {
+        $this->mail = [];
+        ApRequests::setMailer(function (string $to, string $subject, string $body): void { $this->mail[] = [$to, $subject]; });
+        ApSettings::set('staff_email', 'office@allpest.fj');
+    }
+
+    public function testACustomerRequestArrivesAsARequestedJobWithNoTechnician(): void
+    {
+        $this->mailCapture();
+        $r = ApJobs::submitPublic($this->ask(), [], '203.0.113.5');
+        $this->assertMatchesRegularExpression('/^AP-\d{6}-\d{4}$/', $r['reference']);
+        $req = $this->db->fetchOne('SELECT * FROM ap_requests WHERE reference = ?', [$r['reference']]);
+        $this->assertSame('misting', $req['job_type']);
+        $this->assertSame('new', $req['status']);
+        $this->assertSame('Cafe Blue', $req['customer_name']);
+        $this->assertSame('Nadi', $req['site_town']);
+        $job = $this->db->fetchOne('SELECT * FROM ap_jobs WHERE request_id = ?', [$req['id']]);
+        $this->assertSame('requested', $job['status']);
+        $this->assertNull($job['technician_id']);
+        $this->assertSame('2099-02-03', $job['job_date']);
+        $this->assertSame('misting', $job['service']);
+        $this->assertSame('flies', $job['target_pests']);
+        $this->assertSame('Rear kitchen', $job['notes']);
+        $this->assertSame('', (string)$job['customer_qty'], 'no estimate given');
+        $this->assertSame(['office@allpest.fj', 'blue@cafe.fj'], array_column($this->mail, 0), 'the office and the customer are both told');
+        $this->assertStringContainsString('misting', strtolower($this->mail[0][1]));
+        $this->assertSame(0, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_invoices')['n'], 'nothing is billed for a request');
+    }
+
+    public function testACustomersEstimateIsKept(): void
+    {
+        $this->mailCapture();
+        $r = ApJobs::submitPublic($this->ask(['qty' => '120', 'unit' => 'm2', 'service' => 'fogging']), [], '203.0.113.5');
+        $job = $this->db->fetchOne('SELECT j.* FROM ap_jobs j JOIN ap_requests r ON r.id = j.request_id WHERE r.reference = ?', [$r['reference']]);
+        $this->assertSame('120 m2', $job['customer_qty']);
+        $this->assertSame('fogging', $job['service']);
+    }
+
+    public function testResendingTheSameFormMakesOneRequest(): void
+    {
+        $this->mailCapture();
+        $in = $this->ask(['client_token' => 'same-token']);
+        $a = ApJobs::submitPublic($in, [], '203.0.113.5');
+        $b = ApJobs::submitPublic($in, [], '203.0.113.5');
+        $this->assertSame($a['reference'], $b['reference']);
+        $this->assertSame(1, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_jobs')['n']);
+    }
+
+    public function testPublicServiceRequestRefusals(): void
+    {
+        $this->mailCapture();
+        $bad = [['service' => 'fumigation'], ['service' => ''], ['customer_name' => ''], ['customer_email' => 'nope'], ['site_address' => ''], ['website' => 'http://spam'], ['qty' => '-4'], ['qty' => 'lots'], ['unit' => 'acres'], ['unit' => '20ft', 'qty' => '2.5'], ['requested_date' => 'tomorrow']];
+        foreach ($bad as $over) {
+            $threw = false;
+            try { ApJobs::submitPublic($this->ask($over), [], '203.0.113.5'); } catch (ApIntakeRejected $e) { $threw = true; }
+            $this->assertTrue($threw, json_encode($over));
+        }
+        $this->assertSame(0, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_requests')['n']);
+        $this->assertSame([], $this->mail);
+    }
+
+    public function testPublicServiceRequestKeepsPhotosAndPdfs(): void
+    {
+        $this->mailCapture();
+        $dir = sys_get_temp_dir() . '/ap_svc_' . bin2hex(random_bytes(3)); mkdir($dir);
+        ApUploads::configure($this->db, $dir);
+        $im = imagecreatetruecolor(300, 200); imagefilledrectangle($im, 5, 5, 100, 100, 0xAA3355);
+        $jp = tempnam(sys_get_temp_dir(), 'sj'); imagejpeg($im, $jp);
+        $pp = tempnam(sys_get_temp_dir(), 'sp'); file_put_contents($pp, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+        $r = ApJobs::submitPublic($this->ask(), [['name' => 'a.jpg', 'tmp_name' => $jp, 'error' => 0], ['name' => 'plan.pdf', 'tmp_name' => $pp, 'error' => 0]], '203.0.113.5');
+        $req = $this->db->fetchOne('SELECT photos_pdf_file_id, extra_pdf_ids FROM ap_requests WHERE reference = ?', [$r['reference']]);
+        $this->assertStringStartsWith('Photos ', $this->db->fetchOne('SELECT original_name FROM ap_files WHERE id = ?', [$req['photos_pdf_file_id']])['original_name']);
+        $this->assertCount(1, json_decode((string)$req['extra_pdf_ids'], true));
+        foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) { if (is_file($f)) { @unlink($f); } } @rmdir($dir); @unlink($jp); @unlink($pp);
+    }
+
+    public function testAnAdministratorAcceptsARequestAndItBecomesAnOpenJob(): void
+    {
+        $this->mailCapture();
+        $r = ApJobs::submitPublic($this->ask(), [], '203.0.113.5');
+        $id = (string)$this->db->fetchOne('SELECT j.id FROM ap_jobs j JOIN ap_requests q ON q.id = j.request_id WHERE q.reference = ?', [$r['reference']])['id'];
+        foreach (['u-tech', 'u-other'] as $who) {
+            $threw = false;
+            try { ApJobs::accept($id, ['qty' => '80', 'technician_id' => $this->tech], $who); } catch (InvalidArgumentException $e) { $threw = true; }
+            $this->assertTrue($threw, 'only an administrator accepts');
+        }
+        foreach ([['qty' => ''], ['qty' => '0'], ['technician_id' => ''], ['technician_id' => ApId::uuid()]] as $over) {
+            $threw = false;
+            try { ApJobs::accept($id, $over + ['qty' => '80', 'unit' => 'm2', 'technician_id' => $this->tech], 'admin'); } catch (InvalidArgumentException $e) { $threw = true; }
+            $this->assertTrue($threw, 'refused: ' . json_encode($over));
+        }
+        $this->assertSame('requested', $this->db->fetchOne('SELECT status FROM ap_jobs WHERE id = ?', [$id])['status']);
+        ApJobs::accept($id, ['qty' => '80', 'unit' => 'm2', 'job_date' => '2099-02-04', 'technician_id' => $this->tech, 'chemical' => 'Deltamethrin'], 'admin');
+        $job = $this->db->fetchOne('SELECT * FROM ap_jobs WHERE id = ?', [$id]);
+        $this->assertSame('open', $job['status']);
+        $this->assertSame($this->tech, $job['technician_id']);
+        $this->assertSame(80.0, (float)$job['qty']);
+        $this->assertSame('2099-02-04', $job['job_date']);
+        $this->assertSame('Deltamethrin', $job['chemical']);
+        $this->assertSame('in_progress', $this->db->fetchOne('SELECT status FROM ap_requests WHERE id = ?', [$job['request_id']])['status']);
+        $threw = false;
+        try { ApJobs::accept($id, ['qty' => '80', 'technician_id' => $this->tech], 'admin'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'a job already open cannot be accepted again');
+        $this->assertNotEmpty(ApJobs::complete($id, 'u-tech')['invoice_id'], 'from here it is an ordinary job: complete raises the invoice');
+    }
+
+    public function testAnAdministratorDeclinesARequest(): void
+    {
+        $this->mailCapture();
+        $r = ApJobs::submitPublic($this->ask(), [], '203.0.113.5');
+        $row = $this->db->fetchOne('SELECT j.id, j.request_id FROM ap_jobs j JOIN ap_requests q ON q.id = j.request_id WHERE q.reference = ?', [$r['reference']]);
+        $threw = false;
+        try { ApJobs::decline((string)$row['id'], 'u-tech'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'only an administrator declines');
+        ApJobs::decline((string)$row['id'], 'admin');
+        $this->assertSame('cancelled', $this->db->fetchOne('SELECT status FROM ap_jobs WHERE id = ?', [$row['id']])['status']);
+        $this->assertSame('cancelled', $this->db->fetchOne('SELECT status FROM ap_requests WHERE id = ?', [$row['request_id']])['status']);
+        $threw = false;
+        try { ApJobs::accept((string)$row['id'], ['qty' => '5', 'technician_id' => $this->tech], 'admin'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'a declined request cannot be accepted');
+    }
+
+    public function testRequestedJobsShowToAdministratorsWithTheCustomersDetails(): void
+    {
+        $this->mailCapture();
+        ApJobs::submitPublic($this->ask(['qty' => '60']), [], '203.0.113.5');
+        $this->job();
+        $admin = ApJobs::list('admin', true, 'requested');
+        $this->assertCount(1, $admin);
+        $this->assertSame('999 1234', $admin[0]['customer_phone']);
+        $this->assertSame('60 m2', $admin[0]['customer_qty']);
+        $this->assertArrayHasKey('request_photos_file_id', $admin[0]);
+        $this->assertCount(2, ApJobs::list('admin', true, ''));
+        $this->assertCount(1, ApJobs::list('admin', true, 'open'));
+        $this->assertCount(1, ApJobs::list('u-tech', false, ''), 'a technician sees only their own jobs, not the unassigned requests');
+        $this->assertCount(1, ApJobs::technicians('u-tech'), 'a technician can only pick themselves');
+        $this->assertCount(1, ApJobs::technicians('admin'));
     }
 
     public function testBadInputIsRefused(): void

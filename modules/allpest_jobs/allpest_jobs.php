@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-/** Pest control jobs (spraying, misting, fogging): a technician makes a job without a portal request, does it, completes it, and the invoice is raised at once. */
+/** Pest control jobs (spraying, misting, fogging): a list, with an Add button that opens the job form. Customers can also request a job on the public page; an administrator reviews it here (Accept with a technician, or Decline). */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
 $u = (string)($_SESSION['nu_user_id'] ?? '');
@@ -12,23 +12,43 @@ $perPageNow = 10;
 try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; } $perPageNow = ApPhotoPdf::configured(); } catch (Throwable $e) { $perPageNow = 10; }
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
+<style>
+.ap-scope .jb-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.ap-scope .jb-bar .grow{flex:1;min-width:180px}
+.ap-scope .jb-chip{padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit}
+.ap-scope .jb-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}
+.ap-scope .jb-chip b{font-weight:600;margin-left:4px}
+.ap-scope dialog{width:min(760px,96vw);max-height:92vh;overflow:auto;border:1px solid #9fb0a5;border-radius:10px;padding:16px}
+.ap-scope dialog::backdrop{background:rgba(0,0,0,.4)}
+.ap-scope .jb-req{background:#fff8e6;border:1px solid #f0d58a;border-radius:8px;padding:10px;margin:0 0 10px}
+.ap-scope .jb-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.8rem;background:#eef2ee}
+.ap-scope .jb-tag.requested{background:#fff1c9}.ap-scope .jb-tag.open{background:#dbeafe}.ap-scope .jb-tag.completed{background:#dcfce7}.ap-scope .jb-tag.cancelled{background:#eee;color:#666}
+</style>
 <div class="ap-scope">
-  <h1>Pest control jobs</h1>
-  <p id="jmsg" class="ap-muted">Spraying, misting and fogging. Make the job, do the work, press Complete, and the invoice is raised straight away.</p>
-  <label class="ap-field" style="max-width:360px"><span>Photos to a page in the PDF</span><select id="j-perpage"><?php foreach ([4, 6, 8, 10] as $n): ?><option value="<?php echo $n; ?>"<?php echo $n === $perPageNow ? ' selected' : ''; ?>><?php echo $n; ?> photos to a page<?php echo $n === $perPageNow ? ' (default)' : ''; ?></option><?php endforeach; ?></select></label>
+  <div class="jb-bar"><h1 style="margin:0" class="grow">Pest control jobs</h1><button class="ap-btn" id="j-add" type="button">+ Add job</button></div>
+  <p id="jmsg" class="ap-muted">Spraying, misting and fogging. Customers can also ask for these on the public request page; their requests wait here for review.</p>
   <div id="j-prog"></div>
-  <div class="ap-card"><h2>New job</h2>
+  <div class="jb-bar" id="j-chips"></div>
+  <div class="jb-bar"><input id="j-search" class="grow" type="search" placeholder="Search job, customer, site or service" aria-label="Search jobs"></div>
+  <div class="ap-card"><div id="j-list">Loading…</div></div>
+
+  <dialog id="j-dlg">
+    <h2 id="j-title">Add job</h2>
+    <div id="j-req" class="jb-req" hidden></div>
     <div class="ap-grid">
       <label class="ap-field"><span>Service</span><select id="j-service"><option value="spraying">Spraying</option><option value="misting">Misting</option><option value="fogging">Fogging</option></select></label>
       <label class="ap-field"><span>Date</span><input id="j-date" type="date"></label>
+      <label class="ap-field" id="j-techwrap"><span>Technician</span><select id="j-tech"></select></label>
     </div>
-    <label class="ap-field"><span>Find a customer in ERPX</span><input id="j-find" type="search" autocomplete="off" placeholder="Name, email or TIN, or type a new customer below"></label>
-    <div id="j-found"></div>
-    <div class="ap-grid">
-      <label class="ap-field"><span>Customer name</span><input id="j-name"></label>
-      <label class="ap-field"><span>Customer email</span><input id="j-email" type="email"></label>
-      <label class="ap-field"><span>TIN (optional)</span><input id="j-tin"></label>
-      <label class="ap-field"><span>Phone (optional)</span><input id="j-phone"></label>
+    <div id="j-custbox">
+      <label class="ap-field"><span>Find a customer in ERPX</span><input id="j-find" type="search" autocomplete="off" placeholder="Name, email or TIN, or type a new customer below"></label>
+      <div id="j-found"></div>
+      <div class="ap-grid">
+        <label class="ap-field"><span>Customer name</span><input id="j-name"></label>
+        <label class="ap-field"><span>Customer email</span><input id="j-email" type="email"></label>
+        <label class="ap-field"><span>TIN (optional)</span><input id="j-tin"></label>
+        <label class="ap-field"><span>Phone (optional)</span><input id="j-phone"></label>
+      </div>
     </div>
     <label class="ap-field"><span>Site address</span><input id="j-site"></label>
     <div class="ap-grid">
@@ -43,18 +63,24 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
       <label class="ap-field"><span>Dilution</span><input id="j-dil" placeholder="e.g. 1:50"></label>
     </div>
     <label class="ap-field"><span>Notes</span><input id="j-notes"></label>
-    <label class="ap-field"><span>Site photos (optional, choose several)</span><input id="j-photos" type="file" accept="image/*" multiple></label>
-    <p class="ap-muted" id="j-photo-note">The photos are saved as one small PDF on the job. More to a page makes a smaller file; fewer to a page makes the photos bigger.</p>
-    <p><button class="ap-btn" id="j-save" type="button">Save job</button> <button class="ap-btn alt" id="j-save-done" type="button">Save and complete (raise invoice)</button></p>
-  </div>
-  <div class="ap-card"><h2>Jobs</h2><div id="j-list">Loading…</div></div>
+    <div id="j-photobox">
+      <label class="ap-field"><span>Site photos (optional, choose several)</span><input id="j-photos" type="file" accept="image/*" multiple></label>
+      <label class="ap-field" style="max-width:360px"><span>Photos to a page in the PDF</span><select id="j-perpage"><?php foreach ([4, 6, 8, 10] as $n): ?><option value="<?php echo $n; ?>"<?php echo $n === $perPageNow ? ' selected' : ''; ?>><?php echo $n; ?> photos to a page<?php echo $n === $perPageNow ? ' (default)' : ''; ?></option><?php endforeach; ?></select></label>
+      <p class="ap-muted">The photos are saved as one small PDF on the job.</p>
+    </div>
+    <p id="j-dmsg" class="ap-muted" role="status"></p>
+    <p id="j-btns"></p>
+  </dialog>
 </div>
 <script>
 (function () {
-  var api = 'api/allpest/jobs.php', msg = document.getElementById('jmsg'), picked = 0, tm = null;
+  var api = 'api/allpest/jobs.php', msg = document.getElementById('jmsg'), picked = 0, tm = null, rows = [], filter = 'all', editing = null, opts = {technicians: [], is_admin: false};
+  var STATUSES = [['all', 'All'], ['requested', 'Requested'], ['open', 'Open'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
+  var UNITS = {m2: 'm²', visit: 'visit(s)', '20ft': '× 20ft', '40ft': '× 40ft'};
   function $(id) { return document.getElementById(id); }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function say(t, bad) { msg.textContent = t; msg.style.color = bad ? '#b91c1c' : ''; msg.scrollIntoView({block: 'nearest'}); }
+  function dsay(t, bad) { $('j-dmsg').textContent = t; $('j-dmsg').style.color = bad ? '#b91c1c' : ''; }
   function post(data) {
     var b = new URLSearchParams(); Object.keys(data).forEach(function (k) { [].concat(data[k]).forEach(function (v) { b.append(k, v); }); });
     return fetch(api, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: b}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Failed'); } return j; }); });
@@ -64,7 +90,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     return new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'assets/js/allpest/upload.js?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/upload.js'); ?>'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
   }
   var bar = null;
-  function progressBar() { if (!bar) { var host = $('j-prog'); bar = window.ApUpload.bar(host); } return bar; }
+  function progressBar() { if (!bar) { bar = window.ApUpload.bar($('j-prog')); } return bar; }
   function uploadPhotos(files) {
     var ids = [], list = [].slice.call(files), n = list.length, chain = ensureUpload();
     list.forEach(function (f, i) {
@@ -82,13 +108,111 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     return uploadPhotos(files).then(function (ids) { progressBar().working('Building the PDF…'); return post({action: 'photos', id: jobId, per_page: $('j-perpage').value, 'file_ids[]': ids}); })
       .then(function (r) { progressBar().done(); return r; }, function (e) { if (bar) { bar.done(); } throw e; });
   }
-  $('j-date').value = new Date().toISOString().slice(0, 10);
+
+  /* ---- list ---- */
+  function counts() { var c = {all: rows.length}; rows.forEach(function (r) { c[r.status] = (c[r.status] || 0) + 1; }); return c; }
+  function drawChips() {
+    var c = counts();
+    $('j-chips').innerHTML = STATUSES.map(function (s) { return '<button type="button" class="jb-chip' + (filter === s[0] ? ' on' : '') + '" data-f="' + s[0] + '">' + s[1] + '<b>' + (c[s[0]] || 0) + '</b></button>'; }).join('');
+  }
+  function extraLinks(r) {
+    var out = '', ids = []; try { ids = r.extra_pdf_ids ? JSON.parse(r.extra_pdf_ids) : []; } catch (e) { ids = []; }
+    if (r.request_photos_file_id) { out += '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(r.request_photos_file_id) + '">Customer photos / PDF</a> '; }
+    ids.forEach(function (id, i) { out += '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(id) + '">Customer PDF ' + (i + 1) + '</a> '; });
+    return out;
+  }
+  function draw() {
+    drawChips();
+    var q = $('j-search').value.trim().toLowerCase();
+    var list = rows.filter(function (r) {
+      if (filter !== 'all' && r.status !== filter) { return false; }
+      return !q || [r.job_no, r.customer_name, r.site_address, r.service, r.technician, r.customer_email].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    if (!list.length) { $('j-list').textContent = rows.length ? 'No jobs match.' : 'No jobs yet. Press + Add job to make one.'; return; }
+    $('j-list').innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Job</th><th>Date</th><th>Service</th><th>Customer / site</th><th>Qty</th><th>Technician</th><th>Status</th><th></th></tr>' + list.map(function (r) {
+      var qty = r.status === 'requested' && r.customer_qty ? esc(r.customer_qty) + ' <span class="ap-muted">(asked)</span>' : esc(r.qty) + ' ' + (UNITS[r.unit] || '');
+      var act = '';
+      if (r.status === 'requested') { act += '<button type="button" class="ap-btn" data-edit="' + esc(r.id) + '">Review</button> '; }
+      if (r.status === 'open') { act += '<button type="button" class="ap-btn alt" data-edit="' + esc(r.id) + '">Edit</button> <button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button> '; }
+      act += extraLinks(r);
+      if (r.status !== 'requested' && r.status !== 'cancelled') {
+        act += (r.photos_pdf_file_id ? '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(r.photos_pdf_file_id) + '">Photos PDF</a> <button type="button" class="ap-btn alt" data-rmphotos="' + esc(r.id) + '">Delete photos</button> ' : '') +
+          '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ';
+      }
+      return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span></td><td>' + qty +
+        '</td><td>' + esc(r.technician || '') + '</td><td><span class="jb-tag ' + esc(r.status) + '">' + esc(r.status) + '</span>' + (r.invoice_no ? '<br><span class="ap-muted">' + esc(r.invoice_no) + '</span>' : '') + '</td><td>' + act + '</td></tr>';
+    }).join('') + '</table></div>';
+  }
+  function load() {
+    fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) { rows = j.data || []; draw(); }).catch(function () { $('j-list').textContent = 'Could not load jobs.'; });
+  }
+  $('j-chips').addEventListener('click', function (ev) { var f = ev.target.closest && ev.target.closest('[data-f]'); if (f) { filter = f.getAttribute('data-f'); draw(); } });
+  $('j-search').addEventListener('input', draw);
+
+  /* ---- the add / edit / review form ---- */
+  var FIELDS = ['j-find', 'j-name', 'j-email', 'j-tin', 'j-phone', 'j-site', 'j-qty', 'j-pests', 'j-chem', 'j-cqty', 'j-dil', 'j-notes'];
+  function techSelect(sel) {
+    $('j-tech').innerHTML = (opts.is_admin ? '<option value="">Choose a technician</option>' : '') + opts.technicians.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.full_name) + '</option>'; }).join('');
+    if (sel) { $('j-tech').value = sel; }
+    if (!opts.is_admin && opts.technicians.length === 1) { $('j-tech').value = opts.technicians[0].id; }
+  }
+  function openForm(job) {
+    editing = job || null; picked = 0; dsay('');
+    FIELDS.forEach(function (id) { $(id).value = ''; }); $('j-found').innerHTML = ''; $('j-photos').value = '';
+    $('j-service').value = job ? job.service : 'spraying';
+    $('j-date').value = job && job.job_date ? job.job_date : new Date().toISOString().slice(0, 10);
+    var review = !!job && job.status === 'requested', edit = !!job && job.status === 'open';
+    $('j-title').textContent = review ? 'Review request ' + job.job_no : edit ? 'Edit job ' + job.job_no : 'Add job';
+    $('j-custbox').hidden = !!job; $('j-photobox').hidden = review;
+    $('j-techwrap').hidden = edit; techSelect(job ? job.technician_id : '');
+    var rq = $('j-req');
+    if (review) {
+      rq.hidden = false;
+      rq.innerHTML = '<strong>Customer request</strong><br>' + esc(job.customer_name) + ' &middot; ' + esc(job.customer_email) + (job.customer_phone ? ' &middot; ' + esc(job.customer_phone) : '') + (job.customer_tin ? ' &middot; TIN ' + esc(job.customer_tin) : '') +
+        (job.customer_address ? '<br>Billing: ' + esc(job.customer_address) : '') + (job.customer_qty ? '<br>Their estimate: ' + esc(job.customer_qty) : '') + '<br>' + extraLinks(job) + '<br><span class="ap-muted">Check the quantity, choose a technician, then Accept. The customer is not told the final quantity until the invoice.</span>';
+    } else if (edit) { rq.hidden = false; rq.innerHTML = '<strong>' + esc(job.customer_name) + '</strong> &middot; ' + esc(job.customer_email || ''); } else { rq.hidden = true; }
+    if (job) {
+      $('j-site').value = job.site_address || ''; $('j-qty').value = job.qty != null ? parseFloat(job.qty) : ''; $('j-unit').value = job.unit || 'm2'; $('j-pests').value = job.target_pests || '';
+      $('j-chem').value = job.chemical || ''; $('j-cqty').value = job.chemical_qty != null ? parseFloat(job.chemical_qty) : ''; $('j-cunit').value = job.chemical_unit || 'l'; $('j-dil').value = job.dilution || ''; $('j-notes').value = job.notes || '';
+    }
+    var b = '';
+    if (review) { b = '<button class="ap-btn" type="button" data-act="accept">Accept and assign</button> <button class="ap-btn alt" type="button" data-act="decline">Decline</button> '; }
+    else if (edit) { b = '<button class="ap-btn" type="button" data-act="update">Save changes</button> '; }
+    else { b = '<button class="ap-btn" type="button" data-act="create">Save job</button> <button class="ap-btn alt" type="button" data-act="create_done">Save and complete (raise invoice)</button> '; }
+    $('j-btns').innerHTML = b + '<button class="ap-btn alt" type="button" data-act="close">Close</button>';
+    $('j-dlg').showModal();
+  }
+  function form() {
+    return {service: $('j-service').value, job_date: $('j-date').value, technician_id: $('j-tech').value, site_address: $('j-site').value, qty: $('j-qty').value, unit: $('j-unit').value, target_pests: $('j-pests').value,
+      chemical: $('j-chem').value, chemical_qty: $('j-cqty').value, chemical_unit: $('j-cunit').value, dilution: $('j-dil').value, notes: $('j-notes').value};
+  }
+  function run(act) {
+    var f = form(), photos = $('j-photos').files;
+    if (act === 'close') { $('j-dlg').close(); return; }
+    if (act === 'decline') {
+      if (!window.confirm('Decline this request? The customer is not emailed automatically.')) { return; }
+      post({action: 'decline', id: editing.id}).then(function () { $('j-dlg').close(); say('Request declined.'); load(); }).catch(function (e) { dsay(e.message, true); });
+      return;
+    }
+    var p;
+    if (act === 'accept') { p = post(Object.assign({action: 'accept', id: editing.id}, f)).then(function () { return {job_id: editing.id, reference: editing.job_no}; }); }
+    else if (act === 'update') { p = post(Object.assign({action: 'update', id: editing.id}, f)).then(function () { return {job_id: editing.id, reference: editing.job_no}; }); }
+    else { p = post(Object.assign({action: 'create', erpx_party_id: picked || '', customer_name: $('j-name').value, customer_email: $('j-email').value, customer_tin: $('j-tin').value, customer_phone: $('j-phone').value}, f)); }
+    dsay('Saving…');
+    p.then(function (r) { return attachPhotos(r.job_id, photos).then(function () { return r; }); }).then(function (r) {
+      if (act === 'create_done') { return post({action: 'complete', id: r.job_id}).then(function (c) { $('j-dlg').close(); say('Job ' + r.reference + ' completed' + (c.invoice_id ? ' and the invoice was raised. Find it under Invoices.' : '.')); load(); }); }
+      $('j-dlg').close(); say(act === 'accept' ? 'Request accepted and assigned. It is now an open job.' : 'Job ' + r.reference + ' saved.'); load();
+    }).catch(function (e) { dsay(e.message, true); });
+  }
+  $('j-btns').addEventListener('click', function (ev) { var a = ev.target.getAttribute && ev.target.getAttribute('data-act'); if (a) { run(a); } });
+  $('j-add').onclick = function () { openForm(null); };
+
   $('j-find').addEventListener('input', function () {
     clearTimeout(tm); var q = this.value;
     tm = setTimeout(function () {
       fetch('api/allpest/erpx_catalog.php?customers=' + encodeURIComponent(q), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
         var box = $('j-found'); box.picks = j.data || [];
-        box.innerHTML = box.picks.length ? box.picks.map(function (c, i) { return '<button type="button" class="ap-btn alt" style="margin:3px 6px 3px 0" data-pick="' + i + '">' + esc(c.name) + (c.email ? ' &middot; ' + esc(c.email) : '') + '</button>'; }).join('') : '<p class="ap-muted">No match in the saved ERPX list. Type the customer below; they are added to ERPX when the invoice posts.</p>';
+        box.innerHTML = box.picks.length ? box.picks.map(function (c, i) { return '<button type="button" class="ap-btn alt" style="margin:3px 6px 3px 0" data-pick="' + i + '">' + esc(c.name) + (c.email ? ' &middot; ' + esc(c.email) : '') + '</button>'; }).join('') : '<p class="ap-muted">No match in the saved ERPX list. Type the customer details below.</p>';
       }).catch(function () {});
     }, 250);
   });
@@ -100,51 +224,26 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     this.innerHTML = '<p>Billing <strong>' + esc(c.name) + '</strong> (ERPX ' + esc(c.party_code || c.erpx_id) + ').</p>';
   });
   ['j-name', 'j-email', 'j-tin'].forEach(function (id) { $(id).addEventListener('input', function () { picked = 0; }); });
-  function form() {
-    return {action: 'create', service: $('j-service').value, job_date: $('j-date').value, erpx_party_id: picked || '', customer_name: $('j-name').value, customer_email: $('j-email').value, customer_tin: $('j-tin').value, customer_phone: $('j-phone').value,
-      site_address: $('j-site').value, qty: $('j-qty').value, unit: $('j-unit').value, target_pests: $('j-pests').value, chemical: $('j-chem').value, chemical_qty: $('j-cqty').value, chemical_unit: $('j-cunit').value, dilution: $('j-dil').value, notes: $('j-notes').value};
-  }
-  function reset() { ['j-find', 'j-name', 'j-email', 'j-tin', 'j-phone', 'j-site', 'j-qty', 'j-pests', 'j-chem', 'j-cqty', 'j-dil', 'j-notes'].forEach(function (id) { $(id).value = ''; }); $('j-found').innerHTML = ''; $('j-photos').value = ''; picked = 0; }
-  function save(done) {
-    var photos = $('j-photos').files;
-    post(form()).then(function (r) {
-      return attachPhotos(r.job_id, photos).then(function () { return r; });
-    }).then(function (r) {
-      reset();
-      if (!done) { say('Job ' + r.reference + ' saved. Press Complete when the work is done.'); load(); return; }
-      return post({action: 'complete', id: r.job_id}).then(function (c) { say('Job ' + r.reference + ' completed' + (c.invoice_id ? ' and the invoice was raised. Find it under Invoices.' : '.')); load(); });
-    }).catch(function (e) { say(e.message, true); });
-  }
-  $('j-save').onclick = function () { save(false); };
-  $('j-save-done').onclick = function () { save(true); };
-  function load() {
-    fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
-      var rows = j.data || [];
-      if (!rows.length) { $('j-list').textContent = 'No jobs yet.'; return; }
-      $('j-list').innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Job</th><th>Date</th><th>Service</th><th>Customer / site</th><th>Qty</th><th>Status</th><th>Invoice</th><th></th></tr>' + rows.map(function (r) {
-        return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span></td><td>' + esc(r.qty) + ' ' + ({m2: 'm²', '20ft': '× 20ft', '40ft': '× 40ft'}[r.unit] || 'visit(s)') + '</td><td>' + esc(r.status) + '</td><td>' + (r.invoice_no ? esc(r.invoice_no) + ' <span class="ap-muted">(' + esc(r.invoice_status) + ')</span>' : '') + '</td><td>' +
-          (r.photos_pdf_file_id ? '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(r.photos_pdf_file_id) + '">Photos PDF</a> ' : '') +
-          (r.photos_pdf_file_id ? '<button type="button" class="ap-btn alt" data-rmphotos="' + esc(r.id) + '">Delete photos</button> ' : '') + '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ' +
-          (r.status === 'open' ? '<button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button>' : '') + '</td></tr>';
-      }).join('') + '</table></div>';
-    }).catch(function () { $('j-list').textContent = 'Could not load jobs.'; });
-  }
+
   $('j-list').addEventListener('change', function (ev) {
     var id = ev.target.getAttribute && ev.target.getAttribute('data-photos'); if (!id || !ev.target.files.length) { return; }
     attachPhotos(id, ev.target.files).then(function (r) { say('Photos saved as one PDF (' + r.pages + ' page(s)).'); load(); }).catch(function (e) { say(e.message, true); });
   });
   $('j-list').addEventListener('click', function (ev) {
-    var rm = ev.target.getAttribute && ev.target.getAttribute('data-rmphotos');
+    var t = ev.target, ed = t.getAttribute && t.getAttribute('data-edit');
+    if (ed) { var job = rows.filter(function (r) { return r.id === ed; })[0]; if (job) { openForm(job); } return; }
+    var rm = t.getAttribute && t.getAttribute('data-rmphotos');
     if (rm) {
       if (!window.confirm('Delete all the photos on this job? You can upload them again afterwards.')) { return; }
-      ev.target.disabled = true;
-      post({action: 'remove_photos', id: rm}).then(function () { say('Photos deleted. Add them again with Photos.'); load(); }).catch(function (e) { say(e.message, true); ev.target.disabled = false; });
+      t.disabled = true;
+      post({action: 'remove_photos', id: rm}).then(function () { say('Photos deleted. Add them again with Photos.'); load(); }).catch(function (e) { say(e.message, true); t.disabled = false; });
       return;
     }
-    var id = ev.target.getAttribute && ev.target.getAttribute('data-done'); if (!id) { return; }
-    ev.target.disabled = true;
-    post({action: 'complete', id: id}).then(function (c) { say(c.invoice_id ? 'Job completed and the invoice was raised.' : 'Job completed.'); load(); }).catch(function (e) { say(e.message, true); ev.target.disabled = false; });
+    var id = t.getAttribute && t.getAttribute('data-done'); if (!id) { return; }
+    t.disabled = true;
+    post({action: 'complete', id: id}).then(function (c) { say(c.invoice_id ? 'Job completed and the invoice was raised.' : 'Job completed.'); load(); }).catch(function (e) { say(e.message, true); t.disabled = false; });
   });
+  fetch(api + '?options=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) { opts = j; }).catch(function () {});
   load();
 })();
 </script>
