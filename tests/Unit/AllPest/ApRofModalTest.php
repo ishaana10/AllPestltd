@@ -182,7 +182,7 @@ final class ApRofModalTest extends TestCase
     public function testFailedStatusAndTopUpKgAreShown(): void
     {
         $s = $this->src('modules/allpest_rof/allpest_rof.php');
-        foreach (['r.failed', 'function topKg', 'Top-up amount: ', '<option value="failed">'] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
+        foreach (['r.failed', 'function topKg', 'Top-up amount: ', "['failed', 'Failed']"] as $n) { $this->assertTrue(str_contains($s, $n), $n); }
     }
 
     public function testBottomButtonsOpenModalsAndTopUpIsRecordedFromTheReadingModal(): void

@@ -30,18 +30,48 @@ if (ApAccess::can($uid, 'admin.settings')) {
 .ap-scope .rof table{width:100%;border-collapse:collapse;margin:0 0 12px}.ap-scope .rof td,.ap-scope .rof th{border:1px solid #94a3b8;padding:5px 7px;vertical-align:top;font-size:13px}
 .ap-scope .rof th.sec{background:#e2e8f0;text-align:left}.ap-scope .rof .lbl{color:#475569;font-size:11px;display:block}.ap-scope .rof input,.ap-scope .rof select,.ap-scope .rof textarea{width:100%;box-sizing:border-box}
 .ap-scope .rof input[type=checkbox],.ap-scope .rof input[type=radio]{width:auto}.ap-scope .rof .ro{background:#f8fafc}
+.ap-scope .rl-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 8px}
+.ap-scope .rl-filters{display:grid;grid-template-columns:minmax(220px,2fr) 1fr 1fr 90px;gap:0 12px}
+.ap-scope .rl-chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;margin:4px 0}
+.ap-scope .rl-chip{flex:0 0 auto;padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit;white-space:nowrap}
+.ap-scope .rl-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}.ap-scope .rl-chip b{margin-left:5px}
+.ap-scope table.rl{width:100%;border-collapse:collapse}.ap-scope table.rl th{text-align:left;padding:6px 8px;border-bottom:2px solid #cbd5e1;font-size:13px;white-space:nowrap}
+.ap-scope table.rl th[data-s]{cursor:pointer}.ap-scope table.rl td{padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+.ap-scope table.rl .acts{white-space:nowrap;text-align:right}.ap-scope table.rl .acts .ap-btn{padding:4px 10px;font-size:13px}
+.ap-scope .ap-badge.st-planned{background:#e2e8f0}.ap-scope .ap-badge.st-prechecked{background:#e0e7ff}.ap-scope .ap-badge.st-dosed{background:#fde1c8}.ap-scope .ap-badge.st-exposure{background:#fff1c9}
+.ap-scope .ap-badge.st-ventilating{background:#cffafe}.ap-scope .ap-badge.st-failed{background:#fee2e2;color:#991b1b}.ap-scope .ap-badge.st-closed{background:#dcfce7;color:#166534}
+.ap-scope .ap-badge.ty-perishable{background:#fce7f3;color:#9d174d}.ap-scope .ap-badge.ty-general{background:#f1f5f9;color:#475569}
+.ap-scope .rl-pager{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}.ap-scope .rl-nums{display:inline-flex;gap:4px;flex-wrap:wrap}
+.ap-scope .rl-nums button{min-width:34px;padding:5px 8px;border:1px solid #9fb0a5;border-radius:6px;background:#fff;cursor:pointer;font:inherit}.ap-scope .rl-nums button.on{background:#1f6f43;color:#fff;border-color:#1f6f43}
+@media(max-width:720px){
+ .ap-scope .rl-filters{grid-template-columns:1fr 1fr}.ap-scope .rl-q{grid-column:1/-1}
+ .ap-scope .rl-filters input,.ap-scope .rl-filters select{font-size:16px}
+ .ap-scope table.rl,.ap-scope table.rl tbody,.ap-scope table.rl tr,.ap-scope table.rl td{display:block;width:100%;box-sizing:border-box}
+ .ap-scope table.rl tr.h{display:none}
+ .ap-scope table.rl tr.r{border:1px solid #cbd5e1;border-radius:10px;margin:0 0 10px;padding:8px 10px;background:#fff}
+ .ap-scope table.rl td{border:0;padding:2px 0;display:flex;justify-content:space-between;gap:12px;text-align:right}
+ .ap-scope table.rl td::before{content:attr(data-l);color:#64748b;font-size:12px;text-align:left;flex:0 0 38%}
+ .ap-scope table.rl td.ttl{font-size:1.05rem;text-align:left}.ap-scope table.rl td.ttl::before{content:none}
+ .ap-scope table.rl .acts{justify-content:flex-start;gap:8px;padding-top:6px}.ap-scope table.rl .acts::before{content:none}
+ .ap-scope table.rl .acts .ap-btn{flex:1;text-align:center;padding:9px 10px;font-size:15px}
+ .ap-scope .rl-nums{display:none}.ap-scope .rl-pager .ap-btn{flex:1}.ap-scope .rl-pager .ap-muted{flex:1 0 100%;text-align:center}
+}
 @media print{.ap-scope .noprint{display:none!important}.ap-scope table.ap-folded tr:not(:first-child){display:table-row!important}}
 </style>
 <div class="ap-scope">
   <h1>Record of fumigation</h1>
   <div class="ap-card noprint" id="pick">
-    <p><button class="ap-btn" id="newbtn" type="button">+ New fumigation</button></p>
-    <div class="ap-grid">
-      <label class="ap-field"><span>Search</span><input id="q" type="search" placeholder="Reference, client, site or container no."></label>
-      <label class="ap-field"><span>Status</span><select id="stf"><option value="">All</option><option value="planned">Planned</option><option value="prechecked">Checked</option><option value="dosed">Dosed</option><option value="exposure">Exposure</option><option value="failed">Failed</option><option value="ventilating">Ventilating</option><option value="closed">Closed</option></select></label>
+    <div class="rl-top"><button class="ap-btn" id="newbtn" type="button">+ New fumigation</button><span id="rltotal" class="ap-muted"></span></div>
+    <div class="rl-filters">
+      <label class="ap-field rl-q"><span>Search</span><input id="q" type="search" placeholder="Reference, client, site or container no."></label>
+      <label class="ap-field"><span>Type</span><select id="tyf"><option value="">All types</option><option value="general">Non-perishable</option><option value="perishable">Perishable</option></select></label>
+      <label class="ap-field"><span>Sort by</span><select id="srt"><option value="">Newest first</option><option value="start_asc">Oldest first</option><option value="client_asc">Client A–Z</option><option value="client_desc">Client Z–A</option><option value="ref_desc">Reference (high to low)</option><option value="ref_asc">Reference (low to high)</option></select></label>
+      <label class="ap-field"><span>Per page</span><select id="pgsz"><option>10</option><option selected>15</option><option>25</option><option>50</option></select></label>
     </div>
+    <input type="hidden" id="stf" value="">
+    <div class="rl-chips" id="chips" role="group" aria-label="Filter by status"></div>
     <div id="mine">Loading…</div>
-    <p><button class="ap-btn alt" id="pgprev" type="button">&larr; Previous</button> <span id="pginfo" class="ap-muted"></span> <button class="ap-btn alt" id="pgnext" type="button">Next &rarr;</button></p>
+    <div class="rl-pager"><button class="ap-btn alt" id="pgprev" type="button">&larr; Previous</button><span id="pgnums" class="rl-nums"></span><button class="ap-btn alt" id="pgnext" type="button">Next &rarr;</button><span id="pginfo" class="ap-muted"></span></div>
   </div>
   <div id="newwrap" hidden>
     <div id="newform" hidden>
@@ -591,21 +621,48 @@ window.apLoadModal = function () {
   $('b_back').onclick = function () { $('doc').hidden = true; $('bar').hidden = true; $('pick').hidden = false; say(''); loadList(); };
   var pre = window.AP_ROF_NEXT || null; window.AP_ROF_NEXT = null;
   if (pre) { load(pre); }
-  // The list: searched, filtered and paged on the server, so it stays quick with hundreds of fumigations.
-  var page = 1, PER = 15, timer = null;
+  // The list: searched, filtered, sorted and paged on the server, so it stays quick with hundreds of fumigations.
+  var page = 1, PER = 15, timer = null, SORTS = {ref: ['ref_asc', 'ref_desc'], client: ['client_asc', 'client_desc'], start: ['', 'start_asc']}, ARROW = {ref: [' ▲', ' ▼'], client: [' ▲', ' ▼'], start: [' ▼', ' ▲']};
+  var STATUS = [['', 'All'], ['planned', 'Planned'], ['prechecked', 'Checked'], ['dosed', 'Dosed'], ['exposure', 'Exposure'], ['ventilating', 'Ventilating'], ['failed', 'Failed'], ['closed', 'Closed']];
+  var TYPE = {general: 'Non-perishable', perishable: 'Perishable'};
+  function drawChips(counts) {
+    var all = 0; Object.keys(counts || {}).forEach(function (k) { all += counts[k]; });
+    $('chips').innerHTML = STATUS.map(function (c) { var n = c[0] === '' ? all : (counts[c[0]] || 0); return '<button type="button" class="rl-chip' + ($('stf').value === c[0] ? ' on' : '') + '" data-st="' + c[0] + '">' + c[1] + '<b>' + n + '</b></button>'; }).join('');
+  }
+  function numbers(pages) {
+    var out = [], set = {1: 1}; set[pages] = 1; for (var i = page - 2; i <= page + 2; i++) { if (i > 1 && i < pages) { set[i] = 1; } }
+    var prev = 0; Object.keys(set).map(Number).sort(function (x, y) { return x - y; }).forEach(function (n) { if (n - prev > 1) { out.push('<span class="ap-muted">…</span>'); } out.push('<button type="button" data-pg="' + n + '"' + (n === page ? ' class="on" aria-current="page"' : '') + '>' + n + '</button>'); prev = n; });
+    return out.join('');
+  }
   function loadList() {
-    var url = TAPI + '?list=1&page=' + page + '&per=' + PER + '&q=' + encodeURIComponent($('q').value) + '&status=' + encodeURIComponent($('stf').value);
+    var url = TAPI + '?list=1&page=' + page + '&per=' + PER + '&q=' + encodeURIComponent($('q').value) + '&status=' + encodeURIComponent($('stf').value) + '&type=' + encodeURIComponent($('tyf').value) + '&sort=' + encodeURIComponent($('srt').value);
     fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
-      var rows = j.rows || [], pages = Math.max(1, Math.ceil((j.total || 0) / PER));
-      $('mine').innerHTML = rows.length ? '<table style="width:100%;border-collapse:collapse"><tr><th align="left">Reference</th><th align="left">Client</th><th align="left">Site</th><th align="left">Container no.</th><th align="left">Type</th><th align="left">Status</th><th align="left">Planned start</th></tr>' +
-        rows.map(function (t) { return '<tr><td><a href="#" data-id="' + esc(t.id) + '"><strong>' + esc(t.reference) + '</strong></a></td><td>' + esc(t.customer_name) + '</td><td>' + esc(t.site_address) + '</td><td>' + esc(t.container_nos || '') + '</td><td>' + esc(t.rof_type) + '</td><td><span class="ap-badge">' + esc(t.status) + '</span></td><td>' + esc(when(t.scheduled_start)) + '</td></tr>'; }).join('') + '</table>' : '<p class="ap-muted">No records match.</p>';
-      $('pginfo').textContent = 'Page ' + page + ' of ' + pages + ' (' + (j.total || 0) + ' records)';
+      var rows = j.rows || [], total = j.total || 0, pages = Math.max(1, Math.ceil(total / PER));
+      if (page > pages && total) { page = pages; return loadList(); }
+      drawChips(j.counts || {});
+      var cur = $('srt').value;
+      function th(label, key) { var i = SORTS[key].indexOf(cur); return '<th data-s="' + key + '">' + label + (i < 0 ? '' : ARROW[key][i]) + '</th>'; }
+      $('mine').innerHTML = rows.length ? '<table class="rl"><tbody><tr class="h">' + th('Reference', 'ref') + th('Client', 'client') + '<th>Site</th><th>Container no.</th><th>Type</th><th>Status</th>' + th('Planned start', 'start') + '<th></th></tr>' +
+        rows.map(function (t) {
+          return '<tr class="r"><td class="ttl" data-l="Reference"><a href="#" data-id="' + esc(t.id) + '"><strong>' + esc(t.rof_no || t.reference) + '</strong></a></td><td data-l="Client">' + esc(t.customer_name) + '</td><td data-l="Site">' + esc(t.site_address) + '</td><td data-l="Containers">' + esc(t.container_nos || '') +
+            '</td><td data-l="Type"><span class="ap-badge ty-' + esc(t.rof_type) + '">' + esc(TYPE[t.rof_type] || t.rof_type) + '</span></td><td data-l="Status"><span class="ap-badge st-' + esc(t.status) + '">' + esc(t.status) + '</span></td><td data-l="Planned start">' + esc(when(t.scheduled_start)) +
+            '</td><td class="acts"><a class="ap-btn" href="#" data-id="' + esc(t.id) + '">Open</a> <a class="ap-btn alt" target="_blank" rel="noopener" href="' + API + '?id=' + encodeURIComponent(t.id) + '&pdf=1&view=1">PDF</a></td></tr>';
+        }).join('') + '</tbody></table>' : '<p class="ap-muted">No records match. Try another status or clear the search.</p>';
+      $('rltotal').textContent = total + ' record' + (total === 1 ? '' : 's');
+      $('pgnums').innerHTML = total ? numbers(pages) : '';
+      $('pginfo').textContent = total ? 'Showing ' + ((page - 1) * PER + 1) + '–' + Math.min(page * PER, total) + ' of ' + total : '';
       $('pgprev').disabled = page <= 1; $('pgnext').disabled = page >= pages;
     }).catch(function () { say('Could not load the records.', true); });
   }
-  $('mine').onclick = function (ev) { var a = ev.target.closest('a[data-id]'); if (a) { ev.preventDefault(); load(a.dataset.id); } };
+  $('mine').onclick = function (ev) {
+    var a = ev.target.closest('a[data-id]'); if (a && !a.target) { ev.preventDefault(); load(a.dataset.id); return; }
+    var h = ev.target.closest('th[data-s]'); if (h) { var k = SORTS[h.dataset.s]; $('srt').value = $('srt').value === k[0] ? k[1] : k[0]; page = 1; loadList(); }
+  };
+  $('chips').onclick = function (ev) { var b = ev.target.closest('[data-st]'); if (b) { $('stf').value = b.dataset.st; page = 1; loadList(); } };
+  $('pgnums').onclick = function (ev) { var b = ev.target.closest('[data-pg]'); if (b) { page = +b.dataset.pg; loadList(); } };
   $('q').oninput = function () { clearTimeout(timer); timer = setTimeout(function () { page = 1; loadList(); }, 300); };
-  $('stf').onchange = function () { page = 1; loadList(); };
+  ['tyf', 'srt'].forEach(function (id) { $(id).onchange = function () { page = 1; loadList(); }; });
+  $('pgsz').onchange = function () { PER = +this.value || 15; page = 1; loadList(); };
   $('pgprev').onclick = function () { if (page > 1) { page--; loadList(); } };
   $('pgnext').onclick = function () { page++; loadList(); };
   // A new fumigation is started from a button, in a modal; the form is moved into it and put back when it closes.
