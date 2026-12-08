@@ -149,4 +149,11 @@ final class ApScreensTest extends TestCase
         $this->assertStringContainsString("'Edit' : 'View'", $v, 'Edit for a draft, View otherwise');
         $this->assertStringContainsString('LIMIT 1000', (string)file_get_contents($this->root . '/api/allpest/invoices.php'));
     }
+
+    public function testRequestBoardIsACardBoardWithAModalAndBadges(): void
+    {
+        $b = (string)file_get_contents($this->root . '/modules/allpest_board/allpest_board.php');
+        foreach (['<dialog id="reqpanel">', 'showModal()', 'class="bd-stats"', 'bd-card', 'id="bd-q"', 'bs-in_progress', 'max-width:720px', 'n_cont', 'rq-sec'] as $n) { $this->assertStringContainsString($n, $b, $n); }
+        $this->assertStringNotContainsString('panel.hidden', $b, 'the panel is a modal now');
+    }
 }
