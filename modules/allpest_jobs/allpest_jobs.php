@@ -82,7 +82,10 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   <dialog id="s-dlg">
     <h2>Officer signature</h2>
     <p class="ap-muted">The Biosecurity officer signs in the box with a finger or stylus. The technician's stored signature is inserted automatically.</p>
-    <canvas id="s-pad" style="width:100%;height:200px;border:2px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none"></canvas>
+    <p><strong>Biosecurity officer</strong></p>
+    <canvas id="s-pad" style="width:100%;height:180px;border:2px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none"></canvas>
+    <div id="s-techbox" hidden><p style="margin-top:12px"><strong>Technician</strong> <span class="ap-muted">(no signature is stored yet; draw it once and it is kept on the technician's profile)</span></p>
+      <canvas id="s-pad2" style="width:100%;height:150px;border:2px dashed #94a3b8;border-radius:8px;background:#fff;touch-action:none"></canvas></div>
     <p id="s-msg" class="ap-muted" role="status"></p>
     <p><button class="ap-btn" id="s-ok" type="button">Sign and issue certificate</button> <button class="ap-btn alt" id="s-clear" type="button">Clear</button> <button class="ap-btn alt" id="s-cancel" type="button">Cancel</button></p>
   </dialog>
@@ -243,7 +246,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
 
 
   /* ---- certificate of treatment (fogging) ---- */
-  var cur = null, cert = null, pad = null;
+  var cur = null, cert = null, pad = null, pad2 = null, hasTech = true;
   var CF = [['agent', 'Agent', 'wide'], ['origin', 'Country of origin'], ['destination', 'Country of destination'], ['vessel', 'Vessel', 'wide'], ['description', 'Description'], ['place', 'Place of treatment'],
     ['areas', 'Areas covered (one per line)', 'wide', 'area'], ['duration', 'Duration (e.g. 6 hours)'], ['method', 'Method of treatment'], ['treated_at', 'Date and time of treatment', '', 'dt'], ['cleared_at', 'Clearance date and time', '', 'dt'],
     ['chemical', 'Chemical application'], ['dose', 'Dose applied'], ['technician_names', 'Technician(s)', 'wide']];
@@ -255,7 +258,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   }
   function csay(t, bad) { $('c-msg').textContent = t; $('c-msg').style.color = bad ? '#b91c1c' : ''; }
   function paintCert(j) {
-    cert = j.cert; var c = cert, issued = c.status === 'issued', dis = issued ? ' disabled' : '';
+    cert = j.cert; hasTech = !!j.has_tech_signature; var c = cert, issued = c.status === 'issued', dis = issued ? ' disabled' : '';
     $('c-title').innerHTML = 'Certificate of treatment ' + esc(c.cert_no) + ' <span class="jb-tag ' + (issued ? 'completed' : 'requested') + '">' + (issued ? 'Issued' : 'Draft') + '</span>';
     var h = '<div class="jb-grid">' + CF.map(function (f) {
       var v = c[f[0]] || '', id = 'cf-' + f[0], cls = f[2] === 'wide' ? ' wide' : '';
@@ -263,7 +266,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
       if (f[3] === 'area') { return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span><textarea id="' + id + '" rows="3"' + dis + '>' + esc(v) + '</textarea></label>'; }
       return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span><input id="' + id + '" value="' + esc(v) + '"' + dis + '></label>';
     }).join('') + '</div>';
-    h += '<div class="jb-req"><strong>Signatures</strong><br>Technician: ' + (j.has_tech_signature ? 'the stored signature of ' + esc(j.technician) + ' is inserted automatically.' : '<span style="color:#b91c1c">no signature is saved on ' + esc(j.technician || 'the technician') + '\'s profile yet. Add it under Technicians first.</span>') + '<br>';
+    h += '<div class="jb-req"><strong>Signatures</strong><br>Technician: ' + (j.has_tech_signature ? 'the stored signature of ' + esc(j.technician) + ' is inserted automatically.' : '<span style="color:#b45309">no signature is stored for ' + esc(j.technician || 'the technician') + ' yet. They draw it once when the officer signs, and it is kept for next time.</span>') + '<br>';
     if (issued) { h += 'Biosecurity officer: ' + esc(c.officer_name) + ', ' + esc(c.officer_designation) + ' (signed ' + esc(String(c.officer_signed_at).slice(0, 16)) + ' UTC).'; }
     else {
       h += 'Biosecurity officer:<div class="jb-grid"><label class="ap-field"><span>Choose an officer</span><select id="cf-off"><option value="">Type a name below</option>' + (j.officers || []).map(function (o) { return '<option value="' + esc(o.id) + '" data-n="' + esc(o.full_name) + '" data-d="' + esc(o.designation || 'Biosecurity Officer') + '">' + esc(o.full_name) + '</option>'; }).join('') + '</select></label><span></span>' +
@@ -271,13 +274,13 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     }
     $('c-body').innerHTML = h + '</div>';
     var btn = '';
-    if (!issued) { btn += '<button class="ap-btn alt" type="button" data-c="save">Save details</button> <button class="ap-btn" type="button" data-c="sign"' + (j.has_tech_signature ? '' : ' disabled') + '>Officer signs…</button> '; }
+    if (!issued) { btn += '<button class="ap-btn alt" type="button" data-c="save">Save details</button> <button class="ap-btn" type="button" data-c="sign">Officer signs…</button> '; }
     btn += '<a class="ap-btn alt" target="_blank" rel="noopener" href="api/allpest/job_cert.php?job_id=' + encodeURIComponent(cur) + '&pdf=1" style="text-decoration:none">View PDF</a> <a class="ap-btn alt" href="api/allpest/job_cert.php?job_id=' + encodeURIComponent(cur) + '&pdf=1&download=1" style="text-decoration:none">Download</a> ';
     if (issued && j.is_admin) { btn += '<button class="ap-btn alt" type="button" data-c="reopen">Reopen</button> '; }
     $('c-btns').innerHTML = btn + '<button class="ap-btn alt" type="button" data-c="close">Close</button>';
   }
   function certForm() {
-    var o = {action: 'save', job_id: cur}; CF.forEach(function (f) { o[f[0]] = $('cf-' + f[0]).value; }); return o;
+    var o = {action: 'save', job_id: cur}; CF.forEach(function (f) { o[f[0]] = $('cf-' + f[0]).value; }); if ($('cf-oname')) { o.officer_name = $('cf-oname').value; o.officer_designation = $('cf-odes').value; } return o;
   }
   function openCert(id) {
     cur = id; csay(''); $('c-body').textContent = 'Loading…'; $('c-btns').innerHTML = ''; $('c-dlg').showModal();
@@ -294,16 +297,18 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     if (a === 'reopen') { if (!window.confirm('Reopen this certificate? Both signatures are cleared and it must be signed again.')) { return; } cpost({action: 'reopen', job_id: cur}).then(function (j) { paintCert(j); csay('Reopened as a draft.'); }).catch(function (e) { csay(e.message, true); }); return; }
     if (a === 'sign') {
       if (!$('cf-oname').value.trim()) { csay('Enter the officer\'s name first.', true); return; }
-      cpost(certForm()).then(function () { $('s-msg').textContent = ''; $('s-dlg').showModal(); return (window.ApSignPad ? Promise.resolve() : loadScript('assets/js/allpest/signpad.js?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/signpad.js'); ?>')); })
-        .then(function () { pad = window.ApSignPad($('s-pad')); }).catch(function (e) { $('s-dlg').close(); csay(e.message, true); });
+      cpost(certForm()).then(function () { $('s-msg').textContent = ''; $('s-techbox').hidden = hasTech; $('s-dlg').showModal(); return (window.ApSignPad ? Promise.resolve() : loadScript('assets/js/allpest/signpad.js?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/signpad.js'); ?>')); })
+        .then(function () { pad = window.ApSignPad($('s-pad')); pad2 = hasTech ? null : window.ApSignPad($('s-pad2')); }).catch(function (e) { $('s-dlg').close(); csay(e.message, true); });
     }
   });
-  $('s-clear').onclick = function () { if (pad) { pad.clear(); } };
+  $('s-clear').onclick = function () { if (pad) { pad.clear(); } if (pad2) { pad2.clear(); } };
   $('s-cancel').onclick = function () { $('s-dlg').close(); };
   $('s-ok').onclick = function () {
     var png = pad ? pad.toPng() : null; if (!png) { $('s-msg').textContent = 'Please sign in the box first.'; $('s-msg').style.color = '#b91c1c'; return; }
+    var png2 = pad2 ? pad2.toPng() : null; if (!hasTech && !png2) { $('s-msg').textContent = 'The technician also needs to sign in the second box.'; $('s-msg').style.color = '#b91c1c'; return; }
     $('s-ok').disabled = true;
-    cpost({action: 'sign', job_id: cur, officer_name: $('cf-oname').value, officer_designation: $('cf-odes').value, signature: png}).then(function (j) { $('s-dlg').close(); paintCert(j); csay('Certificate issued. It will be attached to the invoice email.'); load(); })
+    var req = {action: 'sign', job_id: cur, officer_name: $('cf-oname').value, officer_designation: $('cf-odes').value, signature: png}; if (png2) { req.tech_signature = png2; }
+    cpost(req).then(function (j) { $('s-dlg').close(); paintCert(j); csay('Certificate issued. It will be attached to the invoice email.'); load(); })
       .catch(function (e) { $('s-msg').textContent = e.message; $('s-msg').style.color = '#b91c1c'; }).then(function () { $('s-ok').disabled = false; });
   };
   $('j-list').addEventListener('change', function (ev) {
