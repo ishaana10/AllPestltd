@@ -49,6 +49,7 @@ input[readonly],textarea[readonly]{background:#eef2ee}
 <body><main>
 <h1>Request a fumigation</h1>
 <p>Tell us about your containers and where they are. We will confirm the schedule by email.</p>
+<p>Need spraying, misting or fogging instead? <a href="public_allpest_service.php">Request a pest treatment</a>.</p>
 <?php if ($portal !== null): ?><p>Signed in through your customer portal as <strong><?= $h($portal['name']) ?></strong>. Your details below come from your account.</p><?php endif; ?>
 <?php if ($portalBad): ?><p class="note">This portal link is not valid or has expired. Please open the request form again from your customer portal, or fill it in below.</p><?php endif; ?>
 <form id="f" novalidate>
