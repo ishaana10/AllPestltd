@@ -60,7 +60,7 @@ final class ApRofListTest extends TestCase
         $rows = ApRof::listRecords(true, '', '', '', 1, 20)['rows'];
         $this->assertSame('MSKU0000013', $rows[0]['container_nos']);
         $this->assertSame(1, ApRof::listRecords(true, '', 'TCLU7654321', '', 1, 20)['total']);
-        $this->assertTrue(str_contains((string)file_get_contents(__DIR__ . '/../../../modules/allpest_rof/allpest_rof.php'), '<th align="left">Container no.</th>'));
+        $this->assertTrue(str_contains((string)file_get_contents(__DIR__ . '/../../../modules/allpest_rof/allpest_rof.php'), '<th>Container no.</th>'));
     }
 
     public function testListFiltersByStatusAndTreatsPercentSignsLiterally(): void
@@ -73,8 +73,27 @@ final class ApRofListTest extends TestCase
     public function testNewFumigationIsStartedFromAButtonInAModal(): void
     {
         $m = $this->src('modules/allpest_rof/allpest_rof.php');
-        foreach (['id="newbtn"', 'New fumigation', 'id="q"', 'id="stf"', 'id="pgprev"', 'id="pgnext"', 'list=1', "title: 'Start a new fumigation'"] as $n) { $this->assertTrue(str_contains($m, $n), "record screen has $n"); }
+        foreach (['id="newbtn"', 'New fumigation', 'id="q"', 'id="stf"', 'id="pgprev"', 'id="pgnext"', 'id="tyf"', 'id="srt"', 'id="pgsz"', 'id="chips"', 'data-pg=', 'st-closed', 'max-width:720px', 'data-l="Client"', 'list=1', "title: 'Start a new fumigation'"] as $n) { $this->assertTrue(str_contains($m, $n), "record screen has $n"); }
         $this->assertTrue(!str_contains($m, 'id="newcard"'), 'the form is no longer a card always on the page');
         $this->assertTrue(str_contains($this->src('api/allpest/treatments.php'), 'ApRof::listRecords'), 'API serves the paged list');
+    }
+
+    public function testListFiltersByTypeSortsAndCountsByStatus(): void
+    {
+        $this->db->exec("UPDATE ap_treatments SET rof_type = 'perishable' WHERE id = (SELECT id FROM ap_treatments ORDER BY scheduled_start LIMIT 1)");
+        $this->db->exec("UPDATE ap_treatments SET status = 'closed' WHERE id = (SELECT id FROM ap_treatments ORDER BY scheduled_start DESC LIMIT 1)");
+        $this->assertSame(1, ApRof::listRecords(true, '', '', '', 1, 20, 'perishable')['total']);
+        $this->assertSame(2, ApRof::listRecords(true, '', '', '', 1, 20, 'general')['total']);
+        $asc = ApRof::listRecords(true, '', '', '', 1, 20, '', 'start_asc')['rows'];
+        $this->assertSame('2026-12-01', substr((string)$asc[0]['scheduled_start'], 0, 10));
+        $byClient = array_column(ApRof::listRecords(true, '', '', '', 1, 20, '', 'client_asc')['rows'], 'customer_name');
+        $sorted = $byClient; sort($sorted, SORT_STRING | SORT_FLAG_CASE);
+        $this->assertSame($sorted, $byClient);
+        $res = ApRof::listRecords(true, '', '', 'closed', 1, 20);
+        $this->assertSame(['closed' => 1, 'planned' => 2], $res['counts'], 'counts ignore the status filter, so the chips stay whole');
+        $this->assertSame(1, $res['total']);
+        $this->assertArrayHasKey('technician', $res['rows'][0]);
+        $this->assertSame('T One', $res['rows'][0]['technician']);
+        $this->assertSame(3, ApRof::listRecords(true, '', '', '', 1, 20, '', 'bogus')['total'], 'an unknown sort falls back to newest first');
     }
 }

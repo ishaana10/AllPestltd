@@ -36,7 +36,7 @@ try {
         }
         if (!empty($_GET['list'])) {
             $uid = (string)($_SESSION['nu_user_id'] ?? '');
-            echo json_encode(ApRof::listRecords(ApAccess::can($uid, 'admin.treatments'), $uid, (string)($_GET['q'] ?? ''), (string)($_GET['status'] ?? ''), (int)($_GET['page'] ?? 1), (int)($_GET['per'] ?? 15)));
+            echo json_encode(ApRof::listRecords(ApAccess::can($uid, 'admin.treatments'), $uid, (string)($_GET['q'] ?? ''), (string)($_GET['status'] ?? ''), (int)($_GET['page'] ?? 1), (int)($_GET['per'] ?? 15), (string)($_GET['type'] ?? ''), (string)($_GET['sort'] ?? '')));
             exit;
         }
         if (!empty($_GET['mine'])) {

@@ -125,7 +125,7 @@ final class ApRof
      * One page of records for the list: newest first, searched by reference, client or site, optionally one status.
      * Staff without the all-records permission see only their own. @return array{rows:array<int,array<string,mixed>>,total:int}
      */
-    public static function listRecords(bool $all, string $userId, string $q, string $status, int $page, int $per): array
+    public static function listRecords(bool $all, string $userId, string $q, string $status, int $page, int $per, string $type = '', string $sort = ''): array
     {
         $db = ApDb::get();
         $per = max(1, min(100, $per));
@@ -138,17 +138,24 @@ final class ApRof
             $where[] = "(r.reference LIKE ? ESCAPE '!' OR r.customer_name LIKE ? ESCAPE '!' OR r.site_address LIKE ? ESCAPE '!' OR EXISTS (SELECT 1 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = t.id AND c.container_no LIKE ? ESCAPE '!'))";
             array_push($args, $like, $like, $like, $like);
         }
+        if (in_array($type, ['general', 'perishable'], true)) { $where[] = 't.rof_type = ?'; $args[] = $type; }
+        $base = ' FROM ap_treatments t JOIN ap_requests r ON r.id = t.request_id';
+        $wBase = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+        $counts = [];   // per status, with the search and type applied but not the status itself, so the filter chips always show what each would give
+        foreach ($db->fetchAll('SELECT t.status AS s, COUNT(*) AS n' . $base . $wBase . ' GROUP BY t.status', $args) as $c) { $counts[(string)$c['s']] = (int)$c['n']; }
         if ($status !== '') { $where[] = 't.status = ?'; $args[] = $status; }
         $w = $where ? ' WHERE ' . implode(' AND ', $where) : '';
-        $from = ' FROM ap_treatments t JOIN ap_requests r ON r.id = t.request_id' . $w;
+        $from = $base . $w;
+        ksort($counts);
+        $order = ['start_asc' => 't.scheduled_start ASC, t.id', 'client_asc' => 'r.customer_name ASC, t.id', 'client_desc' => 'r.customer_name DESC, t.id', 'ref_asc' => 'r.reference ASC, t.id', 'ref_desc' => 'r.reference DESC, t.id'][$sort] ?? 't.scheduled_start DESC, t.id';
         $total = (int)($db->fetchOne('SELECT COUNT(*) AS n' . $from, $args)['n'] ?? 0);
-        $rows = $db->fetchAll('SELECT t.id, t.status, t.rof_type, t.scheduled_start, r.reference, r.customer_name, r.site_address' . $from . ' ORDER BY t.scheduled_start DESC, t.id LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), $args);
+        $rows = $db->fetchAll('SELECT t.id, t.status, t.rof_type, t.rof_no, t.scheduled_start, r.reference, r.customer_name, r.site_address, (SELECT k.full_name FROM ap_technicians k WHERE k.id = t.technician_id) AS technician' . $from . ' ORDER BY ' . $order . ' LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per), $args);
         foreach ($rows as &$row) {
             $cs = $db->fetchAll('SELECT c.container_no FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$row['id']]);
             $row['container_nos'] = implode(', ', array_filter(array_map(static fn($c) => (string)$c['container_no'], $cs), static fn($x) => $x !== ''));
         }
         unset($row);
-        return ['rows' => $rows, 'total' => $total];
+        return ['rows' => $rows, 'total' => $total, 'counts' => $counts];
     }
 
     /** Attach an uploaded picture to the record (one list for the whole form; viewed for audit and verification). */
