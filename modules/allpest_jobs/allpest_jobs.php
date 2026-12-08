@@ -54,8 +54,12 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     </div>
     <label class="ap-field"><span>Site address</span><input id="j-site"></label>
     <div class="ap-grid">
-      <label class="ap-field"><span>Quantity</span><input id="j-qty" inputmode="decimal" placeholder="e.g. 150"></label>
-      <label class="ap-field"><span>Measured in</span><select id="j-unit"><option value="m2">Area (m²)</option><option value="visit">Visits</option><option value="20ft">20ft containers</option><option value="40ft">40ft containers</option></select></label>
+      <label class="ap-field" id="j-qtywrap"><span>Quantity</span><input id="j-qty" inputmode="decimal" placeholder="e.g. 150"></label>
+      <label class="ap-field"><span>Measured in</span><select id="j-unit"><option value="m2">Area (m²)</option><option value="visit">Visits</option><option value="20ft">20ft containers</option><option value="40ft">40ft containers</option><option value="mixed">20ft and 40ft containers</option></select></label>
+    </div>
+    <div class="ap-grid" id="j-mixwrap" hidden>
+      <label class="ap-field"><span>20ft containers</span><input id="j-q20" inputmode="numeric" placeholder="0"></label>
+      <label class="ap-field"><span>40ft containers</span><input id="j-q40" inputmode="numeric" placeholder="0"></label>
     </div>
     <div class="ap-grid">
       <label class="ap-field"><span>Vessel (optional)</span><input id="j-vessel" maxlength="200" placeholder="e.g. MV Pacific Star"></label>
@@ -76,6 +80,11 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     </div>
     <p id="j-dmsg" class="ap-muted" role="status"></p>
     <p id="j-btns"></p>
+  </dialog>
+  <dialog id="i-dlg">
+    <h2 id="i-title">Invoice</h2>
+    <div id="i-body">Loading…</div>
+    <p id="i-btns"></p>
   </dialog>
   <dialog id="c-dlg">
     <h2 id="c-title">Certificate of treatment</h2>
@@ -99,6 +108,9 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   var api = 'api/allpest/jobs.php', msg = document.getElementById('jmsg'), picked = 0, tm = null, rows = [], filter = 'all', editing = null, opts = {technicians: [], is_admin: false};
   var STATUSES = [['all', 'All'], ['requested', 'Requested'], ['open', 'Open'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
   var UNITS = {m2: 'm²', visit: 'visit(s)', '20ft': '× 20ft', '40ft': '× 40ft'};
+  function qtyText(r) { return r.unit === 'mixed' ? (r.qty_20ft || 0) + ' × 20ft + ' + (r.qty_40ft || 0) + ' × 40ft' : esc(r.qty) + ' ' + (UNITS[r.unit] || ''); }
+  var INV = {draft: 'Draft - finance has not checked it', verified: 'Verified - ready to post to ERPX', posting: 'Posting to ERPX (will retry)', sending: 'Posting to ERPX', posted: 'Posted to ERPX'};
+  function money(v) { return (parseFloat(v) || 0).toFixed(2); }
   function $(id) { return document.getElementById(id); }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function say(t, bad) { msg.textContent = t; msg.style.color = bad ? '#b91c1c' : ''; msg.scrollIntoView({block: 'nearest'}); }
@@ -158,11 +170,14 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     });
     if (!list.length) { $('j-list').textContent = rows.length ? 'No jobs match.' : 'No jobs yet. Press + Add job to make one.'; return; }
     $('j-list').innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Job</th><th>Date</th><th>Service</th><th>Customer / site</th><th>Qty</th><th>Technician</th><th>Status</th><th></th></tr>' + list.map(function (r) {
-      var qty = r.status === 'requested' && r.customer_qty ? esc(r.customer_qty) + ' <span class="ap-muted">(asked)</span>' : esc(r.qty) + ' ' + (UNITS[r.unit] || '');
+      var qty = r.status === 'requested' && r.customer_qty ? esc(r.customer_qty) + ' <span class="ap-muted">(asked)</span>' : qtyText(r);
       var act = '';
       if (r.status === 'requested') { act += '<button type="button" class="ap-btn" data-edit="' + esc(r.id) + '">Review</button> '; }
       if (r.status === 'open') { act += '<button type="button" class="ap-btn alt" data-edit="' + esc(r.id) + '">Edit</button> <button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button> '; }
-      if (r.status === 'completed') { act += '<button type="button" class="ap-btn alt" data-edit="' + esc(r.id) + '">Edit</button> '; }
+      if (r.status === 'completed') {
+        act += '<button type="button" class="ap-btn alt" data-edit="' + esc(r.id) + '">Edit</button> ';
+        act += r.invoice_id ? '<button type="button" class="ap-btn" data-inv="' + esc(r.invoice_id) + '">View invoice</button> ' : '<button type="button" class="ap-btn" data-raise="' + esc(r.id) + '">Raise invoice</button> ';
+      }
       act += extraLinks(r);
       if (r.status === 'open' || r.status === 'completed') { act += '<button type="button" class="ap-btn' + (r.cert_status === 'issued' ? ' alt' : '') + '" data-cert="' + esc(r.id) + '">' + (r.cert_status === 'issued' ? 'Certificate ' + esc(r.cert_no) : 'Certificate') + '</button> '; }
       if (r.status !== 'requested' && r.status !== 'cancelled') {
@@ -170,7 +185,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
           '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ';
       }
       return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span>' + cont(r) + '</td><td>' + qty +
-        '</td><td>' + esc(r.technician || '') + '</td><td><span class="jb-tag ' + esc(r.status) + '">' + esc(r.status) + '</span>' + (r.invoice_no ? '<br><span class="ap-muted">' + esc(r.invoice_no) + '</span>' : '') + '</td><td>' + act + '</td></tr>';
+        '</td><td>' + esc(r.technician || '') + '</td><td><span class="jb-tag ' + esc(r.status) + '">' + esc(r.status) + '</span>' + (r.status === 'completed' ? '<br>' + (r.invoice_id ? '<span class="ap-muted">' + esc(r.invoice_no) + ' &middot; ' + esc(INV[r.invoice_status] || r.invoice_status) + '</span>' : '<span style="color:#b45309">No invoice yet</span>') : r.status === 'open' ? '<br><span class="ap-muted">Invoice is raised on Complete</span>' : '') + '</td><td>' + act + '</td></tr>';
     }).join('') + '</table></div>';
   }
   function load() {
@@ -180,7 +195,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   $('j-search').addEventListener('input', draw);
 
   /* ---- the add / edit / review form ---- */
-  var FIELDS = ['j-vessel', 'j-conts', 'j-find', 'j-name', 'j-email', 'j-tin', 'j-phone', 'j-site', 'j-qty', 'j-pests', 'j-chem', 'j-cqty', 'j-dil', 'j-notes'];
+  var FIELDS = ['j-q20', 'j-q40', 'j-vessel', 'j-conts', 'j-find', 'j-name', 'j-email', 'j-tin', 'j-phone', 'j-site', 'j-qty', 'j-pests', 'j-chem', 'j-cqty', 'j-dil', 'j-notes'];
   function techSelect(sel) {
     $('j-tech').innerHTML = (opts.is_admin ? '<option value="">Choose a technician</option>' : '') + opts.technicians.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.full_name) + '</option>'; }).join('');
     if (sel) { $('j-tech').value = sel; }
@@ -195,7 +210,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     $('j-title').textContent = review ? 'Review request ' + job.job_no : edit ? (done ? 'Edit completed job ' : 'Edit job ') + job.job_no : 'Add job';
     $('j-custbox').hidden = !!job; $('j-photobox').hidden = review;
     $('j-techwrap').hidden = edit; techSelect(job ? job.technician_id : '');
-    ['j-service', 'j-site', 'j-qty', 'j-unit'].forEach(function (id) { $(id).disabled = done; });
+    ['j-service', 'j-site', 'j-qty', 'j-unit', 'j-q20', 'j-q40'].forEach(function (id) { $(id).disabled = done; });
     var rq = $('j-req');
     if (review) {
       rq.hidden = false;
@@ -205,8 +220,9 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     if (job) {
       $('j-site').value = job.site_address || ''; $('j-qty').value = job.qty != null ? parseFloat(job.qty) : ''; $('j-unit').value = job.unit || 'm2'; $('j-pests').value = job.target_pests || '';
       $('j-chem').value = job.chemical || ''; $('j-cqty').value = job.chemical_qty != null ? parseFloat(job.chemical_qty) : ''; $('j-cunit').value = job.chemical_unit || 'l'; $('j-dil').value = job.dilution || ''; $('j-notes').value = job.notes || '';
-      $('j-vessel').value = job.vessel || ''; $('j-conts').value = job.container_nos || '';
+      $('j-vessel').value = job.vessel || ''; $('j-conts').value = job.container_nos || ''; $('j-q20').value = job.qty_20ft != null ? job.qty_20ft : ''; $('j-q40').value = job.qty_40ft != null ? job.qty_40ft : '';
     }
+    syncUnit();
     var b = '';
     if (review) { b = '<button class="ap-btn" type="button" data-act="accept">Accept and assign</button> <button class="ap-btn alt" type="button" data-act="decline">Decline</button> '; }
     else if (edit) { b = '<button class="ap-btn" type="button" data-act="update">Save changes</button> '; }
@@ -214,8 +230,10 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     $('j-btns').innerHTML = b + '<button class="ap-btn alt" type="button" data-act="close">Close</button>';
     $('j-dlg').showModal();
   }
+  function syncUnit() { var m = $('j-unit').value === 'mixed'; $('j-mixwrap').hidden = !m; $('j-qtywrap').hidden = m; }
+  $('j-unit').addEventListener('change', syncUnit);
   function form() {
-    return {service: $('j-service').value, job_date: $('j-date').value, technician_id: $('j-tech').value, site_address: $('j-site').value, qty: $('j-qty').value, unit: $('j-unit').value, target_pests: $('j-pests').value,
+    return {service: $('j-service').value, job_date: $('j-date').value, technician_id: $('j-tech').value, site_address: $('j-site').value, qty: $('j-qty').value, qty_20ft: $('j-q20').value, qty_40ft: $('j-q40').value, unit: $('j-unit').value, target_pests: $('j-pests').value,
       vessel: $('j-vessel').value, container_nos: $('j-conts').value, chemical: $('j-chem').value, chemical_qty: $('j-cqty').value, chemical_unit: $('j-cunit').value, dilution: $('j-dil').value, notes: $('j-notes').value};
   }
   function run(act) {
@@ -258,10 +276,41 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   ['j-name', 'j-email', 'j-tin'].forEach(function (id) { $(id).addEventListener('input', function () { picked = 0; }); });
 
 
+  /* ---- the job's invoice, read-only ---- */
+  function openInvoice(id) {
+    $('i-title').textContent = 'Invoice'; $('i-body').textContent = 'Loading…'; $('i-btns').innerHTML = '<button class="ap-btn alt" type="button" data-i="close">Close</button>'; $('i-dlg').showModal();
+    fetch('api/allpest/invoices.php?id=' + encodeURIComponent(id), {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Could not open the invoice.'); } return j; }); }).then(function (v) {
+      $('i-title').innerHTML = 'Invoice ' + esc(v.invoice_no) + ' <span class="jb-tag ' + (v.status === 'posted' ? 'completed' : 'requested') + '">' + esc(INV[v.status] || v.status) + '</span>';
+      var h = '<p>' + esc(v.customer_name) + (v.customer_tin ? ' &middot; TIN ' + esc(v.customer_tin) : '') + '<br><span class="ap-muted">Job ' + esc(v.reference) + ' &middot; dated ' + esc(v.invoice_date) + ' &middot; due ' + esc(v.due_date || '') + '</span></p>' +
+        '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Description</th><th>Qty</th><th>Price</th><th>Amount</th></tr>' +
+        (v.lines || []).map(function (l) { return '<tr><td>' + esc(l.description) + '</td><td>' + esc(parseFloat(l.qty)) + '</td><td>' + money(l.unit_price) + '</td><td>' + money(l.amount) + '</td></tr>'; }).join('') +
+        '</table></div><p style="text-align:right">Subtotal ' + money(v.subtotal) + '<br>Tax (' + esc(parseFloat(v.tax_rate) || 0) + '%) ' + money(v.tax_amount) + '<br><strong>Total ' + money(v.total) + '</strong></p>';
+      if (v.status === 'posted') { h += '<p>ERPX invoice <strong>' + esc(v.erpx_invoice_no) + '</strong>, posted ' + esc(v.posted_at || '') + '.</p>'; }
+      else { h += '<p class="ap-muted">' + (v.status === 'draft' ? 'Finance checks the prices, then posts it to ERPX from the Invoices page.' : 'It is on its way to ERPX.') + '</p>'; }
+      if (v.last_error) { h += '<p style="color:#b91c1c">ERPX said: ' + esc(v.last_error) + '</p>'; }
+      h += '<p class="ap-muted">' + (v.sent_at ? 'Emailed to ' + esc(v.sent_to || 'the customer') + ' on ' + esc(String(v.sent_at).slice(0, 16)) + ' UTC.' : 'Not emailed to the customer yet.') + '</p>';
+      if (parseFloat(v.total) === 0) { h += '<p style="color:#b45309">The total is 0: no price was found. Check the ERPX product codes and prices in Settings, then finance can correct the draft.</p>'; }
+      $('i-body').innerHTML = h;
+      $('i-btns').innerHTML = '<a class="ap-btn alt" target="_blank" rel="noopener" style="text-decoration:none" href="api/allpest/invoices.php?pdf=' + encodeURIComponent(id) + '">View PDF</a> <a class="ap-btn alt" style="text-decoration:none" href="api/allpest/invoices.php?pdf=' + encodeURIComponent(id) + '&download=1">Download</a> <button class="ap-btn alt" type="button" data-i="close">Close</button>';
+    }).catch(function (e) { $('i-body').textContent = e.message; });
+  }
+  $('i-btns').addEventListener('click', function (ev) { if (ev.target.getAttribute && ev.target.getAttribute('data-i') === 'close') { $('i-dlg').close(); } });
+
   /* ---- certificate of treatment (spraying, misting and fogging) ---- */
-  var cur = null, cert = null, pad = null, pad2 = null, hasTech = true;
+  var cur = null, cert = null, pad = null, pad2 = null, hasTech = true, countries = [];
+  var DURATIONS = [['15 minutes', 15], ['30 minutes', 30], ['45 minutes', 45], ['1 hour', 60], ['1 hour 30 minutes', 90], ['2 hours', 120], ['3 hours', 180], ['4 hours', 240], ['6 hours', 360], ['8 hours', 480], ['12 hours', 720], ['24 hours', 1440]];
+  fetch('api/allpest/lookups_public.php', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) { countries = j.countries || []; }).catch(function () {});
+  function minutesOf(txt) { var hit = DURATIONS.filter(function (d) { return d[0] === txt; })[0]; if (hit) { return hit[1]; } var m = /(\d+(?:\.\d+)?)\s*(h|hr|hour|hours|m|min|mins|minutes)\b/i.exec(txt || ''); return m ? Math.round(parseFloat(m[1]) * (/^h/i.test(m[2]) ? 60 : 1)) : 0; }
+  function pick(id, label, v, list, dis) { var has = !v || list.indexOf(v) >= 0; return '<select id="' + id + '"' + dis + '><option value="">Choose…</option>' + (has ? '' : '<option selected>' + esc(v) + '</option>') + list.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; }
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function autoClear() {
+    var t = $('cf-treated_at'), c = $('cf-cleared_at'), m = minutesOf($('cf-duration').value);
+    if (!t || !t.value || !m || (c.value && c.getAttribute('data-auto') !== '1')) { return; }
+    var d = new Date(t.value); if (isNaN(d.getTime())) { return; } d = new Date(d.getTime() + m * 60000);
+    c.value = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); c.setAttribute('data-auto', '1');
+  }
   var CF = [['agent', 'Agent', 'wide'], ['origin', 'Country of origin'], ['destination', 'Country of destination'], ['vessel', 'Vessel', 'wide'], ['container_nos', 'Container numbers (one per line)', 'wide', 'area'], ['description', 'Description'], ['place', 'Place of treatment'],
-    ['areas', 'Areas covered (one per line)', 'wide', 'area'], ['duration', 'Duration (e.g. 6 hours)'], ['method', 'Method of treatment'], ['treated_at', 'Date and time of treatment', '', 'dt'], ['cleared_at', 'Clearance date and time', '', 'dt'],
+    ['areas', 'Areas covered (one per line)', 'wide', 'area'], ['duration', 'Duration of treatment'], ['method', 'Method of treatment'], ['treated_at', 'Date and time of treatment', '', 'dt'], ['cleared_at', 'Clearance date and time', '', 'dt'],
     ['chemical', 'Chemical application'], ['dose', 'Dose applied'], ['technician_names', 'Technician(s)', 'wide']];
   function loadScript(src) { return new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
   function cget(url) { return fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Failed'); } return j; }); }); }
@@ -276,6 +325,8 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     var h = '<div class="jb-grid">' + CF.map(function (f) {
       var v = c[f[0]] || '', id = 'cf-' + f[0], cls = f[2] === 'wide' ? ' wide' : '';
       if (f[3] === 'dt') { v = v ? String(v).replace(' ', 'T').slice(0, 16) : ''; return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span><input id="' + id + '" type="datetime-local" value="' + esc(v) + '"' + dis + '></label>'; }
+      if (f[0] === 'origin' || f[0] === 'destination') { return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span>' + pick(id, f[1], c[f[0]] || '', countries, dis) + '</label>'; }
+      if (f[0] === 'duration') { return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span>' + pick(id, f[1], c.duration || '', DURATIONS.map(function (d) { return d[0]; }), dis) + '</label>'; }
       if (f[3] === 'area') { return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span><textarea id="' + id + '" rows="3"' + dis + '>' + esc(v) + '</textarea></label>'; }
       return '<label class="ap-field' + cls + '"><span>' + f[1] + '</span><input id="' + id + '" value="' + esc(v) + '"' + dis + '></label>';
     }).join('') + '</div>';
@@ -296,10 +347,13 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     var o = {action: 'save', job_id: cur}; CF.forEach(function (f) { o[f[0]] = $('cf-' + f[0]).value; }); if ($('cf-oname')) { o.officer_name = $('cf-oname').value; o.officer_designation = $('cf-odes').value; } return o;
   }
   function openCert(id) {
-    cur = id; csay(''); $('c-body').textContent = 'Loading…'; $('c-btns').innerHTML = ''; $('c-dlg').showModal();
+    cur = id; if (!countries.length) { fetch('api/allpest/lookups_public.php', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) { countries = j.countries || []; }).catch(function () {}); }
+     csay(''); $('c-body').textContent = 'Loading…'; $('c-btns').innerHTML = ''; $('c-dlg').showModal();
     cget('api/allpest/job_cert.php?job_id=' + encodeURIComponent(id)).then(paintCert).catch(function (e) { $('c-body').textContent = e.message; $('c-btns').innerHTML = '<button class="ap-btn alt" type="button" data-c="close">Close</button>'; });
   }
   $('c-body').addEventListener('change', function (ev) {
+    if (ev.target.id === 'cf-cleared_at') { ev.target.removeAttribute('data-auto'); return; }
+    if (ev.target.id === 'cf-treated_at' || ev.target.id === 'cf-duration') { autoClear(); return; }
     if (ev.target.id !== 'cf-off') { return; }
     var o = ev.target.selectedOptions[0]; if (o && o.value) { $('cf-oname').value = o.getAttribute('data-n'); $('cf-odes').value = o.getAttribute('data-d'); }
   });
@@ -331,6 +385,9 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   $('j-list').addEventListener('click', function (ev) {
     var t = ev.target, ed = t.getAttribute && t.getAttribute('data-edit');
     var ce = t.getAttribute && t.getAttribute('data-cert'); if (ce) { openCert(ce); return; }
+    var iv = t.getAttribute && t.getAttribute('data-inv'); if (iv) { openInvoice(iv); return; }
+    var rz = t.getAttribute && t.getAttribute('data-raise');
+    if (rz) { t.disabled = true; post({action: 'raise_invoice', id: rz}).then(function (r) { say('Invoice raised.'); load(); openInvoice(r.invoice_id); }).catch(function (e) { say(e.message, true); t.disabled = false; }); return; }
     if (ed) { var job = rows.filter(function (r) { return r.id === ed; })[0]; if (job) { openForm(job); } return; }
     var rm = t.getAttribute && t.getAttribute('data-rmphotos');
     if (rm) {

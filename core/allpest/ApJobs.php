@@ -21,7 +21,7 @@ require_once __DIR__ . '/ApFijiTowns.php';
 final class ApJobs
 {
     public const SERVICES = ['spraying', 'misting', 'fogging'];
-    public const UNITS = ['m2', 'visit', '20ft', '40ft'];
+    public const UNITS = ['m2', 'visit', '20ft', '40ft', 'mixed'];   // 'mixed' = some 20ft and some 40ft containers in one treatment
     private const CHEM_UNITS = ['', 'ml', 'l', 'g', 'kg'];
 
     /** @return array{job_id:string,request_id:string,reference:string} */
@@ -50,6 +50,18 @@ final class ApJobs
         return ['job_id' => $jobId, 'request_id' => $requestId, 'reference' => $reference];
     }
 
+    /** Raise (or find) the invoice of a completed job, for when it was not made at completion. @return array{invoice_id:?string} */
+    public static function raiseInvoice(string $jobId, string $userId): array
+    {
+        $job = self::mine($jobId, $userId);
+        if ($job['status'] !== 'completed') { throw new InvalidArgumentException('Complete the job first. The invoice is raised when the job is completed.'); }
+        $have = ApDb::get()->fetchOne('SELECT id FROM ap_invoices WHERE request_id = ?', [$job['request_id']]);
+        if ($have) { return ['invoice_id' => (string)$have['id']]; }
+        $id = ApInvoices::raiseForJob((string)$job['request_id']);
+        if ($id === null) { throw new InvalidArgumentException('The invoice could not be raised. Check the ERPX product codes and prices in Settings.'); }
+        return ['invoice_id' => $id];
+    }
+
     /** Correct a job. Once it is completed (and invoiced) only the details can change, not the service, quantity or site that were billed. */
     public static function update(string $jobId, array $in, string $userId): void
     {
@@ -57,7 +69,7 @@ final class ApJobs
         $job = self::mine($jobId, $userId);
         if (!in_array($job['status'], ['open', 'completed'], true)) { throw new InvalidArgumentException('This job can no longer be changed.'); }
         $have = self::existing($job);
-        if ($job['status'] === 'completed') { $in = array_diff_key($in, array_flip(['service', 'site_address', 'qty', 'unit'])); }
+        if ($job['status'] === 'completed') { $in = array_diff_key($in, array_flip(['service', 'site_address', 'qty', 'unit', 'qty_20ft', 'qty_40ft'])); }
         $f = self::clean($in + $have, false);
         $site = $f['site_address'];
         unset($f['site_address']);
@@ -110,7 +122,7 @@ final class ApJobs
         if ($site === '') { throw new ApIntakeRejected('Please enter the site where the work is to be done.'); }
         $unit = (string)($input['unit'] ?? 'm2');
         if ($unit === '') { $unit = 'm2'; }
-        if (!in_array($unit, self::UNITS, true)) { throw new ApIntakeRejected('The size is in m2, visits, 20ft containers or 40ft containers.'); }
+        if (!in_array($unit, self::UNITS, true) || $unit === 'mixed') { throw new ApIntakeRejected('The size is in m2, visits, 20ft containers or 40ft containers.'); }
         $qtyRaw = trim((string)($input['qty'] ?? ''));
         if ($qtyRaw !== '') {
             if (!is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000) { throw new ApIntakeRejected('The size must be a number above 0, or leave it blank if you are not sure.'); }
@@ -265,7 +277,7 @@ final class ApJobs
     {
         $r = ApDb::get()->fetchOne('SELECT site_address FROM ap_requests WHERE id = ?', [$job['request_id']]);
         return ['service' => $job['service'], 'site_address' => (string)$r['site_address'], 'job_date' => $job['job_date'], 'qty' => $job['qty'], 'unit' => $job['unit'], 'target_pests' => $job['target_pests'],
-            'chemical' => $job['chemical'], 'chemical_qty' => $job['chemical_qty'], 'chemical_unit' => $job['chemical_unit'], 'dilution' => $job['dilution'], 'notes' => $job['notes'], 'vessel' => $job['vessel'], 'container_nos' => $job['container_nos']];
+            'chemical' => $job['chemical'], 'chemical_qty' => $job['chemical_qty'], 'chemical_unit' => $job['chemical_unit'], 'dilution' => $job['dilution'], 'notes' => $job['notes'], 'vessel' => $job['vessel'], 'container_nos' => $job['container_nos'], 'qty_20ft' => $job['qty_20ft'], 'qty_40ft' => $job['qty_40ft']];
     }
 
     /** @return array<string,mixed> validated job fields */
@@ -276,9 +288,21 @@ final class ApJobs
         $site = mb_substr(trim((string)($in['site_address'] ?? '')), 0, 500);
         if ($site === '') { throw new InvalidArgumentException('Enter the site address.'); }
         $qtyRaw = trim((string)($in['qty'] ?? ''));
-        if (!is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000) { throw new InvalidArgumentException('Enter the area or number of visits (more than 0).'); }
         $unit = (string)($in['unit'] ?? 'm2');
-        if (!in_array($unit, self::UNITS, true)) { throw new InvalidArgumentException('The quantity is in m2, visits, 20ft containers or 40ft containers.'); }
+        if (!in_array($unit, self::UNITS, true)) { throw new InvalidArgumentException('The quantity is in m2, visits, 20ft containers, 40ft containers or both.'); }
+        $q20 = null; $q40 = null;
+        if ($unit === 'mixed') {
+            $whole = static function (mixed $v, string $what): int {
+                $v = trim((string)$v);
+                if ($v === '') { return 0; }
+                if (!ctype_digit($v) || (int)$v > 100000) { throw new InvalidArgumentException('Enter a whole number of ' . $what . ' containers (or leave it blank).'); }
+                return (int)$v;
+            };
+            $q20 = $whole($in['qty_20ft'] ?? '', '20ft'); $q40 = $whole($in['qty_40ft'] ?? '', '40ft');
+            if ($q20 + $q40 < 1) { throw new InvalidArgumentException('Enter how many 20ft and 40ft containers.'); }
+            $qtyRaw = (string)($q20 + $q40);
+        }
+        if (!is_numeric($qtyRaw) || (float)$qtyRaw <= 0 || (float)$qtyRaw > 1000000) { throw new InvalidArgumentException('Enter the area or number of visits (more than 0).'); }
         if (in_array($unit, ['20ft', '40ft'], true) && (float)$qtyRaw != floor((float)$qtyRaw)) { throw new InvalidArgumentException('Enter a whole number of containers.'); }
         $cu = (string)($in['chemical_unit'] ?? '');
         if (!in_array($cu, self::CHEM_UNITS, true)) { throw new InvalidArgumentException('Chemical unit is ml, l, g or kg.'); }
@@ -291,7 +315,7 @@ final class ApJobs
         return ['service' => $service, 'site_address' => $site, 'job_date' => $date, 'qty' => number_format((float)$qtyRaw, 2, '.', ''), 'unit' => $unit,
             'target_pests' => $t('target_pests', 300), 'chemical' => $t('chemical', 150), 'chemical_qty' => $cq === '' ? null : number_format((float)$cq, 3, '.', ''),
             'chemical_unit' => $cq === '' && $cu === '' ? null : ($cu === '' ? null : $cu), 'dilution' => $t('dilution', 60), 'notes' => $t('notes', 2000),
-            'vessel' => $t('vessel', 200), 'container_nos' => self::containers((string)($in['container_nos'] ?? ''))];
+            'vessel' => $t('vessel', 200), 'container_nos' => self::containers((string)($in['container_nos'] ?? '')), 'qty_20ft' => $q20, 'qty_40ft' => $q40];
     }
 
     /** Container numbers typed one per line or separated by commas or semicolons: upper case, no repeats, at most 100. @return ?string one per line */

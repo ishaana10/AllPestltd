@@ -77,6 +77,12 @@ final class ApJobCert
         foreach (self::TEXT as $k => $max) {
             if (array_key_exists($k, $in)) { $v = mb_substr(trim(str_replace("\r", '', (string)$in[$k])), 0, $max); $f[$k] = $v === '' ? null : $v; }
         }
+        foreach (['origin', 'destination'] as $k) {
+            if (!empty($f[$k]) && $f[$k] !== (string)($c[$k] ?? '')) {
+                require_once __DIR__ . '/ApLookups.php';
+                if (!ApLookups::isCountry((string)$f[$k])) { throw new InvalidArgumentException('Choose the country from the list.'); }
+            }
+        }
         foreach (['treated_at', 'cleared_at'] as $k) {
             if (array_key_exists($k, $in)) { $f[$k] = self::moment((string)$in[$k]); }
         }
@@ -99,7 +105,8 @@ final class ApJobCert
         if ($techSig === '') {
             // No stored signature yet: the technician draws it once, here, and it is kept on their profile for every later certificate.
             if (!$tech || $techPngDataUrl === null || trim($techPngDataUrl) === '') { throw new InvalidArgumentException('The technician has no signature saved. They can draw it here once and it is kept on their profile.'); }
-            if ((string)$tech['user_id'] === '' || (string)$tech['user_id'] !== $userId) { throw new InvalidArgumentException('Only the technician can draw their own signature. Ask them to sign in, or add it to their profile.'); }
+            $own = (string)$tech['user_id'] !== '' && (string)$tech['user_id'] === $userId;
+            if (!$own && !ApAccess::can($userId, 'admin.jobs')) { throw new InvalidArgumentException('Only the technician (or an administrator) can draw the technician\'s signature.'); }
             try { $techPng = ApSigning::checkedPng($techPngDataUrl); } catch (ApSigningRefused $e) { throw new InvalidArgumentException('Technician signature: ' . $e->getMessage()); }
         }
         $name = mb_substr(trim($officerName), 0, 150);

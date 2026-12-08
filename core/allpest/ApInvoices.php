@@ -153,28 +153,40 @@ final class ApInvoices
         $rate = (string)ApSettings::get('erpx.tax_rate', '0');
         $fiji = self::now()->setTimezone(new DateTimeZone('Pacific/Fiji'));
         $now = self::now()->format('Y-m-d H:i:s');
-        $sized = in_array($job['unit'], ['20ft', '40ft'], true);
-        $code = trim((string)ApSettings::get('erpx.product.' . $job['service'] . ($sized ? '_' . $job['unit'] : ''), ''));
-        $price = self::priceFor($code);
-        $qty = (float)$job['qty'];
-        $net = (int)round($price * $qty);
-        $tax = self::taxCents($net, $rate);
+        $svc = (string)$job['service'];
+        $where = ucfirst($svc) . ' - ' . trim((string)$req['site_address']);
+        $pests = $job['target_pests'] ? ' - ' . $job['target_pests'] : '';
+        $fmt = static fn (float $q): string => rtrim(rtrim(number_format($q, 2, '.', ''), '0'), '.');
+        // One line per size when a treatment has both 20ft and 40ft containers; otherwise one line.
+        if ($job['unit'] === 'mixed') {
+            $plan = [];
+            foreach (['20ft' => (int)$job['qty_20ft'], '40ft' => (int)$job['qty_40ft']] as $size => $n) { if ($n > 0) { $plan[] = [$size, (float)$n, $size . ' container(s)']; } }
+        } else {
+            $plan = [[in_array($job['unit'], ['20ft', '40ft'], true) ? (string)$job['unit'] : '', (float)$job['qty'], ['m2' => 'm²', '20ft' => '20ft container(s)', '40ft' => '40ft container(s)'][$job['unit']] ?? 'visit(s)']];
+        }
+        $lines = []; $netAll = 0; $taxAll = 0;
+        foreach ($plan as [$size, $qty, $unit]) {
+            $code = trim((string)ApSettings::get('erpx.product.' . $svc . ($size !== '' ? '_' . $size : ''), ''));
+            $price = self::priceFor($code);
+            $net = (int)round($price * $qty); $tax = self::taxCents($net, $rate);
+            $netAll += $net; $taxAll += $tax;
+            $lines[] = ['desc' => $where . ' - ' . $fmt($qty) . ' ' . $unit . $pests, 'qty' => $qty, 'price' => $price, 'net' => $net, 'tax' => $tax];
+        }
         $id = ApId::uuid();
-        $unit = ['m2' => 'm²', '20ft' => '20ft container(s)', '40ft' => '40ft container(s)'][$job['unit']] ?? 'visit(s)';
-        $desc = ucfirst((string)$job['service']) . ' - ' . trim((string)$req['site_address']) . ' - ' . rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.') . ' ' . $unit
-            . ($job['target_pests'] ? ' - ' . $job['target_pests'] : '');
         try {
             $db->insert('ap_invoices', ['id' => $id, 'request_id' => $requestId, 'invoice_no' => self::nextNumber(), 'status' => 'draft',
                 'invoice_date' => $fiji->format('Y-m-d'), 'due_date' => $fiji->modify('+30 days')->format('Y-m-d'),
                 'customer_name' => $req['customer_name'], 'customer_email' => strtolower((string)$req['customer_email']), 'customer_tin' => $req['customer_tin'],
                 'customer_phone' => $req['customer_phone'], 'customer_address' => $req['customer_address'], 'tax_rate' => $rate === '' ? '0' : $rate,
-                'subtotal' => self::money($net), 'tax_amount' => self::money($tax), 'discount' => '0.00', 'total' => self::money($net + $tax),
-                'notes' => ucfirst((string)$job['service']) . ' job ' . $job['job_no'], 'created_at' => $now, 'updated_at' => $now]);
+                'subtotal' => self::money($netAll), 'tax_amount' => self::money($taxAll), 'discount' => '0.00', 'total' => self::money($netAll + $taxAll),
+                'notes' => ucfirst($svc) . ' job ' . $job['job_no'], 'created_at' => $now, 'updated_at' => $now]);
         } catch (Throwable $e) {
             return null;
         }
-        $db->insert('ap_invoice_lines', ['id' => ApId::uuid(), 'invoice_id' => $id, 'sort_no' => 1, 'description' => mb_substr($desc, 0, 255), 'qty' => number_format($qty, 2, '.', ''),
-            'unit_price' => self::money($price), 'tax_amount' => self::money($tax), 'amount' => self::money($net + $tax)]);
+        foreach ($lines as $i => $l) {
+            $db->insert('ap_invoice_lines', ['id' => ApId::uuid(), 'invoice_id' => $id, 'sort_no' => $i + 1, 'description' => mb_substr($l['desc'], 0, 255), 'qty' => number_format($l['qty'], 2, '.', ''),
+                'unit_price' => self::money($l['price']), 'tax_amount' => self::money($l['tax']), 'amount' => self::money($l['net'] + $l['tax'])]);
+        }
         ApAudit::request('invoice.drafted', $requestId, ['invoice_id' => $id]);
         self::autoPost($id);
         self::autoEmail($id, 'generated');
