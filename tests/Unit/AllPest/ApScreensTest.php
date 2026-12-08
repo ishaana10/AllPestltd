@@ -172,4 +172,13 @@ final class ApScreensTest extends TestCase
         $this->assertStringContainsString("'jobcert.next'", (string)file_get_contents($this->root . '/api/allpest/settings.php'));
         $this->assertStringContainsString('jobcert.next', (string)file_get_contents($this->root . '/modules/allpest_settings/allpest_settings.php'));
     }
+
+    public function testJobsCarryContainerNumbersAndVesselAndCompletedJobsCanBeEdited(): void
+    {
+        $j = (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php');
+        foreach (['id="j-vessel"', 'id="j-conts"', "r.status === 'completed'", 'container_nos'] as $needle) { $this->assertStringContainsString($needle, $j, $needle); }
+        $p = (string)file_get_contents($this->root . '/public_allpest_service.php');
+        $this->assertStringContainsString('name="container_nos"', $p);
+        $this->assertStringContainsString('name="vessel"', $p);
+    }
 }

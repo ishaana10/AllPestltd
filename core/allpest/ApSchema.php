@@ -19,7 +19,8 @@ final class ApSchema
         }
         // Columns added after the first release (installs made before then do not have them).
         foreach ([
-            'jobs' => ['photo_ids' => 'TEXT NULL', 'photos_pdf_file_id' => 'CHAR(36) NULL', 'customer_qty' => 'VARCHAR(40) NULL'],
+            'jobs' => ['photo_ids' => 'TEXT NULL', 'photos_pdf_file_id' => 'CHAR(36) NULL', 'customer_qty' => 'VARCHAR(40) NULL', 'vessel' => 'VARCHAR(200) NULL', 'container_nos' => 'TEXT NULL'],
+            'job_certs' => ['container_nos' => 'TEXT NULL'],
             'requests' => ['photos_pdf_file_id' => 'CHAR(36) NULL', 'extra_pdf_ids' => 'TEXT NULL', 'container_list' => 'TEXT NULL', 'site_town' => 'VARCHAR(60) NULL', 'erpx_party_id' => 'INT NULL', 'erpx_tenant_id' => 'INT NULL'],
             'invoices' => ['sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
             'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL', 'container_size' => 'VARCHAR(10) NULL'],
@@ -83,9 +84,9 @@ final class ApSchema
             // One row per spraying / misting / fogging job a technician makes. It hangs off an ap_requests row (job_type = the service) so customers, invoices, emails and ERPX posting are shared with fumigation.
             'jobs' => [$id . ', request_id CHAR(36) NOT NULL, job_no VARCHAR(30) NOT NULL, service VARCHAR(20) NOT NULL, status VARCHAR(12) NOT NULL DEFAULT \'open\', technician_id CHAR(36) NULL, job_date DATE NOT NULL, '
                 . 'qty DECIMAL(10,2) NOT NULL DEFAULT 1, unit VARCHAR(10) NOT NULL DEFAULT \'m2\', target_pests VARCHAR(300) NULL, chemical VARCHAR(150) NULL, chemical_qty DECIMAL(10,3) NULL, chemical_unit VARCHAR(10) NULL, '
-                . 'dilution VARCHAR(60) NULL, notes TEXT NULL, customer_qty VARCHAR(40) NULL, created_by VARCHAR(64) NULL, completed_at DATETIME NULL, ' . $created . ', ' . $updated, ['request_id', 'technician_id']],
+                . 'dilution VARCHAR(60) NULL, notes TEXT NULL, customer_qty VARCHAR(40) NULL, vessel VARCHAR(200) NULL, container_nos TEXT NULL, created_by VARCHAR(64) NULL, completed_at DATETIME NULL, ' . $created . ', ' . $updated, ['request_id', 'technician_id']],
             // The certificate of treatment a fogging job produces (one per job). The technician signature is the one stored on their profile; the officer draws theirs on a pad.
-            'job_certs' => [$id . ', job_id CHAR(36) NOT NULL, cert_no VARCHAR(20) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT \'draft\', agent VARCHAR(200) NULL, origin VARCHAR(100) NULL, destination VARCHAR(100) NULL, vessel VARCHAR(200) NULL, '
+            'job_certs' => [$id . ', job_id CHAR(36) NOT NULL, cert_no VARCHAR(20) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT \'draft\', agent VARCHAR(200) NULL, origin VARCHAR(100) NULL, destination VARCHAR(100) NULL, vessel VARCHAR(200) NULL, container_nos TEXT NULL, '
                 . 'description VARCHAR(300) NULL, areas TEXT NULL, place VARCHAR(300) NULL, duration VARCHAR(60) NULL, treated_at DATETIME NULL, cleared_at DATETIME NULL, method VARCHAR(60) NULL, chemical VARCHAR(150) NULL, dose VARCHAR(80) NULL, '
                 . 'technician_names VARCHAR(300) NULL, tech_signature_file_id CHAR(36) NULL, officer_name VARCHAR(150) NULL, officer_designation VARCHAR(150) NULL, officer_signature_file_id CHAR(36) NULL, officer_signed_at DATETIME NULL, issued_at DATETIME NULL, content_sha256 CHAR(64) NULL, '
                 . $created . ', ' . $updated, ['job_id']],

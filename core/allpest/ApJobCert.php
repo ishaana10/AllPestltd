@@ -18,7 +18,7 @@ require_once __DIR__ . '/ApJobs.php';
  */
 final class ApJobCert
 {
-    private const TEXT = ['agent' => 200, 'origin' => 100, 'destination' => 100, 'vessel' => 200, 'description' => 300, 'areas' => 1500, 'place' => 300, 'duration' => 60, 'method' => 60, 'chemical' => 150, 'dose' => 80, 'technician_names' => 300, 'officer_name' => 150, 'officer_designation' => 150];
+    private const TEXT = ['agent' => 200, 'origin' => 100, 'destination' => 100, 'vessel' => 200, 'container_nos' => 2000, 'description' => 300, 'areas' => 1500, 'place' => 300, 'duration' => 60, 'method' => 60, 'chemical' => 150, 'dose' => 80, 'technician_names' => 300, 'officer_name' => 150, 'officer_designation' => 150];
 
     /** The certificate for a spraying, misting or fogging job, created (prefilled, numbered) the first time. @return array<string,mixed> */
     public static function ensure(string $jobId, string $userId): array
@@ -42,10 +42,19 @@ final class ApJobCert
         try {
             $no = self::allocate();
             $db->insert('ap_job_certs', ['id' => ApId::uuid(), 'job_id' => $jobId, 'cert_no' => $no, 'status' => 'draft', 'agent' => (string)($req['customer_name'] ?? ''), 'place' => (string)($req['site_address'] ?? ''),
-                'method' => ucfirst((string)$job['service']), 'chemical' => $job['chemical'] ?: null, 'dose' => $job['dilution'] ?: null, 'technician_names' => (string)($tech['full_name'] ?? ''), 'created_at' => $now, 'updated_at' => $now]);
+                'vessel' => $job['vessel'] ?: null, 'container_nos' => $job['container_nos'] ?: null, 'method' => ucfirst((string)$job['service']), 'chemical' => $job['chemical'] ?: null, 'dose' => $job['dilution'] ?: null, 'technician_names' => (string)($tech['full_name'] ?? ''), 'created_at' => $now, 'updated_at' => $now]);
             $db->commit();
         } catch (Throwable $e) { $db->rollback(); throw $e; }
         return $db->fetchOne('SELECT * FROM ap_job_certs WHERE job_id = ?', [$jobId]);
+    }
+
+    /** A correction to the job carries over to its certificate while that is still a draft; an issued certificate is never touched. */
+    public static function followJob(string $jobId): void
+    {
+        $db = ApDb::get();
+        $job = $db->fetchOne('SELECT vessel, container_nos FROM ap_jobs WHERE id = ?', [$jobId]);
+        if (!$job) { return; }
+        $db->update('ap_job_certs', ['vessel' => $job['vessel'] ?: null, 'container_nos' => $job['container_nos'] ?: null, 'updated_at' => gmdate('Y-m-d H:i:s')], "job_id = ? AND status = 'draft'", [$jobId]);
     }
 
     private static function prefix(): string { return (string)ApSettings::get('jobcert.prefix', 'AP-FO-'); }

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Spraying / misting / fogging jobs. A technician sees and works their own jobs; an administrator sees all.
  * GET [?status=requested|open|completed|cancelled]   -> {data: jobs}      GET ?options=1 -> {technicians, is_admin} for the add/edit form
- * POST action = create | update (id) | complete (id: finishes the job and raises the invoice at once) | accept (id + job fields + technician_id: an administrator turns a customer's request into an open job) | decline (id) | remove_photos (id: delete the photos so a new set can be uploaded) | photos (id, file_ids[]: site photos from upload.php, kept as one compressed PDF)
+ * POST action = create | update (id; a completed job can still have its details corrected, not its service, site or quantity) | complete (id: finishes the job and raises the invoice at once) | accept (id + job fields + technician_id: an administrator turns a customer's request into an open job) | decline (id) | remove_photos (id: delete the photos so a new set can be uploaded) | photos (id, file_ids[]: site photos from upload.php, kept as one compressed PDF)
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';

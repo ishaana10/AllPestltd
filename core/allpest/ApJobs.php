@@ -50,17 +50,20 @@ final class ApJobs
         return ['job_id' => $jobId, 'request_id' => $requestId, 'reference' => $reference];
     }
 
-    /** Correct an open job. */
+    /** Correct a job. Once it is completed (and invoiced) only the details can change, not the service, quantity or site that were billed. */
     public static function update(string $jobId, array $in, string $userId): void
     {
         $db = ApDb::get();
         $job = self::mine($jobId, $userId);
-        if ($job['status'] !== 'open') { throw new InvalidArgumentException('A completed job can no longer be changed.'); }
-        $f = self::clean($in + self::existing($job), false);
+        if (!in_array($job['status'], ['open', 'completed'], true)) { throw new InvalidArgumentException('This job can no longer be changed.'); }
+        $have = self::existing($job);
+        if ($job['status'] === 'completed') { $in = array_diff_key($in, array_flip(['service', 'site_address', 'qty', 'unit'])); }
+        $f = self::clean($in + $have, false);
         $site = $f['site_address'];
         unset($f['site_address']);
         $db->update('ap_jobs', $f + ['updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$jobId]);
         $db->update('ap_requests', ['site_address' => $site, 'job_type' => $f['service'], 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$job['request_id']]);
+        try { require_once __DIR__ . '/ApJobCert.php'; ApJobCert::followJob($jobId); } catch (Throwable $e) { error_log('[allpest jobcert] ' . $e->getMessage()); }
         ApAudit::request('job.updated', (string)$job['request_id'], ['by' => $userId]);
     }
 
@@ -121,6 +124,7 @@ final class ApJobs
         if ($portal !== null) { ApRequests::throttlePortal($portal['tid'], $portal['pid']); } else { ApRequests::throttle($ip, $email); }
 
         $t = static fn (string $k, int $n): ?string => ($v = mb_substr(trim((string)($input[$k] ?? '')), 0, $n)) === '' ? null : $v;
+        try { $containers = self::containers((string)($input['container_nos'] ?? '')); } catch (InvalidArgumentException $e) { throw new ApIntakeRejected($e->getMessage()); }
         $now = gmdate('Y-m-d H:i:s');
         $requestId = ApId::uuid(); $jobId = ApId::uuid();
         $reference = ApRequests::nextReference();
@@ -133,7 +137,7 @@ final class ApJobs
                 'requested_date' => $dateRaw !== '' ? $dateRaw : null, 'client_token' => $token !== '' ? mb_substr($token, 0, 64) : null, 'ip' => mb_substr($ip, 0, 45), 'created_at' => $now, 'updated_at' => $now]);
             $db->insert('ap_jobs', ['id' => $jobId, 'request_id' => $requestId, 'job_no' => $reference, 'service' => $service, 'status' => 'requested', 'technician_id' => null, 'job_date' => $dateRaw !== '' ? $dateRaw : gmdate('Y-m-d'),
                 'qty' => $qtyRaw !== '' ? number_format((float)$qtyRaw, 2, '.', '') : '1.00', 'unit' => $unit, 'customer_qty' => $qtyRaw !== '' ? $qtyRaw . ' ' . $unit : '',
-                'target_pests' => $t('target_pests', 300), 'notes' => $t('notes', 2000), 'created_by' => 'public', 'created_at' => $now, 'updated_at' => $now]);
+                'target_pests' => $t('target_pests', 300), 'notes' => $t('notes', 2000), 'vessel' => $t('vessel', 200), 'container_nos' => $containers, 'created_by' => 'public', 'created_at' => $now, 'updated_at' => $now]);
             if ($photos) {
                 $all = ApRequests::storeIntakePhotos($photos, $reference, $ip, $stored);
                 $db->update('ap_requests', ['photos_pdf_file_id' => $all[0], 'extra_pdf_ids' => count($all) > 1 ? json_encode(array_slice($all, 1)) : null], 'id = ?', [$requestId]);
@@ -261,7 +265,7 @@ final class ApJobs
     {
         $r = ApDb::get()->fetchOne('SELECT site_address FROM ap_requests WHERE id = ?', [$job['request_id']]);
         return ['service' => $job['service'], 'site_address' => (string)$r['site_address'], 'job_date' => $job['job_date'], 'qty' => $job['qty'], 'unit' => $job['unit'], 'target_pests' => $job['target_pests'],
-            'chemical' => $job['chemical'], 'chemical_qty' => $job['chemical_qty'], 'chemical_unit' => $job['chemical_unit'], 'dilution' => $job['dilution'], 'notes' => $job['notes']];
+            'chemical' => $job['chemical'], 'chemical_qty' => $job['chemical_qty'], 'chemical_unit' => $job['chemical_unit'], 'dilution' => $job['dilution'], 'notes' => $job['notes'], 'vessel' => $job['vessel'], 'container_nos' => $job['container_nos']];
     }
 
     /** @return array<string,mixed> validated job fields */
@@ -286,7 +290,20 @@ final class ApJobs
         $t = static fn (string $k, int $n): ?string => ($v = mb_substr(trim((string)($in[$k] ?? '')), 0, $n)) === '' ? null : $v;
         return ['service' => $service, 'site_address' => $site, 'job_date' => $date, 'qty' => number_format((float)$qtyRaw, 2, '.', ''), 'unit' => $unit,
             'target_pests' => $t('target_pests', 300), 'chemical' => $t('chemical', 150), 'chemical_qty' => $cq === '' ? null : number_format((float)$cq, 3, '.', ''),
-            'chemical_unit' => $cq === '' && $cu === '' ? null : ($cu === '' ? null : $cu), 'dilution' => $t('dilution', 60), 'notes' => $t('notes', 2000)];
+            'chemical_unit' => $cq === '' && $cu === '' ? null : ($cu === '' ? null : $cu), 'dilution' => $t('dilution', 60), 'notes' => $t('notes', 2000),
+            'vessel' => $t('vessel', 200), 'container_nos' => self::containers((string)($in['container_nos'] ?? ''))];
+    }
+
+    /** Container numbers typed one per line or separated by commas or semicolons: upper case, no repeats, at most 100. @return ?string one per line */
+    public static function containers(string $raw): ?string
+    {
+        $out = [];
+        foreach (preg_split('/[\r\n,;]+/', $raw) ?: [] as $n) {
+            $n = mb_strtoupper(mb_substr(trim($n), 0, 30));
+            if ($n !== '') { $out[$n] = true; }
+        }
+        if (count($out) > 100) { throw new InvalidArgumentException('At most 100 container numbers on one job.'); }
+        return $out ? implode("\n", array_keys($out)) : null;
     }
 
     /** Customer columns for the request: from the saved ERPX customer list, or typed (walk-in). */
