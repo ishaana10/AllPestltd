@@ -75,9 +75,8 @@ final class ApJobs
         }
         $db->update('ap_requests', ['status' => 'completed', 'updated_at' => $now], 'id = ?', [$job['request_id']]);
         ApAudit::request('job.completed', (string)$job['request_id'], ['by' => $userId]);
-        if ($job['service'] === 'fogging') {   // the certificate of treatment is made with the job, ready for the officer to sign
-            try { require_once __DIR__ . '/ApJobCert.php'; ApJobCert::ensure($jobId, $userId); } catch (Throwable $e) { error_log('[allpest jobcert] ' . $e->getMessage()); }
-        }
+        // the certificate of treatment (spraying, misting or fogging) is made with the job, ready for the officer to sign
+        try { require_once __DIR__ . '/ApJobCert.php'; ApJobCert::ensure($jobId, $userId); } catch (Throwable $e) { error_log('[allpest jobcert] ' . $e->getMessage()); }
         return ['invoice_id' => ApInvoices::raiseForJob((string)$job['request_id'])];
     }
 

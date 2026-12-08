@@ -459,7 +459,7 @@ final class ApJobsTest extends TestCase
         $this->assertSame(0.0, (float)$this->db->fetchOne('SELECT unit_price FROM ap_invoice_lines WHERE invoice_id = ?', [$r['invoice_id']])['unit_price']);
     }
 
-    public function testCompletingAFoggingJobMakesItsDraftCertificateButSprayingDoesNot(): void
+    public function testCompletingAServiceJobMakesItsDraftCertificate(): void
     {
         $f = $this->job(['service' => 'fogging']);
         ApJobs::complete($f['job_id'], 'u-tech');
@@ -468,7 +468,7 @@ final class ApJobsTest extends TestCase
         $this->assertSame('Hotel Lagoon', $c['agent']);
         $s = $this->job();
         ApJobs::complete($s['job_id'], 'u-tech');
-        $this->assertSame(1, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_job_certs')['n']);
+        $this->assertSame(2, (int)$this->db->fetchOne('SELECT COUNT(*) AS n FROM ap_job_certs')['n'], 'spraying and misting get one too');
     }
 
     public function testTheSignedCertificateTravelsWithTheInvoiceEmail(): void

@@ -92,7 +92,7 @@ final class ApJobCertRenderer
             $pdf->SetTextColor(35, 45, 40);
             foreach ($items as $i => $r) {
                 $pdf->SetFont('helvetica', '', 9.5);
-                $h = max(7.5, $pdf->getStringHeight($width - 60, (string)$r[1]) + 3);
+                $h = max(7, $pdf->getStringHeight($width - 60, (string)$r[1]) + 3);
                 if ($pdf->GetY() + $h > 270) { $pdf->AddPage(); }
                 $y = $pdf->GetY();
                 $pdf->SetFillColor(240, 244, 241);
@@ -117,16 +117,16 @@ final class ApJobCertRenderer
         $y = $pdf->GetY(); $bw = 86;
         $box = static function (TCPDF $pdf, float $x, float $y, float $w, string $title, ?string $img, string $name, string $sub, string $date): void {
             $pdf->SetDrawColor(210, 218, 213);
-            $pdf->Rect($x, $y, $w, 42, 'D');
+            $pdf->Rect($x, $y, $w, 36, 'D');
             $pdf->SetFont('helvetica', 'B', 8.5);
             $pdf->SetTextColor(90, 100, 95);
             $pdf->SetXY($x + 3, $y + 2);
             $pdf->Cell($w - 6, 4, strtoupper($title), 0, 1, 'L');
-            if ($img !== null) { $pdf->Image($img, $x + 4, $y + 8, 0, 17, 'PNG', '', '', false, 300); }
-            else { $pdf->SetDrawColor(150, 160, 155); $pdf->SetLineStyle(['dash' => '2,2']); $pdf->Line($x + 4, $y + 24, $x + $w - 4, $y + 24); $pdf->SetLineStyle(['dash' => 0]); }
+            if ($img !== null) { $pdf->Image($img, $x + 4, $y + 7, 0, 14, 'PNG', '', '', false, 300); }
+            else { $pdf->SetDrawColor(150, 160, 155); $pdf->SetLineStyle(['dash' => '2,2']); $pdf->Line($x + 4, $y + 21, $x + $w - 4, $y + 21); $pdf->SetLineStyle(['dash' => 0]); }
             $pdf->SetFont('helvetica', 'B', 9.5);
             $pdf->SetTextColor(35, 45, 40);
-            $pdf->SetXY($x + 3, $y + 27);
+            $pdf->SetXY($x + 3, $y + 23);
             $pdf->Cell($w - 6, 4.5, $name, 0, 1, 'L');
             $pdf->SetFont('helvetica', '', 8.5);
             $pdf->SetTextColor(90, 100, 95);
@@ -138,7 +138,23 @@ final class ApJobCertRenderer
         $first = trim(explode('/', str_replace(',', '/', (string)($c['technician_names'] ?? '')))[0]);
         $box($pdf, $left, $y, $bw, 'Technician', $c['_sig_tech'] ?? null, $first, 'Fumigator / technician in charge', $issued !== '' ? substr($issued, 0, 10) : '');
         $box($pdf, $left + $width - $bw, $y, $bw, 'Biosecurity officer', $c['_sig_officer'] ?? null, (string)($c['officer_name'] ?? ''), (string)($c['officer_designation'] ?? ''), !empty($c['officer_signed_at']) ? substr(self::when((string)$c['officer_signed_at']), 0, 10) : '');
-        $pdf->SetY($y + 46);
+        $pdf->SetY($y + 40);
+        $qrY = $pdf->GetY();
+        if (!empty($c['_verify_url'])) {
+            if ($qrY + 26 > 282) { $pdf->AddPage(); $qrY = $pdf->GetY(); }
+            // The QR points at the live verification page, so a printed or forwarded copy can always be checked.
+            $pdf->write2DBarcode((string)$c['_verify_url'], 'QRCODE,M', $left, $qrY, 24, 24, ['border' => 0, 'padding' => 0, 'fgcolor' => [0, 0, 0], 'bgcolor' => false], 'N');
+            $pdf->SetFont('helvetica', 'B', 9);
+            $pdf->SetTextColor($g[0], $g[1], $g[2]);
+            $pdf->SetXY($left + 28, $qrY + 3);
+            $pdf->Cell($width - 28, 5, 'Verify this certificate', 0, 1, 'L');
+            $pdf->SetFont('helvetica', '', 8.5);
+            $pdf->SetTextColor(90, 100, 95);
+            $pdf->SetX($left + 28);
+            $pdf->MultiCell($width - 28, 4, 'Scan the code to check certificate ' . ($c['cert_no'] ?? '') . ' live. It is valid only while the verification page says so.', 0, 'L', false, 1);
+            $pdf->SetY($qrY + 26);
+        }
+        $pdf->SetAutoPageBreak(false);
         $pdf->SetFont('helvetica', 'I', 8);
         $pdf->SetTextColor(120, 130, 125);
         $pdf->MultiCell($width, 4, 'This certificate records the treatment named above. Times are Fiji local time. Issued by ' . ($b['name'] ?? '') . '.', 0, 'C');
