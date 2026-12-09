@@ -242,6 +242,7 @@ window.NuApp = {
     'updater','import_export','developer_settings','word_certificates','api_manager',
     'barcode',
     'allpest_reckoner',
+    'allpest_public',
     'procedures',
     'customer_requests',
     'projects','cloud_storage',

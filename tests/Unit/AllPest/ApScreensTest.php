@@ -197,4 +197,16 @@ final class ApScreensTest extends TestCase
         foreach (['<th>Service</th>', 'id="svc"', 'r.job_type', 'fumigation', 'fogging', 'spraying', 'misting'] as $needle) { $this->assertStringContainsString($needle, $page, $needle); }
         $this->assertStringContainsString('r.job_type', (string)file_get_contents($this->root . '/api/allpest/invoices.php'), 'the list carries the service');
     }
+
+    public function testInvoicesAndJobsFilterByDateAndThePublicFormsAreInTheNav(): void
+    {
+        $inv = (string)file_get_contents($this->root . '/modules/allpest_invoices/allpest_invoices.php');
+        $job = (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php');
+        $this->assertStringContainsString('id="d-from"', $inv); $this->assertStringContainsString('id="d-to"', $inv); $this->assertStringContainsString('r.invoice_date', $inv);
+        $this->assertStringContainsString('id="d-from"', $job); $this->assertStringContainsString('id="d-to"', $job); $this->assertStringContainsString('r.job_date', $job);
+        $this->assertArrayHasKey('allpest_public', ApForms::moduleEntries(), 'a sidebar entry for the public forms');
+        $this->assertStringContainsString("'allpest_public'", (string)file_get_contents($this->root . '/assets/js/nubuilder-next.js'));
+        $m = (string)file_get_contents($this->root . '/modules/allpest_public/allpest_public.php');
+        foreach (['public_allpest_request.php', 'public_allpest_service.php', 'Copy link'] as $needle) { $this->assertStringContainsString($needle, $m, $needle); }
+    }
 }
