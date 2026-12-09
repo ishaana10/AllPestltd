@@ -27,13 +27,14 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
 .ap-scope dialog#inv{width:min(980px,96vw);max-height:92vh;overflow:auto;border:1px solid #9fb0a5;border-radius:10px;padding:16px}
 .ap-scope dialog#inv::backdrop{background:rgba(0,0,0,.4)}
 .ap-scope .ap-badge.draft{background:#fff1c9}.ap-scope .ap-badge.verified{background:#dbeafe}.ap-scope .ap-badge.posting,.ap-scope .ap-badge.sending{background:#fde1c8}.ap-scope .ap-badge.posted{background:#dcfce7}
-.ap-scope .ap-badge.err{background:#fee2e2}.ap-scope .ap-badge.mail{background:#e0f2fe}.ap-scope .ap-badge.none{background:#eef2ee;color:#667}
+.ap-scope .ap-badge.svc{background:#ede9fe}.ap-scope .ap-badge.svc.fumigation{background:#dcfce7}.ap-scope .ap-badge.svc.fogging{background:#e0f2fe}.ap-scope .ap-badge.svc.spraying{background:#fef9c3}.ap-scope .ap-badge.svc.misting{background:#ffe4e6}.ap-scope .ap-badge.err{background:#fee2e2}.ap-scope .ap-badge.mail{background:#e0f2fe}.ap-scope .ap-badge.none{background:#eef2ee;color:#667}
 </style>
 <div class="ap-scope">
   <h1>Invoices</h1>
   <p id="msg" class="ap-muted"></p>
   <div class="iv-bar" id="chips"></div>
-  <div class="iv-bar"><input id="q" class="grow" type="search" placeholder="Search invoice, request, customer or ERPX number" aria-label="Search invoices"></div>
+  <div class="iv-bar"><input id="q" class="grow" type="search" placeholder="Search invoice, request, customer or ERPX number" aria-label="Search invoices">
+    <select id="svc" aria-label="Type of service"><option value="">All services</option><option value="fumigation">Fumigation</option><option value="fogging">Fogging</option><option value="spraying">Spraying</option><option value="misting">Misting</option></select></div>
   <div class="ap-card" id="list">Loading…</div>
   <div class="iv-bar" id="pager"></div>
   <dialog id="inv"></dialog>
@@ -52,6 +53,8 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   var LABEL = {draft: 'Draft (finance to check)', verified: 'Verified - ready to post', posting: 'Posting to ERPX (will retry)', sending: 'Posting to ERPX', posted: 'Posted to ERPX'};
   var SHORT = {draft: 'Draft', verified: 'Verified', posting: 'Posting', sending: 'Posting', posted: 'Posted'};
   var CHIPS = [['all', 'All'], ['draft', 'Draft'], ['verified', 'Verified'], ['posting', 'Posting'], ['posted', 'Posted'], ['emailed', 'Emailed'], ['notemailed', 'Not emailed']];
+  var SERVICE = {fumigation: 'Fumigation', fogging: 'Fogging', spraying: 'Spraying', misting: 'Misting'}, svcSel = document.getElementById('svc');
+  function svcName(r) { var k = r.job_type || 'fumigation'; return SERVICE[k] || (k.charAt(0).toUpperCase() + k.slice(1)); }
   var all = [], filter = 'all', page = 1, size = 10, chips = document.getElementById('chips'), pager = document.getElementById('pager'), search = document.getElementById('q');
   function badge(st) { return '<span class="ap-badge ' + esc(st) + '">' + esc(LABEL[st] || st) + '</span>'; }
   function match(r, f) {
@@ -63,7 +66,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   }
   function filtered() {
     var q = search.value.trim().toLowerCase();
-    return all.filter(function (r) { return match(r, filter) && (!q || [r.invoice_no, r.reference, r.customer_name, r.erpx_invoice_no].join(' ').toLowerCase().indexOf(q) >= 0); });
+    return all.filter(function (r) { return match(r, filter) && (!svcSel.value || (r.job_type || 'fumigation') === svcSel.value) && (!q || [r.invoice_no, r.reference, r.customer_name, r.erpx_invoice_no, svcName(r)].join(' ').toLowerCase().indexOf(q) >= 0); });
   }
   function draw() {
     chips.innerHTML = CHIPS.map(function (c) { return '<button type="button" class="iv-chip' + (filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<b>' + all.filter(function (r) { return match(r, c[0]); }).length + '</b></button>'; }).join('');
@@ -72,11 +75,11 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     if (!all.length) { list.innerHTML = '<p class="ap-muted">No invoices yet. One is raised when every ROF of a request is closed.</p>'; pager.innerHTML = ''; return; }
     if (!rows.length) { list.innerHTML = '<p class="ap-muted">No invoices match.</p>'; pager.innerHTML = ''; return; }
     var from = (page - 1) * size, part = rows.slice(from, from + size);
-    list.innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Invoice</th><th>Date</th><th>Request</th><th>Customer</th><th>Total</th><th>Status</th><th>Emailed</th><th>ERPX</th><th></th></tr>' + part.map(function (r) {
+    list.innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Invoice</th><th>Date</th><th>Request</th><th>Service</th><th>Customer</th><th>Total</th><th>Status</th><th>Emailed</th><th>ERPX</th><th></th></tr>' + part.map(function (r) {
       var mail = r.sent_at ? '<span class="ap-badge mail">Emailed ' + esc(r.sent_at.slice(0, 10)) + '</span>' : '<span class="ap-badge none">Not emailed</span>';
       var erpx = r.erpx_invoice_no ? '<span class="ap-badge posted">' + esc(r.erpx_invoice_no) + '</span>' : (r.last_error ? '<span class="ap-badge err" title="' + esc(r.last_error) + '">Failed, retrying</span>' : '');
       var edit = ADMIN && r.status === 'draft';
-      return '<tr><td><strong>' + esc(r.invoice_no) + '</strong></td><td>' + esc(r.invoice_date || '') + '</td><td>' + esc(r.reference) + '</td><td>' + esc(r.customer_name) + '</td><td>' + money(r.total) + '</td><td>' + badge(r.status) + '</td><td>' + mail + '</td><td>' + erpx +
+      return '<tr><td><strong>' + esc(r.invoice_no) + '</strong></td><td>' + esc(r.invoice_date || '') + '</td><td>' + esc(r.reference) + '</td><td><span class="ap-badge svc ' + esc(r.job_type || 'fumigation') + '">' + esc(svcName(r)) + '</span></td><td>' + esc(r.customer_name) + '</td><td>' + money(r.total) + '</td><td>' + badge(r.status) + '</td><td>' + mail + '</td><td>' + erpx +
         '</td><td><button type="button" class="ap-btn' + (edit ? '' : ' alt') + '" data-open="' + esc(r.id) + '">' + (edit ? 'Edit' : 'View') + '</button></td></tr>';
     }).join('') + '</table></div>';
     var btn = function (label, p, dis) { return '<button type="button" class="iv-chip" data-p="' + p + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>'; };
@@ -90,6 +93,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   pager.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-p]'); if (b && !b.disabled) { page = +b.getAttribute('data-p'); draw(); } });
   pager.addEventListener('change', function (ev) { if (ev.target.id === 'psize') { size = +ev.target.value; page = 1; draw(); } });
   search.addEventListener('input', function () { page = 1; draw(); });
+  svcSel.addEventListener('change', function () { page = 1; draw(); });
   function show(inv) {
     cur = inv; picked = 0;
     var edit = ADMIN && inv.status === 'draft';
