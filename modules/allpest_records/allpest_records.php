@@ -9,6 +9,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.records')) {
 }
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
+<?php require dirname(__DIR__, 2) . '/core/allpest/cards_include.php'; ?>
 <div class="ap-scope">
   <h1>Fumigation records</h1>
   <p id="rtabs" role="tablist" style="display:flex;flex-wrap:wrap;gap:8px"></p>
