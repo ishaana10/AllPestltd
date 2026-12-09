@@ -92,7 +92,8 @@
   .ap-scope .ap-cardrow td.ap-cardhead::before{display:none}
   .ap-scope .ap-cardrow td.ap-cardhead::after{content:"\25BE";position:absolute;right:14px;top:12px;transition:transform .15s}
   .ap-scope .ap-cardrow.open td.ap-cardhead::after{transform:rotate(180deg)}
-  .ap-scope .ap-cardrow td.ap-cardkeep{display:block}
+  .ap-scope .ap-cardrow td.ap-cardkeep{display:inline-block;width:50%;box-sizing:border-box;vertical-align:top}
+  .ap-scope .ap-card:has(table[data-cards="1"]){padding:0;border:0;background:none;box-shadow:none}
   .ap-scope .ap-cardrow.open td{display:block}
   .ap-scope .ap-cardrow td.ap-cardact::before{display:none}
 }

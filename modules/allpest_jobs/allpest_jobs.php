@@ -16,7 +16,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
 <style>
 .ap-scope .jb-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .ap-scope .jb-bar .grow{flex:1 1 220px;min-width:180px}.ap-scope .jb-bar select,.ap-scope .jb-bar input:not(.grow){width:auto}.ap-scope .jb-bar label{display:inline-flex;align-items:center;gap:6px;margin:0}
-@media (max-width:720px){.ap-scope .jb-bar{flex-direction:column;align-items:stretch}.ap-scope .jb-bar .grow,.ap-scope .jb-bar select,.ap-scope .jb-bar input,.ap-scope .jb-bar button{width:100%}.ap-scope .jb-bar label{display:flex;justify-content:space-between}.ap-scope .jb-bar label input{width:70%}}
+@media (max-width:720px){.ap-scope .jb-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ap-scope .jb-filters .grow,.ap-scope .jb-filters select,.ap-scope .jb-filters button{grid-column:1/-1;width:100%;flex:none}.ap-scope .jb-filters label{display:flex;flex-direction:column;align-items:stretch;gap:2px}.ap-scope .jb-filters label input{width:100%}.ap-scope .jb-bar:not(.jb-filters){gap:6px}.ap-scope .jb-bar .jb-chip{padding:4px 10px;font-size:13px}}
 .ap-scope .jb-chip{padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit}
 .ap-scope .jb-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}
 .ap-scope .jb-chip b{font-weight:600;margin-left:4px}
@@ -33,7 +33,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   <p id="jmsg" class="ap-muted">Spraying, misting and fogging. Customers can also ask for these on the public request page; their requests wait here for review.</p>
   <div id="j-prog"></div>
   <div class="jb-bar" id="j-chips"></div>
-  <div class="jb-bar"><input id="j-search" class="grow" type="search" placeholder="Search job, customer, site or service" aria-label="Search jobs">
+  <div class="jb-bar jb-filters"><input id="j-search" class="grow" type="search" placeholder="Search job, customer, site or service" aria-label="Search jobs">
     <label class="ap-muted">From <input id="d-from" type="date" aria-label="Jobs from date"></label> <label class="ap-muted">To <input id="d-to" type="date" aria-label="Jobs to date"></label> <button type="button" class="ap-btn alt" id="d-clear">Clear dates</button></div>
   <div class="ap-card"><div id="j-list">Loading…</div></div>
 
