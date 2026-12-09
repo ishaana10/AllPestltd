@@ -353,7 +353,12 @@ window.apLoadModal = function () {
         : '<div class="ap-grid">' + dim('m_h', 'Height (m)', C.height_m) + dim('m_d', 'Width / depth (m)', C.width_m) + dim('m_l', 'Length (m)', C.length_m) + '</div>';
       var eq = EQL.map(function (e) { return '<label style="display:block"><input type="checkbox" class="m_eq" value="' + esc(e.id) + '"' + (chosen.indexOf(e.id) >= 0 ? ' checked' : '') + (gate ? '' : ' disabled') + ' style="width:auto;min-height:0"> ' + esc(e.kind) + ' - ' + esc(e.name) + '</label>'; }).join('');
       var result = C.volume_m3 != null ? '<p class="ap-muted">Last calculation: volume ' + v(C.volume_m3) + ' m3 &middot; dose rate used ' + v(C.dose_rate_used) + ' g/m3 &middot; calculated dose ' + v(C.calculated_dose_g) + ' g &middot; forecast low ' + v(C.forecast_min_c) + ' &deg;C</p>' : '';
-      var body = '<h3>Enclosure and volume</h3><p class="ap-muted">' + esc(C.enclosure_label || '') + (stated ? ': the volume stated on each container is used as it is.' : '.') + '</p>' + fld('Other enclosure (describe, only if the type is Other)', '<input id="m_eother" value="' + v(C.enclosure_other) + '">') + enclosure +
+      var encOpts = Object.keys(encs).map(function (k) { return '<option value="' + k + '"' + (k === C.enclosure_type ? ' selected' : '') + '>' + esc(encs[k]) + '</option>'; }).join('');
+      var change = !gate ? '' : '<h3>Where the gas is applied</h3><p class="ap-muted">Found something different on site, for example a container that has to be sheeted? Change it here before gassing starts. The pre-treatment check is then done again.</p>' +
+        fld('Enclosure', '<select id="m_enc">' + encOpts + '</select>') + '<p><button type="button" class="ap-btn alt" id="m_encbtn">Change enclosure</button></p>' +
+        (doc.B.containers.length > 1 ? '<p><strong>Give one container its own record</strong><br><span class="ap-muted">It leaves this record and gets its own, using the enclosure chosen above.</span></p>' +
+          doc.B.containers.map(function (c) { return '<p style="margin:4px 0">' + v(c.container_no) + ' <button type="button" class="ap-btn alt m_split" data-id="' + esc(c.consignment_id) + '">Move to its own record</button></p>'; }).join('') : '');
+      var body = change + '<h3>Enclosure and volume</h3><p class="ap-muted">' + esc(C.enclosure_label || '') + (stated ? ': the volume stated on each container is used as it is.' : '.') + '</p>' + fld('Other enclosure (describe, only if the type is Other)', '<input id="m_eother" value="' + v(C.enclosure_other) + '">') + enclosure +
         '<h3>Dose</h3>' + (gate ? '<div class="ap-grid">' + fld('Increment (g)', '<input id="m_inc" type="number" step="any" value="' + v(T.increment_g == null ? 1 : T.increment_g) + '">') + '</div>' +
           '<label><input type="checkbox" id="m_chl"' + (C.chloropicrin ? ' checked' : '') + ' style="width:auto;min-height:0"> Chloropicrin added</label><br><label><input type="checkbox" id="m_wg"' + (Number(T.whole_gram) === 1 ? ' checked' : '') + ' style="width:auto;min-height:0"> Round to whole grams</label>' : '') + result +
         (gate ? '<h3>Equipment used</h3>' + eq + '<h3>Forecast minimum temperature</h3><label class="ap-choice"><input type="radio" name="m_fc" value="auto" checked> Fetch the forecast automatically</label><label class="ap-choice"><input type="radio" name="m_fc" value="manual"> Enter it myself</label><p><button type="button" class="ap-btn alt" id="m_fcb">Check the automatic forecast now</button></p><p id="m_fcr" class="ap-muted"></p>' +
@@ -363,7 +368,7 @@ window.apLoadModal = function () {
         (per ? '<h3>Perishable details</h3><div class="ap-grid">' + fld('Retention rate (%)', '<input id="m_ret" type="number" step="any" value="' + v(C.retention_pct) + '">') + fld('or CT product', '<input id="m_ct" type="number" step="any" value="' + v(C.ct_product) + '">') +
           fld('Temperature probe location', '<select id="m_probe"><option value="">Choose</option><option value="inside_packaging"' + (C.probe_location === 'inside_packaging' ? ' selected' : '') + '>Inside packaging</option><option value="pulp"' + (C.probe_location === 'pulp' ? ' selected' : '') + '>Inserted into pulp</option></select>') +
           fld('Load factor maximum (%)', '<input id="m_lmax" type="number" step="any" value="' + v(C.load_factor_max) + '">') + fld('Load factor estimated (%)', '<input id="m_lest" type="number" step="any" value="' + v(C.load_factor_est) + '">') + '</div>' : '');
-      window.ApModal.open({title: 'Section C: Fumigation details', saveLabel: gate ? 'Save and calculate' : 'Save section C', body: body, onSave: function () {
+      var mApi = window.ApModal.open({title: 'Section C: Fumigation details', saveLabel: gate ? 'Save and calculate' : 'Save section C', body: body, onSave: function () {
         var f = {enclosure_other: val('m_eother'), remedial_action: val('m_remedial'), suitable: radio('m_suitable'), heaters_used: radio('m_heaters'), min_enclosure_temp_c: val('m_mintemp')};
         if (per) { f.retention_pct = val('m_ret'); f.ct_product = val('m_ct'); f.probe_location = val('m_probe'); f.load_factor_max = val('m_lmax'); f.load_factor_est = val('m_lest'); }
         var p = post({action: 'details', treatment_id: tid, fields: JSON.stringify(f)});
@@ -380,6 +385,13 @@ window.apLoadModal = function () {
         }
         return p.then(saved);
       }});
+      var changed = function (msg) { say(msg); mApi.close(); load(tid); };
+      if ($('m_encbtn')) { $('m_encbtn').onclick = function () {
+        post({action: 'enclosure', treatment_id: tid, enclosure_type: $('m_enc').value, enclosure_other: val('m_eother')}).then(function () { changed('Enclosure changed. Do the pre-treatment check again.'); }).catch(function (e) { mApi.setError(e.message); });
+      }; }
+      [].forEach.call(document.querySelectorAll('.m_split'), function (b) { b.onclick = function () {
+        post({action: 'split', treatment_id: tid, consignment_id: b.getAttribute('data-id'), enclosure_type: $('m_enc').value, enclosure_other: val('m_eother')}).then(function () { changed('The container now has its own record. Find it in the list to do its pre-treatment check.'); }).catch(function (e) { mApi.setError(e.message); });
+      }; });
       // Phones do not always fire change on a radio inside a label, so listen for taps and changes on the whole modal and read the checked radio.
       var syncFc = function () { var m = $('m_man'), r = document.querySelector('input[name=m_fc]:checked'); if (m) { m.hidden = !(r && r.value === 'manual'); m.style.display = m.hidden ? 'none' : 'block'; } };
       ['change', 'click', 'input', 'touchend'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target && e.target.name === 'm_fc' || (e.target && e.target.closest && e.target.closest('label.ap-choice'))) { setTimeout(syncFc, 0); } }); });

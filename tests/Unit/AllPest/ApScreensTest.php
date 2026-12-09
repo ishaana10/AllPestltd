@@ -227,4 +227,12 @@ final class ApScreensTest extends TestCase
             $this->assertStringNotContainsString('flex:1 1 220px;min-width:180px}@media', str_replace(' ', '', $src), 'a tall search box on phones');
         }
     }
+
+    public function testAPlannedRofCanChangeItsEnclosureOrSplitAContainerOff(): void
+    {
+        $r = (string)file_get_contents($this->root . '/modules/allpest_rof/allpest_rof.php');
+        foreach (['id="m_encbtn"', 'm_split', "action: 'enclosure'", "action: 'split'"] as $n) { $this->assertStringContainsString(str_replace('id="m_encbtn"', "m_encbtn", $n), $r, $n); }
+        $a = (string)file_get_contents($this->root . '/api/allpest/rof.php');
+        $this->assertStringContainsString('ApRof::changeEnclosure', $a); $this->assertStringContainsString('ApRof::splitContainer', $a);
+    }
 }
