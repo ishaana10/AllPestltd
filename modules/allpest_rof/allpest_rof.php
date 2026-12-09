@@ -162,11 +162,11 @@ window.apLoadModal = function () {
   function fld(label, inner) { return '<label class="ap-field"><span>' + label + '</span>' + inner + '</label>'; }
   function val(id) { var el = $(id); return el ? el.value : ''; }
 
+  var encs = {sheeted: 'Sheeted enclosure', chamber: 'Fumigation chamber', container: 'Un-sheeted container(s)', container_stack: 'Stack of containers under sheet', other: 'Other'};
   function render() {
     var d = doc, A = d.A, B = d.B, C = d.C, D = d.D, E = d.E, dis = d.locked, per = d.variant === 'perishable', h = '';
     var edit = function (sec, label) { return dis ? '' : ' <button type="button" class="ap-btn alt noprint" ' + EDIT_ATTR[sec] + '>' + (label || 'Edit') + '</button>'; };
     var targets = {commodity: 'Commodity', container: 'Container', packaging: 'Packaging', other: 'Other'};
-    var encs = {sheeted: 'Sheeted enclosure', chamber: 'Fumigation chamber', container: 'Un-sheeted container(s)', container_stack: 'Stack of containers under sheet', other: 'Other'};
     h += '<h2>' + esc(d.title) + '</h2>' + (dis ? '<p class="ap-alert">This record is signed and read-only.</p>' : '<p class="ap-muted noprint">Use the Edit buttons to change a section. Everything stays editable until the record is signed.</p>');
     h += '<table><tr><th class="sec" colspan="2"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section A: Fumigator in charge</th></tr><tr>' + lbl('Full name', v(A.full_name)) + lbl('Accreditation number', v(A.accreditation_no)) + '</tr></table>';
     h += '<table><tr><th class="sec" colspan="2"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section B: Job details' + edit('B') + '</th></tr><tr>' + lbl('Treatment provider ID', v(B.provider_id)) + lbl('Client name / details', '<span style="white-space:pre-line">' + v(B.client) + '</span>') + '</tr>' +

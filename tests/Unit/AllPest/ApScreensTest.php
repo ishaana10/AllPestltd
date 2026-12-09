@@ -235,4 +235,11 @@ final class ApScreensTest extends TestCase
         $a = (string)file_get_contents($this->root . '/api/allpest/rof.php');
         $this->assertStringContainsString('ApRof::changeEnclosure', $a); $this->assertStringContainsString('ApRof::splitContainer', $a);
     }
+
+    public function testTheEnclosureListIsAvailableToTheSectionCEditor(): void
+    {
+        $r = (string)file_get_contents($this->root . '/modules/allpest_rof/allpest_rof.php');
+        $this->assertSame(1, preg_match_all('/\n  var encs = \{/', $r), 'declared once, at module level, so render() and editC() both see it');
+        $this->assertSame(0, preg_match_all('/\n    var encs = \{/', $r));
+    }
 }
