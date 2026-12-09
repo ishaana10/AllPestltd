@@ -216,13 +216,15 @@ final class ApScreensTest extends TestCase
         $js = (string)file_get_contents($this->root . '/assets/js/allpest/cards.js');
         foreach (['data-label', 'aria-expanded', 'MutationObserver', 'dialog'] as $needle) { $this->assertStringContainsString($needle, $js, $needle); }
         $css = (string)file_get_contents($this->root . '/assets/css/allpest-studio.css');
-        foreach (['.ap-cardrow', '.ap-cardrow.open', 'attr(data-label)', 'max-width:720px'] as $needle) { $this->assertStringContainsString($needle, $css, $needle); }
+        foreach (['.ap-cardrow', '.ap-cardrow.open', 'attr(data-label)', 'max-width:720px', ':has(table[data-cards="1"])'] as $needle) { $this->assertStringContainsString($needle, $css, $needle); }
         foreach (['allpest_jobs', 'allpest_invoices', 'allpest_certificates', 'allpest_records', 'allpest_gas'] as $m) {
             $this->assertStringContainsString('cards_include.php', (string)file_get_contents($this->root . "/modules/$m/$m.php"), $m);
         }
-        foreach (['allpest_jobs' => 'jb-bar', 'allpest_invoices' => 'iv-bar'] as $m => $bar) {
-            $src = (string)file_get_contents($this->root . "/modules/$m/$m.php");
-            $this->assertMatchesRegularExpression('/\.' . $bar . '\{[^}]*\}[\s\S]*@media\(max-width:720px\)\{[^}]*' . $bar . '[^}]*flex-direction:column/', (string)preg_replace('/\s+/', '', $src), "$m filters stack on phones");
+        foreach (['allpest_jobs' => 'jb', 'allpest_invoices' => 'iv'] as $m => $pre) {
+            $src = (string)preg_replace('/\s+/', '', (string)file_get_contents($this->root . "/modules/$m/$m.php"));
+            $this->assertStringContainsString("class=\"$pre-bar$pre-filters\"", str_replace('class="' . $pre . '-bar ' . $pre . '-filters"', 'class="' . $pre . '-bar' . $pre . '-filters"', $src), "$m has its own filter bar");
+            $this->assertMatchesRegularExpression('/@media\(max-width:720px\)\{[^@]*\.' . $pre . '-filters\{[^}]*grid-template-columns:1fr1fr/', $src, "$m filters sit in two columns on phones");
+            $this->assertStringNotContainsString('flex:1 1 220px;min-width:180px}@media', str_replace(' ', '', $src), 'a tall search box on phones');
         }
     }
 }

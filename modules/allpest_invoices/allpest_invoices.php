@@ -22,7 +22,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
 <style>
 .ap-scope .iv-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .ap-scope .iv-bar .grow{flex:1 1 220px;min-width:180px}.ap-scope .iv-bar select,.ap-scope .iv-bar input:not(.grow){width:auto}.ap-scope .iv-bar label{display:inline-flex;align-items:center;gap:6px;margin:0}
-@media (max-width:720px){.ap-scope .iv-bar{flex-direction:column;align-items:stretch}.ap-scope .iv-bar .grow,.ap-scope .iv-bar select,.ap-scope .iv-bar input,.ap-scope .iv-bar button{width:100%}.ap-scope .iv-bar label{display:flex;justify-content:space-between}.ap-scope .iv-bar label input{width:70%}}
+@media (max-width:720px){.ap-scope .iv-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ap-scope .iv-filters .grow,.ap-scope .iv-filters select,.ap-scope .iv-filters button{grid-column:1/-1;width:100%;flex:none}.ap-scope .iv-filters label{display:flex;flex-direction:column;align-items:stretch;gap:2px}.ap-scope .iv-filters label input{width:100%}.ap-scope .iv-bar:not(.iv-filters){gap:6px}.ap-scope .iv-bar .iv-chip{padding:4px 10px;font-size:13px}}
 .ap-scope .iv-chip{padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit}
 .ap-scope .iv-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}
 .ap-scope .iv-chip b{font-weight:600;margin-left:4px}
@@ -35,7 +35,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   <h1>Invoices</h1>
   <p id="msg" class="ap-muted"></p>
   <div class="iv-bar" id="chips"></div>
-  <div class="iv-bar"><input id="q" class="grow" type="search" placeholder="Search invoice, request, customer or ERPX number" aria-label="Search invoices">
+  <div class="iv-bar iv-filters"><input id="q" class="grow" type="search" placeholder="Search invoice, request, customer or ERPX number" aria-label="Search invoices">
     <select id="svc" aria-label="Type of service"><option value="">All services</option><option value="fumigation">Fumigation</option><option value="fogging">Fogging</option><option value="spraying">Spraying</option><option value="misting">Misting</option></select>
     <label class="ap-muted">From <input id="d-from" type="date" aria-label="Invoices from date"></label> <label class="ap-muted">To <input id="d-to" type="date" aria-label="Invoices to date"></label> <button type="button" class="ap-btn alt" id="d-clear">Clear dates</button></div>
   <div class="ap-card" id="list">Loading…</div>
