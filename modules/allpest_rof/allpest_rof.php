@@ -135,7 +135,7 @@ window.apLoadModal = function () {
   }
   function load(id) {
     tid = id;
-    fetch(API + '?id=' + encodeURIComponent(id), {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not found'); } return j; }); })
+    return fetch(API + '?id=' + encodeURIComponent(id), {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not found'); } return j; }); })
       .then(function (d) { doc = d; render(); }).catch(function (e) { say(e.message, true); });
   }
   var FOLDED = {};   // which sections are minimised, kept while the record is open
@@ -355,7 +355,7 @@ window.apLoadModal = function () {
       var result = C.volume_m3 != null ? '<p class="ap-muted">Last calculation: volume ' + v(C.volume_m3) + ' m3 &middot; dose rate used ' + v(C.dose_rate_used) + ' g/m3 &middot; calculated dose ' + v(C.calculated_dose_g) + ' g &middot; forecast low ' + v(C.forecast_min_c) + ' &deg;C</p>' : '';
       var encOpts = Object.keys(encs).map(function (k) { return '<option value="' + k + '"' + (k === C.enclosure_type ? ' selected' : '') + '>' + esc(encs[k]) + '</option>'; }).join('');
       var change = !gate ? '' : '<h3>Where the gas is applied</h3><p class="ap-muted">Found something different on site, for example a container that has to be sheeted? Change it here before gassing starts. The pre-treatment check is then done again.</p>' +
-        fld('Enclosure', '<select id="m_enc">' + encOpts + '</select>') + '<p><button type="button" class="ap-btn alt" id="m_encbtn">Change enclosure</button></p>' +
+        fld('Enclosure', '<select id="m_enc">' + encOpts + '</select>') + '<p class="ap-muted" id="m_enchint" hidden>Press Change enclosure, then enter the length, width and height below.</p>' + '<p><button type="button" class="ap-btn alt" id="m_encbtn">Change enclosure</button></p>' +
         (doc.B.containers.length > 1 ? '<p><strong>Give one container its own record</strong><br><span class="ap-muted">It leaves this record and gets its own, using the enclosure chosen above.</span></p>' +
           doc.B.containers.map(function (c) { return '<p style="margin:4px 0">' + v(c.container_no) + ' <button type="button" class="ap-btn alt m_split" data-id="' + esc(c.consignment_id) + '">Move to its own record</button></p>'; }).join('') : '');
       var body = change + '<h3>Enclosure and volume</h3><p class="ap-muted">' + esc(C.enclosure_label || '') + (stated ? ': the volume stated on each container is used as it is.' : '.') + '</p>' + fld('Other enclosure (describe, only if the type is Other)', '<input id="m_eother" value="' + v(C.enclosure_other) + '">') + enclosure +
@@ -385,9 +385,10 @@ window.apLoadModal = function () {
         }
         return p.then(saved);
       }});
-      var changed = function (msg) { say(msg); mApi.close(); load(tid); };
+      var changed = function (msg, reopen) { say(msg); mApi.close(); var p = load(tid); if (reopen) { p.then(function () { editC(); }); } };
+      if ($('m_enc')) { $('m_enc').onchange = function () { $('m_enchint').hidden = $('m_enc').value === C.enclosure_type; }; }
       if ($('m_encbtn')) { $('m_encbtn').onclick = function () {
-        post({action: 'enclosure', treatment_id: tid, enclosure_type: $('m_enc').value, enclosure_other: val('m_eother')}).then(function () { changed('Enclosure changed. Do the pre-treatment check again.'); }).catch(function (e) { mApi.setError(e.message); });
+        post({action: 'enclosure', treatment_id: tid, enclosure_type: $('m_enc').value, enclosure_other: val('m_eother')}).then(function () { changed('Enclosure changed. Enter its size and save to run the check again.', true); }).catch(function (e) { mApi.setError(e.message); });
       }; }
       [].forEach.call(document.querySelectorAll('.m_split'), function (b) { b.onclick = function () {
         post({action: 'split', treatment_id: tid, consignment_id: b.getAttribute('data-id'), enclosure_type: $('m_enc').value, enclosure_other: val('m_eother')}).then(function () { changed('The container now has its own record. Find it in the list to do its pre-treatment check.'); }).catch(function (e) { mApi.setError(e.message); });

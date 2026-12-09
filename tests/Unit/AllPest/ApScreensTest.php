@@ -232,6 +232,7 @@ final class ApScreensTest extends TestCase
     {
         $r = (string)file_get_contents($this->root . '/modules/allpest_rof/allpest_rof.php');
         foreach (['id="m_encbtn"', 'm_split', "action: 'enclosure'", "action: 'split'"] as $n) { $this->assertStringContainsString(str_replace('id="m_encbtn"', "m_encbtn", $n), $r, $n); }
+        $this->assertStringContainsString('p.then(function () { editC(); })', $r, 'the editor reopens so the new enclosure asks for its length, width and height');
         $a = (string)file_get_contents($this->root . '/api/allpest/rof.php');
         $this->assertStringContainsString('ApRof::changeEnclosure', $a); $this->assertStringContainsString('ApRof::splitContainer', $a);
     }
