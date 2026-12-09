@@ -51,7 +51,7 @@ try {
             exit;
         }
         $mine = $isAdmin ? '' : ' WHERE EXISTS (SELECT 1 FROM ap_treatments t JOIN ap_technicians k ON k.id = t.technician_id WHERE t.request_id = i.request_id AND k.user_id = ?)';
-        echo json_encode($db->fetchAll('SELECT i.id, i.invoice_no, i.status, i.invoice_date, i.customer_name, i.total, i.erpx_invoice_no, i.last_error, i.attempts, i.sent_at, r.reference FROM ap_invoices i JOIN ap_requests r ON r.id = i.request_id' . $mine . ' ORDER BY i.created_at DESC LIMIT 1000', $isAdmin ? [] : [$user]));
+        echo json_encode($db->fetchAll('SELECT i.id, i.invoice_no, i.status, i.invoice_date, i.customer_name, i.total, i.erpx_invoice_no, i.last_error, i.attempts, i.sent_at, r.reference, r.job_type FROM ap_invoices i JOIN ap_requests r ON r.id = i.request_id' . $mine . ' ORDER BY i.created_at DESC LIMIT 1000', $isAdmin ? [] : [$user]));
         exit;
     }
     $in = json_decode((string)file_get_contents('php://input'), true) ?: $_POST;

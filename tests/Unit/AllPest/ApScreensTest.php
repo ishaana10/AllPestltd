@@ -190,4 +190,11 @@ final class ApScreensTest extends TestCase
         foreach (['value="mixed"', 'id="j-q20"', 'id="j-q40"', 'data-inv=', 'data-raise=', 'id="i-dlg"', 'api/allpest/invoices.php?id=', 'lookups_public.php', 'DURATIONS', 'autoClear'] as $needle) { $this->assertStringContainsString($needle, $j, $needle); }
         $this->assertStringContainsString("case 'raise_invoice'", (string)file_get_contents($this->root . '/api/allpest/jobs.php'));
     }
+
+    public function testInvoicesShowAndFilterByTypeOfService(): void
+    {
+        $page = (string)file_get_contents($this->root . '/modules/allpest_invoices/allpest_invoices.php');
+        foreach (['<th>Service</th>', 'id="svc"', 'r.job_type', 'fumigation', 'fogging', 'spraying', 'misting'] as $needle) { $this->assertStringContainsString($needle, $page, $needle); }
+        $this->assertStringContainsString('r.job_type', (string)file_get_contents($this->root . '/api/allpest/invoices.php'), 'the list carries the service');
+    }
 }
