@@ -18,9 +18,11 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
 }
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
+<?php require dirname(__DIR__, 2) . '/core/allpest/cards_include.php'; ?>
 <style>
 .ap-scope .iv-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
-.ap-scope .iv-bar .grow{flex:1;min-width:180px}
+.ap-scope .iv-bar .grow{flex:1 1 220px;min-width:180px}.ap-scope .iv-bar select,.ap-scope .iv-bar input:not(.grow){width:auto}.ap-scope .iv-bar label{display:inline-flex;align-items:center;gap:6px;margin:0}
+@media (max-width:720px){.ap-scope .iv-bar{flex-direction:column;align-items:stretch}.ap-scope .iv-bar .grow,.ap-scope .iv-bar select,.ap-scope .iv-bar input,.ap-scope .iv-bar button{width:100%}.ap-scope .iv-bar label{display:flex;justify-content:space-between}.ap-scope .iv-bar label input{width:70%}}
 .ap-scope .iv-chip{padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit}
 .ap-scope .iv-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}
 .ap-scope .iv-chip b{font-weight:600;margin-left:4px}

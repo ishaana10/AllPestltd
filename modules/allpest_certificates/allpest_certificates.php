@@ -9,6 +9,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.certificates'
 }
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
+<?php require dirname(__DIR__, 2) . '/core/allpest/cards_include.php'; ?>
 <div class="ap-scope">
   <h1>Certificates</h1>
   <div class="ap-grid">

@@ -204,9 +204,25 @@ final class ApScreensTest extends TestCase
         $job = (string)file_get_contents($this->root . '/modules/allpest_jobs/allpest_jobs.php');
         $this->assertStringContainsString('id="d-from"', $inv); $this->assertStringContainsString('id="d-to"', $inv); $this->assertStringContainsString('r.invoice_date', $inv);
         $this->assertStringContainsString('id="d-from"', $job); $this->assertStringContainsString('id="d-to"', $job); $this->assertStringContainsString('r.job_date', $job);
+        require_once $this->root . '/core/allpest/ApForms.php';
         $this->assertArrayHasKey('allpest_public', ApForms::moduleEntries(), 'a sidebar entry for the public forms');
         $this->assertStringContainsString("'allpest_public'", (string)file_get_contents($this->root . '/assets/js/nubuilder-next.js'));
         $m = (string)file_get_contents($this->root . '/modules/allpest_public/allpest_public.php');
         foreach (['public_allpest_request.php', 'public_allpest_service.php', 'Copy link'] as $needle) { $this->assertStringContainsString($needle, $m, $needle); }
+    }
+
+    public function testTablesBecomeExpandableCardsOnSmallScreensAndFiltersStackThere(): void
+    {
+        $js = (string)file_get_contents($this->root . '/assets/js/allpest/cards.js');
+        foreach (['data-label', 'aria-expanded', 'MutationObserver', 'dialog'] as $needle) { $this->assertStringContainsString($needle, $js, $needle); }
+        $css = (string)file_get_contents($this->root . '/assets/css/allpest-studio.css');
+        foreach (['.ap-cardrow', '.ap-cardrow.open', 'attr(data-label)', 'max-width:720px'] as $needle) { $this->assertStringContainsString($needle, $css, $needle); }
+        foreach (['allpest_jobs', 'allpest_invoices', 'allpest_certificates', 'allpest_records', 'allpest_gas'] as $m) {
+            $this->assertStringContainsString('cards_include.php', (string)file_get_contents($this->root . "/modules/$m/$m.php"), $m);
+        }
+        foreach (['allpest_jobs' => 'jb-bar', 'allpest_invoices' => 'iv-bar'] as $m => $bar) {
+            $src = (string)file_get_contents($this->root . "/modules/$m/$m.php");
+            $this->assertMatchesRegularExpression('/\.' . $bar . '\{[^}]*\}[\s\S]*@media\(max-width:720px\)\{[^}]*' . $bar . '[^}]*flex-direction:column/', (string)preg_replace('/\s+/', '', $src), "$m filters stack on phones");
+        }
     }
 }

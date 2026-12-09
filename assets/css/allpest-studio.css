@@ -80,3 +80,19 @@
 
 /* Modals open in the middle of the screen (the studio shell resets dialog margins, which pushed them into a corner). */
 .ap-scope dialog[open]{position:fixed;inset:0;margin:auto;height:fit-content;max-height:92vh;overflow:auto;z-index:1000}
+
+/* Small screens: tables become expandable cards (assets/js/allpest/cards.js adds the classes and labels). */
+@media (max-width:720px){
+  .ap-scope table.ap-table[data-cards="1"],.ap-scope table.ap-table[data-cards="1"] tbody{display:block;width:100%}
+  .ap-scope table.ap-table[data-cards="1"] tr:not(.ap-cardrow){display:none}
+  .ap-scope .ap-cardrow{display:block;margin:0 0 10px;border:1px solid var(--ap-line);border-radius:10px;background:var(--ap-card);overflow:hidden}
+  .ap-scope .ap-cardrow td{display:none;padding:8px 12px;border:0;border-top:1px solid var(--ap-line);text-align:left}
+  .ap-scope .ap-cardrow td::before{content:attr(data-label);display:block;font-size:12px;color:#667;margin-bottom:2px}
+  .ap-scope .ap-cardrow td.ap-cardhead{display:block;border-top:0;font-weight:600;padding:12px 36px 12px 12px;position:relative;cursor:pointer}
+  .ap-scope .ap-cardrow td.ap-cardhead::before{display:none}
+  .ap-scope .ap-cardrow td.ap-cardhead::after{content:"\25BE";position:absolute;right:14px;top:12px;transition:transform .15s}
+  .ap-scope .ap-cardrow.open td.ap-cardhead::after{transform:rotate(180deg)}
+  .ap-scope .ap-cardrow td.ap-cardkeep{display:block}
+  .ap-scope .ap-cardrow.open td{display:block}
+  .ap-scope .ap-cardrow td.ap-cardact::before{display:none}
+}
