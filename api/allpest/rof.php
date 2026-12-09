@@ -79,6 +79,13 @@ try {
             $ids = json_decode((string)($_POST['file_ids'] ?? ''), true);
             echo json_encode(ApRof::attachPhotosPdf($tid, is_array($ids) ? $ids : [], $uid, ApPhotoPdf::choose($_POST['per_page'] ?? '')));
             break;
+        case 'enclosure':
+            ApRof::changeEnclosure($tid, (string)($_POST['enclosure_type'] ?? ''), (string)($_POST['enclosure_other'] ?? ''), $uid);
+            echo json_encode(['saved' => true]);
+            break;
+        case 'split':
+            echo json_encode(['treatment_id' => ApRof::splitContainer($tid, (string)($_POST['consignment_id'] ?? ''), (string)($_POST['enclosure_type'] ?? ''), (string)($_POST['enclosure_other'] ?? ''), $uid)]);
+            break;
         case 'container':
             $in = json_decode((string)($_POST['fields'] ?? ''), true);
             ApRof::saveContainer($tid, (string)($_POST['consignment_id'] ?? ''), is_array($in) ? $in : [], $uid);

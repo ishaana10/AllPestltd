@@ -111,6 +111,72 @@ final class ApRof
         return $id;
     }
 
+    /** Before gassing the record must still be open: planned or pre-checked, not signed. */
+    private static function openPlan(string $treatmentId): array
+    {
+        $db = ApDb::get();
+        $t = $db->fetchOne('SELECT * FROM ap_treatments WHERE id = ?', [$treatmentId]);
+        if (!$t) { throw new InvalidArgumentException('Unknown record of fumigation.'); }
+        if (!empty($t['locked_at'])) { throw new ApLockedException('This ROF is signed and read-only. Corrections are made as a new version.'); }
+        if (!in_array($t['status'], ['planned', 'prechecked'], true)) { throw new ApTreatmentError('The enclosure can only be changed before gassing starts.'); }
+        return $t;
+    }
+
+    /** What the pre-treatment check worked out belongs to the old enclosure, so it is cleared and the check is done again. */
+    private static function resetCheck(string $treatmentId): void
+    {
+        ApDb::get()->update('ap_treatments', ['status' => 'planned', 'height_m' => null, 'depth_m' => null, 'length_m' => null, 'volume_m3' => null, 'dose_rate_used' => null, 'dose_g' => null, 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$treatmentId]);
+    }
+
+    private static function checkEnclosure(string $type, string $other, int $containers): string
+    {
+        if (!isset(self::ENCLOSURES[$type])) { throw new InvalidArgumentException('Choose where the gas is applied.'); }
+        if ($type === 'container' && $containers > 1) { throw new InvalidArgumentException('Un-sheeted container fumigation has one record per container. Move the container to its own record first.'); }
+        $other = trim($other);
+        if ($type === 'other' && $other === '') { throw new InvalidArgumentException('Describe the other enclosure type.'); }
+        return $type === 'other' ? mb_substr($other, 0, 200) : '';
+    }
+
+    /** The site visit finds a different enclosure is needed (for example one container has to be sheeted). Only before gassing. */
+    public static function changeEnclosure(string $treatmentId, string $type, string $other, string $userId = ''): void
+    {
+        $t = self::openPlan($treatmentId);
+        $n = (int)ApDb::get()->fetchOne('SELECT COUNT(*) AS n FROM ap_treatment_containers WHERE treatment_id = ?', [$treatmentId])['n'];
+        $other = self::checkEnclosure($type, $other, $n);
+        ApDb::get()->update('ap_treatments', ['enclosure_type' => $type, 'enclosure_other' => $other === '' ? null : $other], 'id = ?', [$treatmentId]);
+        self::resetCheck($treatmentId);
+        ApTreatments::audit('treatment.enclosure_changed', $treatmentId, ['from' => $t['enclosure_type'], 'to' => $type, 'user' => $userId]);
+    }
+
+    /** One container leaves a record that holds several and gets a record of its own (same plan), with its own enclosure. @return string the new treatment id */
+    public static function splitContainer(string $treatmentId, string $consignmentId, string $type, string $other = '', string $userId = ''): string
+    {
+        $db = ApDb::get();
+        $t = self::openPlan($treatmentId);
+        $rows = $db->fetchAll('SELECT consignment_id FROM ap_treatment_containers WHERE treatment_id = ?', [$treatmentId]);
+        if (!in_array($consignmentId, array_column($rows, 'consignment_id'), true)) { throw new InvalidArgumentException('That container is not part of this record.'); }
+        if (count($rows) < 2) { throw new InvalidArgumentException('This record has only one container. Change its enclosure instead.'); }
+        $other = self::checkEnclosure($type, $other, 1);
+        $db->beginTransaction();
+        try {
+            $ref = (string)($db->fetchOne('SELECT reference FROM ap_requests WHERE id = ?', [$t['request_id']])['reference'] ?? '');
+            $seq = (int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_treatments WHERE request_id = ?', [$t['request_id']])['n'] + 1;
+            while ($db->fetchOne('SELECT id FROM ap_treatments WHERE rof_no = ?', [$ref . '-' . $seq])) { $seq++; }
+            $new = ApId::uuid();
+            $db->insert('ap_treatments', ['id' => $new, 'request_id' => $t['request_id'], 'rof_no' => $ref . '-' . $seq, 'rof_type' => $t['rof_type'], 'status' => 'planned', 'schedule_id' => $t['schedule_id'],
+                'technician_id' => $t['technician_id'], 'officer_id' => $t['officer_id'], 'scheduled_start' => $t['scheduled_start'], 'site_lat' => $t['site_lat'], 'site_lng' => $t['site_lng'],
+                'fumigation_type' => $t['fumigation_type'], 'enclosure_type' => $type, 'enclosure_other' => $other === '' ? null : $other, 'version' => 1, 'created_at' => gmdate('Y-m-d H:i:s')]);
+            $db->update('ap_treatment_containers', ['treatment_id' => $new], 'treatment_id = ? AND consignment_id = ?', [$treatmentId, $consignmentId]);
+            self::resetCheck($treatmentId);   // what is left is a different load
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollback();
+            throw $e;
+        }
+        ApTreatments::audit('treatment.container_split', $treatmentId, ['consignment' => $consignmentId, 'new_treatment' => $new, 'enclosure' => $type, 'user' => $userId]);
+        return $new;
+    }
+
     /** The technician corrects one container line of their own record (until it is signed). The same checks as the customer form apply. @param array<string,mixed> $in */
     public static function saveContainer(string $treatmentId, string $consignmentId, array $in, string $userId = ''): void
     {
