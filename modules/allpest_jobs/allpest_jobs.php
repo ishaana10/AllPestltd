@@ -31,7 +31,8 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   <p id="jmsg" class="ap-muted">Spraying, misting and fogging. Customers can also ask for these on the public request page; their requests wait here for review.</p>
   <div id="j-prog"></div>
   <div class="jb-bar" id="j-chips"></div>
-  <div class="jb-bar"><input id="j-search" class="grow" type="search" placeholder="Search job, customer, site or service" aria-label="Search jobs"></div>
+  <div class="jb-bar"><input id="j-search" class="grow" type="search" placeholder="Search job, customer, site or service" aria-label="Search jobs">
+    <label class="ap-muted">From <input id="d-from" type="date" aria-label="Jobs from date"></label> <label class="ap-muted">To <input id="d-to" type="date" aria-label="Jobs to date"></label> <button type="button" class="ap-btn alt" id="d-clear">Clear dates</button></div>
   <div class="ap-card"><div id="j-list">Loading…</div></div>
 
   <dialog id="j-dlg">
@@ -166,6 +167,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     var q = $('j-search').value.trim().toLowerCase();
     var list = rows.filter(function (r) {
       if (filter !== 'all' && r.status !== filter) { return false; }
+      if (($('d-from').value && String(r.job_date || '') < $('d-from').value) || ($('d-to').value && String(r.job_date || '') > $('d-to').value)) { return false; }
       return !q || [r.job_no, r.customer_name, r.site_address, r.service, r.technician, r.customer_email, r.vessel, r.container_nos].join(' ').toLowerCase().indexOf(q) >= 0;
     });
     if (!list.length) { $('j-list').textContent = rows.length ? 'No jobs match.' : 'No jobs yet. Press + Add job to make one.'; return; }
@@ -193,6 +195,8 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   }
   $('j-chips').addEventListener('click', function (ev) { var f = ev.target.closest && ev.target.closest('[data-f]'); if (f) { filter = f.getAttribute('data-f'); draw(); } });
   $('j-search').addEventListener('input', draw);
+  $('d-from').addEventListener('change', draw); $('d-to').addEventListener('change', draw);
+  $('d-clear').addEventListener('click', function () { $('d-from').value = ''; $('d-to').value = ''; draw(); });
 
   /* ---- the add / edit / review form ---- */
   var FIELDS = ['j-q20', 'j-q40', 'j-vessel', 'j-conts', 'j-find', 'j-name', 'j-email', 'j-tin', 'j-phone', 'j-site', 'j-qty', 'j-pests', 'j-chem', 'j-cqty', 'j-dil', 'j-notes'];

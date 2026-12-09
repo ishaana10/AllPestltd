@@ -34,7 +34,8 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   <p id="msg" class="ap-muted"></p>
   <div class="iv-bar" id="chips"></div>
   <div class="iv-bar"><input id="q" class="grow" type="search" placeholder="Search invoice, request, customer or ERPX number" aria-label="Search invoices">
-    <select id="svc" aria-label="Type of service"><option value="">All services</option><option value="fumigation">Fumigation</option><option value="fogging">Fogging</option><option value="spraying">Spraying</option><option value="misting">Misting</option></select></div>
+    <select id="svc" aria-label="Type of service"><option value="">All services</option><option value="fumigation">Fumigation</option><option value="fogging">Fogging</option><option value="spraying">Spraying</option><option value="misting">Misting</option></select>
+    <label class="ap-muted">From <input id="d-from" type="date" aria-label="Invoices from date"></label> <label class="ap-muted">To <input id="d-to" type="date" aria-label="Invoices to date"></label> <button type="button" class="ap-btn alt" id="d-clear">Clear dates</button></div>
   <div class="ap-card" id="list">Loading…</div>
   <div class="iv-bar" id="pager"></div>
   <dialog id="inv"></dialog>
@@ -55,6 +56,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   var CHIPS = [['all', 'All'], ['draft', 'Draft'], ['verified', 'Verified'], ['posting', 'Posting'], ['posted', 'Posted'], ['emailed', 'Emailed'], ['notemailed', 'Not emailed']];
   var SERVICE = {fumigation: 'Fumigation', fogging: 'Fogging', spraying: 'Spraying', misting: 'Misting'}, svcSel = document.getElementById('svc');
   function svcName(r) { var k = r.job_type || 'fumigation'; return SERVICE[k] || (k.charAt(0).toUpperCase() + k.slice(1)); }
+  var dFrom = document.getElementById('d-from'), dTo = document.getElementById('d-to');
   var all = [], filter = 'all', page = 1, size = 10, chips = document.getElementById('chips'), pager = document.getElementById('pager'), search = document.getElementById('q');
   function badge(st) { return '<span class="ap-badge ' + esc(st) + '">' + esc(LABEL[st] || st) + '</span>'; }
   function match(r, f) {
@@ -66,7 +68,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   }
   function filtered() {
     var q = search.value.trim().toLowerCase();
-    return all.filter(function (r) { return match(r, filter) && (!svcSel.value || (r.job_type || 'fumigation') === svcSel.value) && (!q || [r.invoice_no, r.reference, r.customer_name, r.erpx_invoice_no, svcName(r)].join(' ').toLowerCase().indexOf(q) >= 0); });
+    return all.filter(function (r) { return match(r, filter) && (!dFrom.value || String(r.invoice_date || '') >= dFrom.value) && (!dTo.value || String(r.invoice_date || '') <= dTo.value) && (!svcSel.value || (r.job_type || 'fumigation') === svcSel.value) && (!q || [r.invoice_no, r.reference, r.customer_name, r.erpx_invoice_no, svcName(r)].join(' ').toLowerCase().indexOf(q) >= 0); });
   }
   function draw() {
     chips.innerHTML = CHIPS.map(function (c) { return '<button type="button" class="iv-chip' + (filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<b>' + all.filter(function (r) { return match(r, c[0]); }).length + '</b></button>'; }).join('');
@@ -94,6 +96,8 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   pager.addEventListener('change', function (ev) { if (ev.target.id === 'psize') { size = +ev.target.value; page = 1; draw(); } });
   search.addEventListener('input', function () { page = 1; draw(); });
   svcSel.addEventListener('change', function () { page = 1; draw(); });
+  [dFrom, dTo].forEach(function (el) { el.addEventListener('change', function () { page = 1; draw(); }); });
+  document.getElementById('d-clear').addEventListener('click', function () { dFrom.value = ''; dTo.value = ''; page = 1; draw(); });
   function show(inv) {
     cur = inv; picked = 0;
     var edit = ADMIN && inv.status === 'draft';
