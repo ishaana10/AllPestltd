@@ -191,7 +191,7 @@ final class ApRof
      * One page of records for the list: newest first, searched by reference, client, site, container or commodity, optionally one status.
      * Staff without the all-records permission see only their own. @return array{rows:array<int,array<string,mixed>>,total:int}
      */
-    public static function listRecords(bool $all, string $userId, string $q, string $status, int $page, int $per, string $type = '', string $sort = '', string $origin = '', string $destination = ''): array
+    public static function listRecords(bool $all, string $userId, string $q, string $status, int $page, int $per, string $type = '', string $sort = '', string $origin = '', string $destination = '', string $from = '', string $to = ''): array
     {
         $db = ApDb::get();
         $per = max(1, min(100, $per));
@@ -210,6 +210,12 @@ final class ApRof
             if ($val === '') { continue; }
             $where[] = 'EXISTS (SELECT 1 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = t.id AND c.' . $col . ' = ?)';
             $args[] = $val;
+        }
+        // planned start between two moments: a bare date means the whole UTC day, a full timestamp is used as given (the screen sends its local day as UTC times)
+        foreach ([['from', trim($from), '>=', ' 00:00:00'], ['to', trim($to), '<', ' 00:00:00']] as [$k, $v, $op, $pad]) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) { $v .= $pad; if ($k === 'to') { $v = gmdate('Y-m-d H:i:s', (int)strtotime($v . ' UTC') + 86400); } }
+            elseif (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $v)) { continue; }
+            $where[] = 't.scheduled_start ' . $op . ' ?'; $args[] = $v;
         }
         $base = ' FROM ap_treatments t JOIN ap_requests r ON r.id = t.request_id';
         $wBase = $where ? ' WHERE ' . implode(' AND ', $where) : '';
