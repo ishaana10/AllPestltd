@@ -96,4 +96,46 @@ final class ApRofListTest extends TestCase
         $this->assertSame('T One', $res['rows'][0]['technician']);
         $this->assertSame(3, ApRof::listRecords(true, '', '', '', 1, 20, '', 'bogus')['total'], 'an unknown sort falls back to newest first');
     }
+
+    public function testListShowsCommodityAndFiltersByCountry(): void
+    {
+        $this->db->exec("UPDATE ap_consignments SET origin = 'Fiji', destination = 'New Zealand', commodity = 'Logs' WHERE container_no = 'MSKU0000001'");
+        $this->db->exec("UPDATE ap_consignments SET origin = 'Samoa', destination = 'Australia', commodity = 'Taro' WHERE container_no = 'TCLU7654321'");
+        $this->db->exec("UPDATE ap_consignments SET origin = 'Fiji', destination = 'Tonga', commodity = 'Kava' WHERE container_no = 'MSKU0000013'");
+        $rows = ApRof::listRecords(true, '', '', '', 1, 20)['rows'];
+        $byBox = array_column($rows, 'commodity', 'container_nos');
+        $this->assertSame('Logs', $byBox['MSKU0000001']);
+        $this->assertSame('Taro', $byBox['TCLU7654321']);
+        $this->assertSame(2, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Fiji')['total'], 'origin filter');
+        $this->assertSame(0, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Australia')['total'], 'Australia is only a destination');
+        $this->assertSame(1, ApRof::listRecords(true, '', '', '', 1, 20, '', '', '', 'Australia')['total'], 'destination filter');
+        $this->assertSame(0, ApRof::listRecords(true, '', '', '', 1, 20, '', '', '', 'Fiji')['total'], 'Fiji is only an origin');
+        $this->assertSame(1, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Fiji', 'Tonga')['total'], 'both together');
+        $this->assertSame(0, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Samoa', 'Tonga')['total']);
+        $this->assertSame(3, ApRof::listRecords(true, '', '', '', 1, 20, '', '', '', '')['total'], 'no country means all');
+        $this->assertSame(1, ApRof::listRecords(true, '', 'kava', '', 1, 20)['total'], 'search finds the commodity');
+        $res = ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Fiji');
+        $this->assertSame(['planned' => 2], $res['counts'], 'the status chips follow the country filter');
+    }
+
+    public function testListMergesCommoditiesOfOneRecordWithoutRepeats(): void
+    {
+        $t = (string)$this->db->fetchOne('SELECT id FROM ap_treatments ORDER BY scheduled_start LIMIT 1')['id'];
+        $req = (string)$this->db->fetchOne('SELECT request_id FROM ap_treatments WHERE id = ?', [$t])['request_id'];
+        $this->db->exec("UPDATE ap_consignments SET commodity = 'Logs' WHERE request_id = '$req'");
+        $cid = ApId::uuid();
+        $this->db->insert('ap_consignments', ['id' => $cid, 'request_id' => $req, 'container_no' => 'ZZZU1111111', 'commodity' => 'Pallets', 'created_at' => gmdate('Y-m-d H:i:s')]);
+        $this->db->insert('ap_treatment_containers', ['id' => ApId::uuid(), 'treatment_id' => $t, 'consignment_id' => $cid]);
+        $row = null;
+        foreach (ApRof::listRecords(true, '', '', '', 1, 20)['rows'] as $r) { if ($r['id'] === $t) { $row = $r; } }
+        $this->assertNotNull($row);
+        $this->assertSame('Logs, Pallets', $row['commodity']);
+    }
+
+    public function testRecordScreenHasCommodityColumnAndCountryFilter(): void
+    {
+        $m = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['<th>Commodity</th>', 'id="cof"', 'id="cdf"', 'data-l="Commodity"', 'lookups_public.php', "'&origin='", "'&destination='"] as $n) { $this->assertTrue(str_contains($m, $n), "record screen has $n"); }
+        $this->assertTrue(str_contains($this->src('api/allpest/treatments.php'), "\$_GET['origin']") && str_contains($this->src('api/allpest/treatments.php'), "\$_GET['destination']"), 'API passes both country filters');
+    }
 }
