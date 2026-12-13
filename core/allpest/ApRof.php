@@ -191,7 +191,7 @@ final class ApRof
      * One page of records for the list: newest first, searched by reference, client, site, container or commodity, optionally one status.
      * Staff without the all-records permission see only their own. @return array{rows:array<int,array<string,mixed>>,total:int}
      */
-    public static function listRecords(bool $all, string $userId, string $q, string $status, int $page, int $per, string $type = '', string $sort = '', string $country = ''): array
+    public static function listRecords(bool $all, string $userId, string $q, string $status, int $page, int $per, string $type = '', string $sort = '', string $origin = '', string $destination = ''): array
     {
         $db = ApDb::get();
         $per = max(1, min(100, $per));
@@ -205,10 +205,11 @@ final class ApRof
             array_push($args, $like, $like, $like, $like, $like);
         }
         if (in_array($type, ['general', 'perishable'], true)) { $where[] = 't.rof_type = ?'; $args[] = $type; }
-        $country = trim($country);
-        if ($country !== '') {   // a record matches when any of its containers comes from, or is going to, that country
-            $where[] = 'EXISTS (SELECT 1 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = t.id AND (c.origin = ? OR c.destination = ?))';
-            array_push($args, $country, $country);
+        foreach (['origin' => $origin, 'destination' => $destination] as $col => $val) {   // a record matches when any of its containers has that country
+            $val = trim($val);
+            if ($val === '') { continue; }
+            $where[] = 'EXISTS (SELECT 1 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = t.id AND c.' . $col . ' = ?)';
+            $args[] = $val;
         }
         $base = ' FROM ap_treatments t JOIN ap_requests r ON r.id = t.request_id';
         $wBase = $where ? ' WHERE ' . implode(' AND ', $where) : '';

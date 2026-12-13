@@ -106,10 +106,13 @@ final class ApRofListTest extends TestCase
         $byBox = array_column($rows, 'commodity', 'container_nos');
         $this->assertSame('Logs', $byBox['MSKU0000001']);
         $this->assertSame('Taro', $byBox['TCLU7654321']);
-        $this->assertSame(2, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Fiji')['total'], 'origin counts');
-        $this->assertSame(1, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Australia')['total'], 'destination counts');
-        $this->assertSame(0, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Japan')['total']);
-        $this->assertSame(3, ApRof::listRecords(true, '', '', '', 1, 20, '', '', '')['total'], 'no country means all');
+        $this->assertSame(2, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Fiji')['total'], 'origin filter');
+        $this->assertSame(0, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Australia')['total'], 'Australia is only a destination');
+        $this->assertSame(1, ApRof::listRecords(true, '', '', '', 1, 20, '', '', '', 'Australia')['total'], 'destination filter');
+        $this->assertSame(0, ApRof::listRecords(true, '', '', '', 1, 20, '', '', '', 'Fiji')['total'], 'Fiji is only an origin');
+        $this->assertSame(1, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Fiji', 'Tonga')['total'], 'both together');
+        $this->assertSame(0, ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Samoa', 'Tonga')['total']);
+        $this->assertSame(3, ApRof::listRecords(true, '', '', '', 1, 20, '', '', '', '')['total'], 'no country means all');
         $this->assertSame(1, ApRof::listRecords(true, '', 'kava', '', 1, 20)['total'], 'search finds the commodity');
         $res = ApRof::listRecords(true, '', '', '', 1, 20, '', '', 'Fiji');
         $this->assertSame(['planned' => 2], $res['counts'], 'the status chips follow the country filter');
@@ -132,7 +135,7 @@ final class ApRofListTest extends TestCase
     public function testRecordScreenHasCommodityColumnAndCountryFilter(): void
     {
         $m = $this->src('modules/allpest_rof/allpest_rof.php');
-        foreach (['<th>Commodity</th>', 'id="cof"', 'data-l="Commodity"', 'lookups_public.php', "'&country='"] as $n) { $this->assertTrue(str_contains($m, $n), "record screen has $n"); }
-        $this->assertTrue(str_contains($this->src('api/allpest/treatments.php'), "\$_GET['country']"), 'API passes the country filter');
+        foreach (['<th>Commodity</th>', 'id="cof"', 'id="cdf"', 'data-l="Commodity"', 'lookups_public.php', "'&origin='", "'&destination='"] as $n) { $this->assertTrue(str_contains($m, $n), "record screen has $n"); }
+        $this->assertTrue(str_contains($this->src('api/allpest/treatments.php'), "\$_GET['origin']") && str_contains($this->src('api/allpest/treatments.php'), "\$_GET['destination']"), 'API passes both country filters');
     }
 }
