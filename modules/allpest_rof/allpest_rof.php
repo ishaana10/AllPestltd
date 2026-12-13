@@ -31,7 +31,7 @@ if (ApAccess::can($uid, 'admin.settings')) {
 .ap-scope .rof th.sec{background:#e2e8f0;text-align:left}.ap-scope .rof .lbl{color:#475569;font-size:11px;display:block}.ap-scope .rof input,.ap-scope .rof select,.ap-scope .rof textarea{width:100%;box-sizing:border-box}
 .ap-scope .rof input[type=checkbox],.ap-scope .rof input[type=radio]{width:auto}.ap-scope .rof .ro{background:#f8fafc}
 .ap-scope .rl-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 8px}
-.ap-scope .rl-filters{display:grid;grid-template-columns:minmax(220px,2fr) 1fr 1fr 90px;gap:0 12px}
+.ap-scope .rl-filters{display:grid;grid-template-columns:minmax(220px,2fr) 1fr 1fr 1fr 90px;gap:0 12px}
 .ap-scope .rl-chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;margin:4px 0}
 .ap-scope .rl-chip{flex:0 0 auto;padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit;white-space:nowrap}
 .ap-scope .rl-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}.ap-scope .rl-chip b{margin-left:5px}
@@ -63,8 +63,9 @@ if (ApAccess::can($uid, 'admin.settings')) {
   <div class="ap-card noprint" id="pick">
     <div class="rl-top"><button class="ap-btn" id="newbtn" type="button">+ New fumigation</button><span id="rltotal" class="ap-muted"></span></div>
     <div class="rl-filters">
-      <label class="ap-field rl-q"><span>Search</span><input id="q" type="search" placeholder="Reference, client, site or container no."></label>
+      <label class="ap-field rl-q"><span>Search</span><input id="q" type="search" placeholder="Reference, client, site, container or commodity"></label>
       <label class="ap-field"><span>Type</span><select id="tyf"><option value="">All types</option><option value="general">Non-perishable</option><option value="perishable">Perishable</option></select></label>
+      <label class="ap-field"><span>Country</span><select id="cof"><option value="">All countries</option></select></label>
       <label class="ap-field"><span>Sort by</span><select id="srt"><option value="">Newest first</option><option value="start_asc">Oldest first</option><option value="client_asc">Client A–Z</option><option value="client_desc">Client Z–A</option><option value="ref_desc">Reference (high to low)</option><option value="ref_asc">Reference (low to high)</option></select></label>
       <label class="ap-field"><span>Per page</span><select id="pgsz"><option>10</option><option selected>15</option><option>25</option><option>50</option></select></label>
     </div>
@@ -648,17 +649,17 @@ window.apLoadModal = function () {
     return out.join('');
   }
   function loadList() {
-    var url = TAPI + '?list=1&page=' + page + '&per=' + PER + '&q=' + encodeURIComponent($('q').value) + '&status=' + encodeURIComponent($('stf').value) + '&type=' + encodeURIComponent($('tyf').value) + '&sort=' + encodeURIComponent($('srt').value);
+    var url = TAPI + '?list=1&page=' + page + '&per=' + PER + '&q=' + encodeURIComponent($('q').value) + '&status=' + encodeURIComponent($('stf').value) + '&type=' + encodeURIComponent($('tyf').value) + '&country=' + encodeURIComponent($('cof').value) + '&sort=' + encodeURIComponent($('srt').value);
     fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
       var rows = j.rows || [], total = j.total || 0, pages = Math.max(1, Math.ceil(total / PER));
       if (page > pages && total) { page = pages; return loadList(); }
       drawChips(j.counts || {});
       var cur = $('srt').value;
       function th(label, key) { var i = SORTS[key].indexOf(cur); return '<th data-s="' + key + '">' + label + (i < 0 ? '' : ARROW[key][i]) + '</th>'; }
-      $('mine').innerHTML = rows.length ? '<table class="rl"><tbody><tr class="h">' + th('Reference', 'ref') + th('Client', 'client') + '<th>Site</th><th>Container no.</th><th>Type</th><th>Status</th>' + th('Planned start', 'start') + '<th></th></tr>' +
+      $('mine').innerHTML = rows.length ? '<table class="rl"><tbody><tr class="h">' + th('Reference', 'ref') + th('Client', 'client') + '<th>Site</th><th>Container no.</th><th>Commodity</th><th>Type</th><th>Status</th>' + th('Planned start', 'start') + '<th></th></tr>' +
         rows.map(function (t) {
           return '<tr class="r"><td class="ttl" data-l="Reference"><a href="#" data-id="' + esc(t.id) + '"><strong>' + esc(t.rof_no || t.reference) + '</strong></a></td><td data-l="Client">' + esc(t.customer_name) + '</td><td data-l="Site">' + esc(t.site_address) + '</td><td data-l="Containers">' + esc(t.container_nos || '') +
-            '</td><td data-l="Type"><span class="ap-badge ty-' + esc(t.rof_type) + '">' + esc(TYPE[t.rof_type] || t.rof_type) + '</span></td><td data-l="Status"><span class="ap-badge st-' + esc(t.status) + '">' + esc(t.status) + '</span></td><td data-l="Planned start">' + esc(when(t.scheduled_start)) +
+            '</td><td data-l="Commodity">' + esc(t.commodity || '') + '</td><td data-l="Type"><span class="ap-badge ty-' + esc(t.rof_type) + '">' + esc(TYPE[t.rof_type] || t.rof_type) + '</span></td><td data-l="Status"><span class="ap-badge st-' + esc(t.status) + '">' + esc(t.status) + '</span></td><td data-l="Planned start">' + esc(when(t.scheduled_start)) +
             '</td><td class="acts"><a class="ap-btn" href="#" data-id="' + esc(t.id) + '">Open</a> <a class="ap-btn alt" target="_blank" rel="noopener" href="' + API + '?id=' + encodeURIComponent(t.id) + '&pdf=1&view=1">PDF</a></td></tr>';
         }).join('') + '</tbody></table>' : '<p class="ap-muted">No records match. Try another status or clear the search.</p>';
       $('rltotal').textContent = total + ' record' + (total === 1 ? '' : 's');
@@ -674,7 +675,7 @@ window.apLoadModal = function () {
   $('chips').onclick = function (ev) { var b = ev.target.closest('[data-st]'); if (b) { $('stf').value = b.dataset.st; page = 1; loadList(); } };
   $('pgnums').onclick = function (ev) { var b = ev.target.closest('[data-pg]'); if (b) { page = +b.dataset.pg; loadList(); } };
   $('q').oninput = function () { clearTimeout(timer); timer = setTimeout(function () { page = 1; loadList(); }, 300); };
-  ['tyf', 'srt'].forEach(function (id) { $(id).onchange = function () { page = 1; loadList(); }; });
+  ['tyf', 'cof', 'srt'].forEach(function (id) { $(id).onchange = function () { page = 1; loadList(); }; });
   $('pgsz').onchange = function () { PER = +this.value || 15; page = 1; loadList(); };
   $('pgprev').onclick = function () { if (page > 1) { page--; loadList(); } };
   $('pgnext').onclick = function () { page++; loadList(); };
@@ -685,6 +686,12 @@ window.apLoadModal = function () {
       window.ApModal.open({title: 'Start a new fumigation', body: $('newform'), onClose: function () { $('newform').hidden = true; }});
     });
   };
+  // the country list is the same one the request form uses; a record matches on a container's origin or destination
+  fetch('api/allpest/lookups_public.php', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+    var cur = $('cof').value;
+    $('cof').innerHTML = '<option value="">All countries</option>' + (d.countries || []).map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+    $('cof').value = cur;
+  }).catch(function () {});
   loadList();
 })();
 </script>

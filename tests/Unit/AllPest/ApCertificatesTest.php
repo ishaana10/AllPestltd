@@ -470,7 +470,7 @@ final class ApCertificatesTest extends TestCase
     {
         $this->db->exec("DELETE FROM ap_signatures WHERE role = 'officer'");
         $this->issued();
-        $l = ApOfficerLinks::create($this->tid, 'user-1', '', 48, $this->utc('2026-12-11 13:00:00'));
+        $l = ApOfficerLinks::create($this->tid, 'user-1', '', 48);
         $pdf = ApOfficerLinks::certificatePdf($l['token'], (string)$this->db->fetchOne('SELECT id FROM ap_certificates ORDER BY number LIMIT 1')['id']);
         $this->assertStringStartsWith('%PDF', $pdf['data']);
         $dir = sys_get_temp_dir() . '/ap_cert_' . bin2hex(random_bytes(4)); mkdir($dir); ApUploads::configure($this->db, $dir);
