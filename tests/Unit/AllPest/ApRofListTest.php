@@ -138,4 +138,21 @@ final class ApRofListTest extends TestCase
         foreach (['<th>Commodity</th>', 'id="cof"', 'id="cdf"', 'data-l="Commodity"', 'lookups_public.php', "'&origin='", "'&destination='"] as $n) { $this->assertTrue(str_contains($m, $n), "record screen has $n"); }
         $this->assertTrue(str_contains($this->src('api/allpest/treatments.php'), "\$_GET['origin']") && str_contains($this->src('api/allpest/treatments.php'), "\$_GET['destination']"), 'API passes both country filters');
     }
+
+    public function testListFiltersByPlannedStartDates(): void
+    {
+        // the three records start on 1, 2 and 3 December 06:00 (UTC)
+        $n = static fn (string $f, string $t): int => ApRof::listRecords(true, '', '', '', 1, 20, '', '', '', '', $f, $t)['total'];
+        $this->assertSame(3, $n('', ''));
+        $this->assertSame(2, $n('2026-12-02', ''), 'from is inclusive');
+        $this->assertSame(2, $n('', '2026-12-02'), 'to takes in the whole day');
+        $this->assertSame(1, $n('2026-12-02', '2026-12-02'));
+        $this->assertSame(0, $n('2026-12-04', ''));
+        $this->assertSame(1, $n('2026-12-02 05:00:00', '2026-12-02 07:00:00'), 'a full timestamp is used as given');
+        $this->assertSame(3, $n('nonsense', 'rubbish'), 'a bad date is ignored');
+        $this->assertSame(['planned' => 1], ApRof::listRecords(true, '', '', '', 1, 20, '', '', '', '', '2026-12-03', '')['counts']);
+        $m = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['id="df"', 'id="dt"', "'&from='", "'&to='"] as $x) { $this->assertTrue(str_contains($m, $x), "screen has $x"); }
+        $this->assertTrue(str_contains($this->src('api/allpest/treatments.php'), "\$_GET['from']"));
+    }
 }

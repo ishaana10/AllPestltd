@@ -31,7 +31,7 @@ if (ApAccess::can($uid, 'admin.settings')) {
 .ap-scope .rof th.sec{background:#e2e8f0;text-align:left}.ap-scope .rof .lbl{color:#475569;font-size:11px;display:block}.ap-scope .rof input,.ap-scope .rof select,.ap-scope .rof textarea{width:100%;box-sizing:border-box}
 .ap-scope .rof input[type=checkbox],.ap-scope .rof input[type=radio]{width:auto}.ap-scope .rof .ro{background:#f8fafc}
 .ap-scope .rl-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 8px}
-.ap-scope .rl-filters{display:grid;grid-template-columns:minmax(220px,2fr) 1fr 1fr 1fr 1fr 90px;gap:0 12px}
+.ap-scope .rl-filters{display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px}.ap-scope .rl-q{grid-column:1/-1}
 .ap-scope .rl-chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;margin:4px 0}
 .ap-scope .rl-chip{flex:0 0 auto;padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit;white-space:nowrap}
 .ap-scope .rl-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}.ap-scope .rl-chip b{margin-left:5px}
@@ -67,6 +67,8 @@ if (ApAccess::can($uid, 'admin.settings')) {
       <label class="ap-field"><span>Type</span><select id="tyf"><option value="">All types</option><option value="general">Non-perishable</option><option value="perishable">Perishable</option></select></label>
       <label class="ap-field"><span>Country of origin</span><select id="cof"><option value="">Any origin</option></select></label>
       <label class="ap-field"><span>Destination country</span><select id="cdf"><option value="">Any destination</option></select></label>
+      <label class="ap-field"><span>From</span><input id="df" type="date"></label>
+      <label class="ap-field"><span>To</span><input id="dt" type="date"></label>
       <label class="ap-field"><span>Sort by</span><select id="srt"><option value="">Newest first</option><option value="start_asc">Oldest first</option><option value="client_asc">Client A–Z</option><option value="client_desc">Client Z–A</option><option value="ref_desc">Reference (high to low)</option><option value="ref_asc">Reference (low to high)</option></select></label>
       <label class="ap-field"><span>Per page</span><select id="pgsz"><option>10</option><option selected>15</option><option>25</option><option>50</option></select></label>
     </div>
@@ -649,8 +651,13 @@ window.apLoadModal = function () {
     var prev = 0; Object.keys(set).map(Number).sort(function (x, y) { return x - y; }).forEach(function (n) { if (n - prev > 1) { out.push('<span class="ap-muted">…</span>'); } out.push('<button type="button" data-pg="' + n + '"' + (n === page ? ' class="on" aria-current="page"' : '') + '>' + n + '</button>'); prev = n; });
     return out.join('');
   }
+  // a picked day runs from local midnight; the server stores UTC, so send the day's edges as UTC times
+  function dayStart(d, plus) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); if (!m) { return ''; }
+    return new Date(+m[1], +m[2] - 1, +m[3] + plus, 0, 0, 0).toISOString().slice(0, 19).replace('T', ' ');
+  }
   function loadList() {
-    var url = TAPI + '?list=1&page=' + page + '&per=' + PER + '&q=' + encodeURIComponent($('q').value) + '&status=' + encodeURIComponent($('stf').value) + '&type=' + encodeURIComponent($('tyf').value) + '&origin=' + encodeURIComponent($('cof').value) + '&destination=' + encodeURIComponent($('cdf').value) + '&sort=' + encodeURIComponent($('srt').value);
+    var url = TAPI + '?list=1&page=' + page + '&per=' + PER + '&q=' + encodeURIComponent($('q').value) + '&status=' + encodeURIComponent($('stf').value) + '&type=' + encodeURIComponent($('tyf').value) + '&origin=' + encodeURIComponent($('cof').value) + '&destination=' + encodeURIComponent($('cdf').value) + '&from=' + encodeURIComponent(dayStart($('df').value, 0)) + '&to=' + encodeURIComponent(dayStart($('dt').value, 1)) + '&sort=' + encodeURIComponent($('srt').value);
     fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
       var rows = j.rows || [], total = j.total || 0, pages = Math.max(1, Math.ceil(total / PER));
       if (page > pages && total) { page = pages; return loadList(); }
@@ -676,7 +683,7 @@ window.apLoadModal = function () {
   $('chips').onclick = function (ev) { var b = ev.target.closest('[data-st]'); if (b) { $('stf').value = b.dataset.st; page = 1; loadList(); } };
   $('pgnums').onclick = function (ev) { var b = ev.target.closest('[data-pg]'); if (b) { page = +b.dataset.pg; loadList(); } };
   $('q').oninput = function () { clearTimeout(timer); timer = setTimeout(function () { page = 1; loadList(); }, 300); };
-  ['tyf', 'cof', 'cdf', 'srt'].forEach(function (id) { $(id).onchange = function () { page = 1; loadList(); }; });
+  ['tyf', 'cof', 'cdf', 'df', 'dt', 'srt'].forEach(function (id) { $(id).onchange = function () { page = 1; loadList(); }; });
   $('pgsz').onchange = function () { PER = +this.value || 15; page = 1; loadList(); };
   $('pgprev').onclick = function () { if (page > 1) { page--; loadList(); } };
   $('pgnext').onclick = function () { page++; loadList(); };
