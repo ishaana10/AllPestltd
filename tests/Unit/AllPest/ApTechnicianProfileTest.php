@@ -122,6 +122,16 @@ final class ApTechnicianProfileTest extends TestCase
         $this->assertSame('C', $v['items'][0]['full_name'] === 'C' || $v['items'][0]['full_name'] === 'G' ? 'C' : 'x');
     }
 
+    public function testAZeroDateFromTheOldFormMeansNoDate(): void
+    {
+        $id = $this->tech(['full_name' => 'Zed']);
+        $this->db->exec("UPDATE ap_technicians SET registration_expiry = '0000-00-00' WHERE id = '$id'");
+        $x = array_column(ApTechnicians::view($this->utc('2026-12-14 00:00:00'))['items'], null, 'full_name')['Zed'];
+        $this->assertSame('no_date', $x['state'], 'not "expired in the year 0"');
+        $this->assertNull($x['registration_expiry']);
+        $this->assertSame(0, ApTechnicians::checkAlerts($this->utc('2026-12-14 00:00:00')));
+    }
+
     public function testOfficeIsWarnedAMonthAWeekAndAfter(): void
     {
         $id = $this->tech(['registration_expiry' => '2027-09-01']);

@@ -125,6 +125,13 @@ final class ApTechnicians
         return $id;
     }
 
+    /** A date as stored, or null for empty and for the zero date ("0000-00-00") that older forms saved for a blank. */
+    private static function real(mixed $v): ?string
+    {
+        $v = trim((string)$v);
+        return $v === '' || str_starts_with($v, '0000') ? null : $v;
+    }
+
     private static function stateOf(?string $date, DateTimeImmutable $now): array
     {
         if ($date === null || $date === '') { return ['state' => 'ok', 'days' => null]; }
@@ -139,7 +146,8 @@ final class ApTechnicians
         $rows = ApDb::get()->fetchAll("SELECT t.id, t.file_id, t.label, t.kind, t.doc_no, t.expires_on, t.created_at, f.original_name AS file_name, f.mime, f.bytes FROM ap_technician_files t LEFT JOIN ap_files f ON f.id = t.file_id WHERE t.technician_id = ? ORDER BY t.created_at DESC, t.id", [$technicianId]);
         foreach ($rows as &$r) {
             $r['kind'] = isset(self::KINDS[(string)$r['kind']]) ? (string)$r['kind'] : 'other';
-            $st = self::stateOf($r['expires_on'] ? (string)$r['expires_on'] : null, $now);
+            $r['expires_on'] = self::real($r['expires_on'] ?? null);
+            $st = self::stateOf($r['expires_on'], $now);
             $r['state'] = $r['expires_on'] ? $st['state'] : 'none';
             $r['days'] = $st['days'];
         }
@@ -162,10 +170,11 @@ final class ApTechnicians
     private static function watched(array $t): array
     {
         $out = [];
-        if (!empty($t['registration_expiry'])) { $out[] = ['kind' => 'registration', 'what' => 'Registration', 'date' => (string)$t['registration_expiry']]; }
+        if (self::real($t['registration_expiry'] ?? null) !== null) { $out[] = ['kind' => 'registration', 'what' => 'Registration', 'date' => (string)self::real($t['registration_expiry'])]; }
         $latest = [];
         foreach (ApDb::get()->fetchAll("SELECT kind, expires_on FROM ap_technician_files WHERE technician_id = ? AND expires_on IS NOT NULL AND expires_on <> ''", [$t['id']]) as $r) {
             $k = isset(self::KINDS[(string)$r['kind']]) ? (string)$r['kind'] : 'other';
+            if (self::real($r['expires_on']) === null) { continue; }
             if (!isset($latest[$k]) || (string)$r['expires_on'] > $latest[$k]) { $latest[$k] = (string)$r['expires_on']; }
         }
         foreach ($latest as $k => $d) { $out[] = ['kind' => $k, 'what' => self::KINDS[$k], 'date' => $d]; }
@@ -179,6 +188,7 @@ final class ApTechnicians
         $items = ApDb::get()->fetchAll('SELECT * FROM ap_technicians ORDER BY full_name');
         $docs = self::fileCounts();
         foreach ($items as &$t) {
+            $t['registration_expiry'] = self::real($t['registration_expiry'] ?? null);
             $state = 'ok'; $days = null; $reason = null; $date = null;
             if ((string)$t['status'] !== 'active') { $state = 'out'; }
             elseif (empty($t['registration_expiry'])) { $state = 'no_date'; $reason = 'registration'; }
