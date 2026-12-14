@@ -12,6 +12,8 @@ require_once __DIR__ . '/ApErpxCatalog.php';
 require_once __DIR__ . '/ApRequests.php';
 require_once __DIR__ . '/ApInvoices.php';
 require_once __DIR__ . '/ApFijiTowns.php';
+require_once __DIR__ . '/ApStock.php';
+require_once __DIR__ . '/ApNum.php';
 
 /**
  * Spraying, misting and fogging. A technician makes the job themselves (no portal request needed), does the work and completes it;
@@ -80,19 +82,70 @@ final class ApJobs
     }
 
     /** Finish the work and raise the invoice at once. @return array{invoice_id:?string} */
-    public static function complete(string $jobId, string $userId): array
+    public static function complete(string $jobId, string $userId, array $chemicals = []): array
     {
         $db = ApDb::get();
         $job = self::mine($jobId, $userId);
+        $used = self::cleanChemicals($chemicals);   // checked first, so a bad line stops the completion and nothing is half done
         $now = gmdate('Y-m-d H:i:s');
         if ($db->update('ap_jobs', ['status' => 'completed', 'completed_at' => $now, 'updated_at' => $now], "id = ? AND status = 'open'", [$jobId]) !== 1) {
             throw new InvalidArgumentException('This job is already completed.');
         }
         $db->update('ap_requests', ['status' => 'completed', 'updated_at' => $now], 'id = ?', [$job['request_id']]);
         ApAudit::request('job.completed', (string)$job['request_id'], ['by' => $userId]);
+        self::takeChemicals($job, $used, $userId);
         // the certificate of treatment (spraying, misting or fogging) is made with the job, ready for the officer to sign
         try { require_once __DIR__ . '/ApJobCert.php'; ApJobCert::ensure($jobId, $userId); } catch (Throwable $e) { error_log('[allpest jobcert] ' . $e->getMessage()); }
         return ['invoice_id' => ApInvoices::raiseForJob((string)$job['request_id'])];
+    }
+
+    /** Chemical lots the technician can pick from when a job is done, with what is left. @return array<int,array<string,mixed>> */
+    public static function chemicalLots(): array
+    {
+        $rows = ApDb::get()->fetchAll("SELECT id, lot_ref, product, unit FROM ap_stock_lots WHERE product_kind = 'chemical' ORDER BY product, lot_ref");
+        foreach ($rows as &$r) { $r['balance_g'] = ApStock::balance((string)$r['id']); }
+        return $rows;
+    }
+
+    /**
+     * Chemicals used on a job, taken off stock (more can be added after completion). Only the job's technician or an admin may record them.
+     * @param array<int,array<string,mixed>> $items lines of lot_id and qty
+     * @return array{recorded:int}
+     */
+    public static function recordChemicals(string $jobId, array $items, string $userId): array
+    {
+        $job = self::mine($jobId, $userId);
+        if (!in_array((string)$job['status'], ['open', 'completed'], true)) { throw new InvalidArgumentException('Chemicals can be recorded on an open or completed job.'); }
+        $used = self::cleanChemicals($items);
+        if (!$used) { throw new InvalidArgumentException('Choose a chemical and enter how much was used.'); }
+        self::takeChemicals($job, $used, $userId);
+        return ['recorded' => count($used)];
+    }
+
+    /** @return array<int,array{lot_id:string,qty:float}> the real lines of the form; blank rows are dropped, anything half-filled or wrong is an error */
+    private static function cleanChemicals(array $items): array
+    {
+        $out = [];
+        foreach ($items as $it) {
+            if (!is_array($it)) { continue; }
+            $lot = trim((string)($it['lot_id'] ?? '')); $q = trim((string)($it['qty'] ?? ''));
+            if ($lot === '' && $q === '') { continue; }
+            if ($lot === '') { throw new InvalidArgumentException('Choose the chemical on each line.'); }
+            if ($q === '') { throw new InvalidArgumentException('Enter the quantity used for each chemical.'); }
+            $qty = ApNum::strict($q, 'Quantity used');
+            if ($qty <= 0) { throw new InvalidArgumentException('The quantity used must be more than zero.'); }
+            if (!ApDb::get()->fetchOne("SELECT id FROM ap_stock_lots WHERE id = ? AND product_kind = 'chemical'", [$lot])) { throw new InvalidArgumentException('Choose a chemical from the list.'); }
+            $out[] = ['lot_id' => $lot, 'qty' => $qty];
+        }
+        if (count($out) > 20) { throw new InvalidArgumentException('At most 20 chemical lines on a job.'); }
+        return $out;
+    }
+
+    /** @param array<int,array{lot_id:string,qty:float}> $used */
+    private static function takeChemicals(array $job, array $used, string $userId): void
+    {
+        foreach ($used as $u) { ApStock::consumeForJob($u['lot_id'], (string)$job['id'], $u['qty'], $userId); }
+        if ($used) { ApAudit::request('job.chemicals', (string)$job['request_id'], ['by' => $userId, 'lines' => count($used)]); }
     }
 
     /**
@@ -225,11 +278,22 @@ final class ApJobs
             $w .= ' AND j.technician_id = ?'; $args[] = $t['id'];
         }
         if (in_array($status, ['requested', 'open', 'completed', 'cancelled'], true)) { $w .= ' AND j.status = ?'; $args[] = $status; }
-        return $db->fetchAll("SELECT j.*, r.customer_name, r.customer_email, r.customer_phone, r.customer_tin, r.customer_address, r.site_address, r.site_town, r.erpx_party_id, r.photos_pdf_file_id AS request_photos_file_id, r.extra_pdf_ids, t.full_name AS technician,
+        $rows = $db->fetchAll("SELECT j.*, r.customer_name, r.customer_email, r.customer_phone, r.customer_tin, r.customer_address, r.site_address, r.site_town, r.erpx_party_id, r.photos_pdf_file_id AS request_photos_file_id, r.extra_pdf_ids, t.full_name AS technician,
             (SELECT i.id FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_id, (SELECT i.status FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_status,
             (SELECT i.invoice_no FROM ap_invoices i WHERE i.request_id = j.request_id) AS invoice_no,
             (SELECT c.status FROM ap_job_certs c WHERE c.job_id = j.id) AS cert_status, (SELECT c.cert_no FROM ap_job_certs c WHERE c.job_id = j.id) AS cert_no
             FROM ap_jobs j JOIN ap_requests r ON r.id = j.request_id LEFT JOIN ap_technicians t ON t.id = j.technician_id WHERE $w ORDER BY j.created_at DESC LIMIT 500", $args);
+        // what was taken from stock on each job, as one line of text
+        $by = [];
+        if ($rows) {
+            $ids = array_column($rows, 'id');
+            foreach ($db->fetchAll("SELECT m.job_id, l.product, l.unit, -SUM(m.grams) AS qty FROM ap_stock_movements m JOIN ap_stock_lots l ON l.id = m.lot_id WHERE m.kind = 'consume' AND m.job_id IN ('" . implode("','", array_map(static fn ($i) => str_replace("'", "''", (string)$i), $ids)) . "') GROUP BY m.job_id, l.product, l.unit ORDER BY l.product") as $c) {
+                $by[(string)$c['job_id']][] = trim((string)$c['product']) . ' ' . rtrim(rtrim(number_format((float)$c['qty'], 2, '.', ''), '0'), '.') . ' ' . $c['unit'];
+            }
+        }
+        foreach ($rows as &$row) { $row['chemicals_used'] = implode(', ', $by[(string)$row['id']] ?? []); }
+        unset($row);
+        return $rows;
     }
 
     /** @return array<string,mixed> */

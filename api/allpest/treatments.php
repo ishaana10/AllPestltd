@@ -29,7 +29,7 @@ $when = function (string $k) use ($utc): DateTimeImmutable {
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         if (!empty($_GET['lots'])) {
-            $lots = $db->fetchAll('SELECT id, lot_ref FROM ap_stock_lots ORDER BY lot_ref');
+            $lots = $db->fetchAll("SELECT id, lot_ref FROM ap_stock_lots WHERE product_kind = 'methyl_bromide' ORDER BY lot_ref");
             foreach ($lots as &$l) { $l['balance'] = ApStock::balance((string)$l['id']); }
             echo json_encode($lots);
             exit;

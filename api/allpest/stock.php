@@ -17,7 +17,7 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         if (!empty($_GET['summary'])) {
             $low = (float)ApSettings::get('stock.low_threshold_g', '7000');
-            echo json_encode(ApStock::summary($low) + ['low_threshold_g' => $low]);
+            echo json_encode(ApStock::summary($low, null, (string)($_GET['kind'] ?? '')) + ['low_threshold_g' => $low]);
             exit;
         }
         if (!empty($_GET['history'])) {
@@ -39,7 +39,19 @@ try {
         exit;
     }
     switch ((string)($_POST['action'] ?? '')) {
-        case 'create_lot': echo json_encode(['id' => ApStock::createLot((string)($_POST['lot_ref'] ?? ''), (string)($_POST['description'] ?? ''), ApNum::strict($_POST['mb_fraction'] ?? '1', 'MB fraction'))]); break;
+        case 'create_lot':
+            if ((string)($_POST['kind'] ?? '') === 'chemical') {
+                $lvl = trim((string)($_POST['low_level'] ?? ''));
+                echo json_encode(['id' => ApStock::createChemicalLot((string)($_POST['lot_ref'] ?? ''), (string)($_POST['product'] ?? ''), (string)($_POST['unit'] ?? ''), $lvl === '' ? null : ApNum::strict($lvl, 'Alert level'), (string)($_POST['description'] ?? ''))]);
+            } else {
+                echo json_encode(['id' => ApStock::createLot((string)($_POST['lot_ref'] ?? ''), (string)($_POST['description'] ?? ''), ApNum::strict($_POST['mb_fraction'] ?? '1', 'MB fraction'))]);
+            }
+            break;
+        case 'set_level':
+            $lvl = trim((string)($_POST['low_level'] ?? ''));
+            ApStock::setLowLevel((string)($_POST['lot_id'] ?? ''), $lvl === '' ? null : ApNum::strict($lvl, 'Alert level'));
+            echo json_encode(['ok' => true]);
+            break;
         case 'receive': ApStock::receive((string)($_POST['lot_id'] ?? ''), ApNum::strict($_POST['grams'] ?? '', 'Grams'), $user, (string)($_POST['note'] ?? '')); echo json_encode(['ok' => true]); break;
         case 'adjust': ApStock::adjust((string)($_POST['lot_id'] ?? ''), ApNum::strict($_POST['grams'] ?? '', 'Grams'), (string)($_POST['reason'] ?? ''), $user); echo json_encode(['ok' => true]); break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']);

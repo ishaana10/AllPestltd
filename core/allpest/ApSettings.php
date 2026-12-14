@@ -22,4 +22,14 @@ final class ApSettings
             $db->insert('ap_settings', ['setting_key' => $key, 'setting_value' => $value, 'updated_at' => $now]);
         }
     }
+
+    /** Where office warnings go: the company email shown on documents, or the staff email when that is empty. */
+    public static function officeEmail(): string
+    {
+        foreach (['company_email', 'staff_email'] as $k) {
+            $v = trim((string)self::get($k, ''));
+            if ($v !== '') { return $v; }
+        }
+        return '';
+    }
 }

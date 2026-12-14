@@ -13,6 +13,12 @@ final class ApDashboard
     /** Roles whose dashboard shows these widgets. */
     public const ROLES = ['ap_admin', 'globeadmin'];
 
+    /** The query an untouched tile shipped with before it changed: such a tile is moved to the new query, one a developer edited is left alone. */
+    public const LEGACY_SQL = [
+        'allpest.stock_kg' => 'SELECT ROUND(COALESCE(SUM(grams), 0) / 1000.0) AS value FROM ap_stock_movements',
+        'allpest.chart_stock' => 'SELECT l.lot_ref AS label, ROUND(COALESCE(SUM(m.grams), 0) / 1000.0) AS value FROM ap_stock_lots l LEFT JOIN ap_stock_movements m ON m.lot_id = l.id GROUP BY l.lot_ref ORDER BY l.lot_ref',
+    ];
+
     private const FUMIG_FROM = 'FROM ap_treatment_containers tc JOIN ap_treatments t ON t.id = tc.treatment_id';
 
     /** @return array<int,array{key:string,type:string,title:string,icon:?string,width:int,height:int,config:array}> */
@@ -28,7 +34,7 @@ final class ApDashboard
             $w('pass_rate', 'stat', 'Pass rate (90 days)', 1, 1, ['sql' => "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE ROUND(100.0 * SUM(CASE WHEN tc.result = 'pass' THEN 1 ELSE 0 END) / COUNT(*)) END AS value $f WHERE t.status = 'closed' AND t.closed_at >= '{{days_ago_90}}'", 'prev_sql' => "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE ROUND(100.0 * SUM(CASE WHEN tc.result = 'pass' THEN 1 ELSE 0 END) / COUNT(*)) END AS value $f WHERE t.status = 'closed' AND t.closed_at >= '{{days_ago_180}}' AND t.closed_at < '{{days_ago_90}}'", 'delta_label' => 'vs previous 90 days', 'suffix' => '%', 'subtitle' => 'Containers passing the TLV check', 'color' => 'success', 'link_module' => 'allpest_records', 'link_params' => 'view=passed', 'link_label' => 'View passed'], 'gauge'),
             $w('failed', 'stat', 'Failed containers (90 days)', 1, 1, ['sql' => "SELECT COUNT(*) AS value $f WHERE t.status IN ('closed', 'failed') AND tc.result = 'fail' AND t.closed_at >= '{{days_ago_90}}'", 'prev_sql' => "SELECT COUNT(*) AS value $f WHERE t.status IN ('closed', 'failed') AND tc.result = 'fail' AND t.closed_at >= '{{days_ago_180}}' AND t.closed_at < '{{days_ago_90}}'", 'delta_label' => 'vs previous 90 days', 'good_when' => 'down', 'subtitle' => 'Need re-treatment or review', 'color' => 'success', 'warn_at' => 1, 'error_at' => 3, 'link_module' => 'allpest_records', 'link_params' => 'view=failed', 'link_label' => 'View failed records'], 'bell'),
             $w('mb_used', 'stat', 'Methyl bromide used (90 days)', 1, 1, ['sql' => "SELECT ROUND(COALESCE(SUM(COALESCE(applied_g, 0) + COALESCE(topup_g, 0)), 0) / 1000.0) AS value FROM ap_treatments WHERE status = 'closed' AND closed_at >= '{{days_ago_90}}'", 'prev_sql' => "SELECT ROUND(COALESCE(SUM(COALESCE(applied_g, 0) + COALESCE(topup_g, 0)), 0) / 1000.0) AS value FROM ap_treatments WHERE status = 'closed' AND closed_at >= '{{days_ago_180}}' AND closed_at < '{{days_ago_90}}'", 'delta_label' => 'vs previous 90 days', 'good_when' => 'down', 'suffix' => 'kg', 'subtitle' => 'Gas applied and topped up', 'color' => 'info', 'link_module' => 'allpest_gas', 'link_label' => 'View gas report'], 'bolt'),
-            $w('stock_kg', 'stat', 'Gas in stock', 1, 1, ['sql' => 'SELECT ROUND(COALESCE(SUM(grams), 0) / 1000.0) AS value FROM ap_stock_movements', 'suffix' => 'kg', 'subtitle' => 'Across all lots', 'color' => 'info', 'link_module' => 'allpest_stock', 'link_label' => 'View stock'], 'progress'),
+            $w('stock_kg', 'stat', 'Gas in stock', 1, 1, ['sql' => "SELECT ROUND(COALESCE(SUM(m.grams), 0) / 1000.0) AS value FROM ap_stock_movements m JOIN ap_stock_lots l ON l.id = m.lot_id WHERE l.product_kind = 'methyl_bromide'", 'suffix' => 'kg', 'subtitle' => 'Across all lots', 'color' => 'info', 'link_module' => 'allpest_stock', 'link_label' => 'View stock'], 'progress'),
             $w('certs', 'stat', 'Certificates issued (90 days)', 1, 1, ['sql' => "SELECT COUNT(*) AS value FROM ap_certificates WHERE issued_at >= '{{days_ago_90}}'", 'prev_sql' => "SELECT COUNT(*) AS value FROM ap_certificates WHERE issued_at >= '{{days_ago_180}}' AND issued_at < '{{days_ago_90}}'", 'delta_label' => 'vs previous 90 days', 'subtitle' => 'Signed fumigation certificates', 'color' => 'success', 'link_module' => 'allpest_certificates', 'link_label' => 'View certificates'], 'file'),
             $w('cert_emails', 'stat', 'Certificate emails pending', 1, 1, ['sql' => 'SELECT COUNT(*) AS value FROM ap_certificates WHERE email_pending = 1', 'subtitle' => 'Waiting to reach the customer', 'color' => 'success', 'warn_at' => 1, 'link_module' => 'allpest_records', 'link_params' => 'view=cert_email', 'link_label' => 'View pending emails'], 'bell'),
             $w('invoices_draft', 'stat', 'Invoices awaiting finance', 1, 1, ['sql' => "SELECT COUNT(*) AS value FROM ap_invoices WHERE status IN ('draft', 'verified')", 'subtitle' => 'Draft or verified, not yet posted', 'color' => 'info', 'warn_at' => 1, 'link_module' => 'allpest_invoices', 'link_label' => 'Review invoices'], 'file'),
@@ -38,7 +44,7 @@ final class ApDashboard
             $w('chart_containers', 'chart_stacked', 'Containers treated per month', 2, 2, ['sql' => "SELECT SUBSTR(t.closed_at, 1, 7) AS label, SUM(CASE WHEN tc.result = 'pass' THEN 1 ELSE 0 END) AS Pass, SUM(CASE WHEN tc.result = 'fail' THEN 1 ELSE 0 END) AS Fail $f WHERE t.status = 'closed' AND t.closed_at >= '{{days_ago_365}}' GROUP BY SUBSTR(t.closed_at, 1, 7) ORDER BY label"]),
             $w('chart_mb', 'chart_bar', 'Methyl bromide used per month (kg)', 2, 2, ['sql' => "SELECT SUBSTR(closed_at, 1, 7) AS label, ROUND(SUM(COALESCE(applied_g, 0) + COALESCE(topup_g, 0)) / 1000.0) AS value FROM ap_treatments WHERE status = 'closed' AND closed_at >= '{{days_ago_365}}' GROUP BY SUBSTR(closed_at, 1, 7) ORDER BY label"]),
             $w('chart_invoices', 'chart_doughnut', 'Invoice value by status', 2, 2, ['sql' => 'SELECT status AS label, ROUND(SUM(total)) AS value FROM ap_invoices GROUP BY status ORDER BY status']),
-            $w('chart_stock', 'chart_bar', 'Gas stock by lot (kg)', 2, 2, ['sql' => 'SELECT l.lot_ref AS label, ROUND(COALESCE(SUM(m.grams), 0) / 1000.0) AS value FROM ap_stock_lots l LEFT JOIN ap_stock_movements m ON m.lot_id = l.id GROUP BY l.lot_ref ORDER BY l.lot_ref']),
+            $w('chart_stock', 'chart_bar', 'Gas stock by lot (kg)', 2, 2, ['sql' => "SELECT l.lot_ref AS label, ROUND(COALESCE(SUM(m.grams), 0) / 1000.0) AS value FROM ap_stock_lots l LEFT JOIN ap_stock_movements m ON m.lot_id = l.id WHERE l.product_kind = 'methyl_bromide' GROUP BY l.lot_ref ORDER BY l.lot_ref"]),
         ];
     }
 
@@ -63,10 +69,10 @@ final class ApDashboard
                           r.site_address AS location, tech.full_name AS fumigator, o.full_name AS baf_officer
                           FROM ap_treatment_containers tc JOIN ap_treatments t ON t.id = tc.treatment_id JOIN ap_consignments c ON c.id = tc.consignment_id JOIN ap_requests r ON r.id = t.request_id
                           LEFT JOIN ap_technicians tech ON tech.id = t.technician_id LEFT JOIN ap_officers o ON o.id = t.officer_id WHERE t.applied_g IS NOT NULL ORDER BY t.injected_at, c.container_no"],
-            ['code' => 'ap_inventory', 'name' => 'All Pest: Gas inventory by lot', 'filters' => [$flt('lot_ref', 'Lot')],
-                'sql' => "SELECT l.lot_ref, l.description, ROUND(COALESCE(SUM(m.grams), 0), 1) AS balance_g, ROUND(COALESCE(SUM(CASE WHEN m.kind = 'receive' THEN m.grams ELSE 0 END), 0), 1) AS received_g,
+            ['code' => 'ap_inventory', 'name' => 'All Pest: Stock inventory by lot', 'filters' => [$flt('lot_ref', 'Lot')],
+                'sql' => "SELECT l.lot_ref, l.description, l.product, l.unit, ROUND(COALESCE(SUM(m.grams), 0), 1) AS balance_g, ROUND(COALESCE(SUM(CASE WHEN m.kind = 'receive' THEN m.grams ELSE 0 END), 0), 1) AS received_g,
                           ROUND(COALESCE(SUM(CASE WHEN m.kind = 'consume' THEN -m.grams ELSE 0 END), 0), 1) AS consumed_g, ROUND(COALESCE(SUM(CASE WHEN m.kind = 'adjust' THEN m.grams ELSE 0 END), 0), 1) AS adjusted_g,
-                          COALESCE(SUM(CASE WHEN m.discrepancy = 1 THEN 1 ELSE 0 END), 0) AS discrepancies FROM ap_stock_lots l LEFT JOIN ap_stock_movements m ON m.lot_id = l.id GROUP BY l.id, l.lot_ref, l.description ORDER BY l.lot_ref"],
+                          COALESCE(SUM(CASE WHEN m.discrepancy = 1 THEN 1 ELSE 0 END), 0) AS discrepancies FROM ap_stock_lots l LEFT JOIN ap_stock_movements m ON m.lot_id = l.id GROUP BY l.id, l.lot_ref, l.description, l.product, l.unit ORDER BY l.lot_ref"],
             ['code' => 'ap_stock_ledger', 'name' => 'All Pest: Stock ledger (every movement)', 'filters' => [...$range('created_date'), $flt('kind', 'Kind', '='), $flt('lot_ref', 'Lot')],
                 'sql' => "SELECT m.created_at, SUBSTR(m.created_at, 1, 10) AS created_date, l.lot_ref, m.kind, m.grams, m.discrepancy, m.reason, m.user_id FROM ap_stock_movements m LEFT JOIN ap_stock_lots l ON l.id = m.lot_id ORDER BY m.created_at DESC"],
             ['code' => 'ap_invoices', 'name' => 'All Pest: Invoices', 'filters' => [...$range('created_date'), $flt('status', 'Status', '='), $flt('customer', 'Customer')],
@@ -93,6 +99,10 @@ final class ApDashboard
                     if ($have) {
                         // An untouched tile (same query as we ship) gains the newer display options; anything a developer edited stays exactly as they left it.
                         $cur = json_decode((string)$have['widget_config'], true);
+                        if (is_array($cur) && isset(self::LEGACY_SQL[$w['key']]) && ($cur['sql'] ?? null) === self::LEGACY_SQL[$w['key']]) {
+                            $cur['sql'] = $w['config']['sql'];
+                            $db->update('nu_dashboard_widgets', ['widget_config' => json_encode($cur, JSON_UNESCAPED_SLASHES)], 'widget_id = ?', [$have['widget_id']]);
+                        }
                         if (is_array($cur) && ($cur['sql'] ?? null) === $w['config']['sql']) {
                             $merged = $cur + $w['config'];
                             if ($merged !== $cur) { $db->update('nu_dashboard_widgets', ['widget_config' => json_encode($merged, JSON_UNESCAPED_SLASHES)], 'widget_id = ?', [$have['widget_id']]); }

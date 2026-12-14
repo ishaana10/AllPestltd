@@ -19,7 +19,7 @@ $isAdmin = ApAccess::can($user, 'admin.jobs');
 if (!$isAdmin) { ApAccess::guard('job.manage'); }
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['options'])) {
-        echo json_encode(['technicians' => ApJobs::technicians($user), 'is_admin' => $isAdmin]);
+        echo json_encode(['technicians' => ApJobs::technicians($user), 'is_admin' => $isAdmin, 'chemical_lots' => ApJobs::chemicalLots()]);
         exit;
     }
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -34,7 +34,8 @@ try {
         case 'update': ApJobs::update($id, $in, $user); $r = ['ok' => true]; break;
         case 'accept': ApJobs::accept($id, $in, $user); $r = ['ok' => true]; break;
         case 'decline': ApJobs::decline($id, $user); $r = ['ok' => true]; break;
-        case 'complete': $r = ApJobs::complete($id, $user); break;
+        case 'complete': $r = ApJobs::complete($id, $user, (array)($in['chemicals'] ?? [])); break;
+        case 'chemicals': $r = ApJobs::recordChemicals($id, (array)($in['chemicals'] ?? []), $user); break;
         case 'raise_invoice': $r = ApJobs::raiseInvoice($id, $user); break;
         case 'remove_photos': ApJobs::removePhotos($id, $user); $r = ['ok' => true]; break;
         case 'photos': $r = ApJobs::addPhotos($id, (array)($in['file_ids'] ?? []), $user, ApPhotoPdf::choose($in['per_page'] ?? '')); break;

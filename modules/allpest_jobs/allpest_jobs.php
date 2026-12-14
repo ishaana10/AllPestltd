@@ -84,6 +84,14 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     <p id="j-dmsg" class="ap-muted" role="status"></p>
     <p id="j-btns"></p>
   </dialog>
+  <dialog id="ch-dlg">
+    <h2 id="ch-title">Chemicals used</h2>
+    <p class="ap-muted" id="ch-lead"></p>
+    <div id="ch-rows"></div>
+    <p><button type="button" class="ap-btn alt" id="ch-add">+ Add another chemical</button></p>
+    <p id="ch-err" class="ap-muted" role="alert"></p>
+    <p><button class="ap-btn" type="button" id="ch-ok">Save</button> <button class="ap-btn alt" type="button" id="ch-cancel">Cancel</button></p>
+  </dialog>
   <dialog id="i-dlg">
     <h2 id="i-title">Invoice</h2>
     <div id="i-body">Loading…</div>
@@ -108,7 +116,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
 </div>
 <script>
 (function () {
-  var api = 'api/allpest/jobs.php', msg = document.getElementById('jmsg'), picked = 0, tm = null, rows = [], filter = 'all', editing = null, opts = {technicians: [], is_admin: false};
+  var api = 'api/allpest/jobs.php', msg = document.getElementById('jmsg'), picked = 0, tm = null, rows = [], filter = 'all', editing = null, opts = {technicians: [], is_admin: false, chemical_lots: []};
   var STATUSES = [['all', 'All'], ['requested', 'Requested'], ['open', 'Open'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
   var UNITS = {m2: 'm²', visit: 'visit(s)', '20ft': '× 20ft', '40ft': '× 40ft'};
   function qtyText(r) { return r.unit === 'mixed' ? (r.qty_20ft || 0) + ' × 20ft + ' + (r.qty_40ft || 0) + ' × 40ft' : esc(r.qty) + ' ' + (UNITS[r.unit] || ''); }
@@ -178,6 +186,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
       var act = '';
       if (r.status === 'requested') { act += '<button type="button" class="ap-btn" data-edit="' + esc(r.id) + '">Review</button> '; }
       if (r.status === 'open') { act += '<button type="button" class="ap-btn alt" data-edit="' + esc(r.id) + '">Edit</button> <button type="button" class="ap-btn" data-done="' + esc(r.id) + '">Complete</button> '; }
+      if ((r.status === 'open' || r.status === 'completed') && (opts.chemical_lots || []).length) { act += '<button type="button" class="ap-btn alt" data-chem="' + esc(r.id) + '">Chemicals</button> '; }
       if (r.status === 'completed') {
         act += '<button type="button" class="ap-btn alt" data-edit="' + esc(r.id) + '">Edit</button> ';
         act += r.invoice_id ? '<button type="button" class="ap-btn" data-inv="' + esc(r.invoice_id) + '">View invoice</button> ' : '<button type="button" class="ap-btn" data-raise="' + esc(r.id) + '">Raise invoice</button> ';
@@ -188,7 +197,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
         act += (r.photos_pdf_file_id ? '<a class="ap-btn alt" target="_blank" href="api/allpest/file.php?id=' + esc(r.photos_pdf_file_id) + '">Photos PDF</a> <button type="button" class="ap-btn alt" data-rmphotos="' + esc(r.id) + '">Delete photos</button> ' : '') +
           '<label class="ap-btn alt" style="cursor:pointer">' + (r.photos_pdf_file_id ? 'Add photos' : 'Photos') + '<input type="file" accept="image/*" multiple hidden data-photos="' + esc(r.id) + '"></label> ';
       }
-      return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span>' + cont(r) + '</td><td>' + qty +
+      return '<tr><td><strong>' + esc(r.job_no) + '</strong></td><td>' + esc(r.job_date) + '</td><td>' + esc(r.service) + '</td><td>' + esc(r.customer_name) + '<br><span class="ap-muted">' + esc(r.site_address) + '</span>' + cont(r) + (r.chemicals_used ? '<br><span class="ap-muted">Chemicals: ' + esc(r.chemicals_used) + '</span>' : '') + '</td><td>' + qty +
         '</td><td>' + esc(r.technician || '') + '</td><td><span class="jb-tag ' + esc(r.status) + '">' + esc(r.status) + '</span>' + (r.status === 'completed' ? '<br>' + (r.invoice_id ? '<span class="ap-muted">' + esc(r.invoice_no) + ' &middot; ' + esc(INV[r.invoice_status] || r.invoice_status) + '</span>' : '<span style="color:#b45309">No invoice yet</span>') : r.status === 'open' ? '<br><span class="ap-muted">Invoice is raised on Complete</span>' : '') + '</td><td>' + act + '</td></tr>';
     }).join('') + '</table></div>';
   }
@@ -256,7 +265,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     else { p = post(Object.assign({action: 'create', erpx_party_id: picked || '', customer_name: $('j-name').value, customer_email: $('j-email').value, customer_tin: $('j-tin').value, customer_phone: $('j-phone').value}, f)); }
     dsay('Saving…');
     p.then(function (r) { return attachPhotos(r.job_id, photos).then(function () { return r; }); }).then(function (r) {
-      if (act === 'create_done') { return post({action: 'complete', id: r.job_id}).then(function (c) { $('j-dlg').close(); say('Job ' + r.reference + ' completed' + (c.invoice_id ? ' and the invoice was raised. Find it under Invoices.' : '.')); load(); }); }
+      if (act === 'create_done') { return completeJob(r.job_id, r.reference).then(function (c) { $('j-dlg').close(); say('Job ' + r.reference + ' completed' + (c.invoice_id ? ' and the invoice was raised. Find it under Invoices.' : '.')); load(); }); }
       $('j-dlg').close(); say(act === 'accept' ? 'Request accepted and assigned. It is now an open job.' : 'Job ' + r.reference + ' saved.'); load();
     }).catch(function (e) { dsay(e.message, true); });
   }
@@ -388,10 +397,45 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     var id = ev.target.getAttribute && ev.target.getAttribute('data-photos'); if (!id || !ev.target.files.length) { return; }
     attachPhotos(id, ev.target.files).then(function (r) { say('Photos saved as one PDF (' + r.pages + ' page(s)).'); load(); }).catch(function (e) { say(e.message, true); });
   });
+  // Chemicals used on a job: picked from stock, so the stock goes down and the job shows what was used.
+  function chemFields(items) {
+    var o = {}; items.forEach(function (it, i) { o['chemicals[' + i + '][lot_id]'] = it.lot_id; o['chemicals[' + i + '][qty]'] = it.qty; }); return o;
+  }
+  function chemRowHtml() {
+    var lots = opts.chemical_lots || [];
+    return '<div class="ap-grid" style="grid-template-columns:2fr 1fr;align-items:end"><label class="ap-field"><span>Chemical</span><select data-ch="lot"><option value="">Choose a chemical</option>' + lots.map(function (l) {
+      return '<option value="' + esc(l.id) + '" data-unit="' + esc(l.unit) + '">' + esc(l.product) + ' (lot ' + esc(l.lot_ref) + ', ' + esc(Number(l.balance_g).toLocaleString()) + ' ' + esc(l.unit) + ' left)</option>';
+    }).join('') + '</select></label><label class="ap-field"><span>Quantity used <b data-ch="unit"></b></span><input data-ch="qty" inputmode="decimal" autocomplete="off"></label></div>';
+  }
+  function chemDialog(title, okLabel, lead, submit, done, cancelled) {
+    var d = $('ch-dlg'); $('ch-title').textContent = title; $('ch-lead').textContent = lead; $('ch-err').textContent = ''; $('ch-ok').textContent = okLabel; $('ch-ok').disabled = false;
+    $('ch-rows').innerHTML = chemRowHtml();
+    function items() {
+      return [].map.call($('ch-rows').querySelectorAll('.ap-grid'), function (g) { return {lot_id: g.querySelector('[data-ch="lot"]').value, qty: g.querySelector('[data-ch="qty"]').value.trim()}; });
+    }
+    $('ch-rows').onchange = function (ev) { var g = ev.target.closest('.ap-grid'); if (g && ev.target.getAttribute('data-ch') === 'lot') { var o = ev.target.selectedOptions[0]; g.querySelector('[data-ch="unit"]').textContent = o && o.dataset.unit ? '(' + o.dataset.unit + ')' : ''; } };
+    $('ch-add').onclick = function () { $('ch-rows').insertAdjacentHTML('beforeend', chemRowHtml()); };
+    $('ch-cancel').onclick = function () { d.close(); if (cancelled) { cancelled(); } };
+    $('ch-ok').onclick = function () {
+      $('ch-ok').disabled = true; $('ch-err').textContent = ''; $('ch-err').style.color = '';
+      submit(items()).then(function (r) { d.close(); done(r); }, function (e) { $('ch-ok').disabled = false; $('ch-err').textContent = e.message; $('ch-err').style.color = '#b91c1c'; });
+    };
+    d.showModal();
+  }
+  // Complete a job. With chemicals in stock the technician is asked what was used first; without, it just completes.
+  function completeJob(id, label) {
+    return new Promise(function (resolve, reject) {
+      if (!(opts.chemical_lots || []).length) { post({action: 'complete', id: id}).then(resolve, reject); return; }
+      chemDialog('Complete job ' + label, 'Complete job', 'Choose what was used so it comes off stock. Leave the rows empty if no chemical was used.',
+        function (items) { return post(Object.assign({action: 'complete', id: id}, chemFields(items))); }, resolve, function () { reject({cancelled: true}); });
+    });
+  }
   $('j-list').addEventListener('click', function (ev) {
     var t = ev.target, ed = t.getAttribute && t.getAttribute('data-edit');
     var ce = t.getAttribute && t.getAttribute('data-cert'); if (ce) { openCert(ce); return; }
     var iv = t.getAttribute && t.getAttribute('data-inv'); if (iv) { openInvoice(iv); return; }
+    var chj = t.getAttribute && t.getAttribute('data-chem');
+    if (chj) { var cj = rows.filter(function (r) { return r.id === chj; })[0]; chemDialog('Chemicals used on ' + (cj ? cj.job_no : 'the job'), 'Record chemicals', 'Choose what was used so it comes off stock. Use Add another chemical for more than one.', function (items) { return post(Object.assign({action: 'chemicals', id: chj}, chemFields(items))); }, function () { say('Chemicals recorded and taken off stock.'); load(); }); return; }
     var rz = t.getAttribute && t.getAttribute('data-raise');
     if (rz) { t.disabled = true; post({action: 'raise_invoice', id: rz}).then(function (r) { say('Invoice raised.'); load(); openInvoice(r.invoice_id); }).catch(function (e) { say(e.message, true); t.disabled = false; }); return; }
     if (ed) { var job = rows.filter(function (r) { return r.id === ed; })[0]; if (job) { openForm(job); } return; }
@@ -404,7 +448,8 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     }
     var id = t.getAttribute && t.getAttribute('data-done'); if (!id) { return; }
     t.disabled = true;
-    post({action: 'complete', id: id}).then(function (c) { say(c.invoice_id ? 'Job completed and the invoice was raised.' : 'Job completed.'); load(); }).catch(function (e) { say(e.message, true); t.disabled = false; });
+    var jn = rows.filter(function (r) { return r.id === id; })[0];
+    completeJob(id, jn ? jn.job_no : '').then(function (c) { say(c.invoice_id ? 'Job completed and the invoice was raised.' : 'Job completed.'); load(); }).catch(function (e) { if (!e.cancelled) { say(e.message, true); } t.disabled = false; });
   });
   fetch(api + '?options=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) { opts = j; }).catch(function () {});
   load();
