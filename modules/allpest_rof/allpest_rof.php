@@ -31,7 +31,7 @@ if (ApAccess::can($uid, 'admin.settings')) {
 .ap-scope .rof th.sec{background:#e2e8f0;text-align:left}.ap-scope .rof .lbl{color:#475569;font-size:11px;display:block}.ap-scope .rof input,.ap-scope .rof select,.ap-scope .rof textarea{width:100%;box-sizing:border-box}
 .ap-scope .rof input[type=checkbox],.ap-scope .rof input[type=radio]{width:auto}.ap-scope .rof .ro{background:#f8fafc}
 .ap-scope .rl-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 8px}
-.ap-scope .rl-filters{display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px}.ap-scope .rl-q{grid-column:1/-1}
+.ap-scope .rl-filters{display:grid;grid-template-columns:repeat(5,1fr);gap:0 12px}.ap-scope .rl-q{grid-column:span 2}
 .ap-scope .rl-chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;margin:4px 0}
 .ap-scope .rl-chip{flex:0 0 auto;padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit;white-space:nowrap}
 .ap-scope .rl-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}.ap-scope .rl-chip b{margin-left:5px}
