@@ -124,7 +124,7 @@ final class ApDashboardTest extends TestCase
         $root = dirname(__DIR__, 3);
         $m = ApForms::moduleEntries();
         $this->assertArrayHasKey('dashboard', $m);
-        $this->assertArrayHasKey('reports', $m);
+        $this->assertArrayHasKey('allpest_reports', $m);
         $this->assertFalse(isset($m['allpest_dashboard']));
         $shim = (string)file_get_contents($root . '/modules/allpest_dashboard/allpest_dashboard.php');
         $this->assertTrue(str_contains($shim, "loadModule('dashboard')") && str_contains($shim, 'ApForms::provision'), 'the stale menu entry refreshes the menu and opens the studio dashboard');

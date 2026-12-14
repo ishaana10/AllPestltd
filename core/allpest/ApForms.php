@@ -201,7 +201,7 @@ final class ApForms
     /** Sidebar entries that open a studio module rather than a form: target => [label, order, roles]. */
     public static function moduleEntries(): array
     {
-        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_public' => ['Public forms', 11, self::FIELD], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_equipment' => ['Equipment', 7, self::ADMIN], 'allpest_technicians' => ['Technicians', 7, self::ADMIN], 'allpest_schedules' => ['Treatment Schedules', 7, self::ADMIN], 'allpest_officers' => ['Supervising Officers', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_ops_report' => ['Operations Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
+        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_public' => ['Public forms', 11, self::FIELD], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_equipment' => ['Equipment', 7, self::ADMIN], 'allpest_technicians' => ['Technicians', 7, self::ADMIN], 'allpest_schedules' => ['Treatment Schedules', 7, self::ADMIN], 'allpest_officers' => ['Supervising Officers', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_ops_report' => ['Operations Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'allpest_reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
     }
 
     /** PHP run when the staff request form is opened: bring in the containers of any new public requests first. */
@@ -263,6 +263,12 @@ final class ApForms
         }
         // The first dashboard was a hard-coded module; it is now studio widgets and Reports, so drop its old menu entry.
         $db->query("DELETE FROM nu_menus WHERE menu_target = 'allpest_dashboard' AND project_id = ?", [$projectId]);
+        // The Reports entry used to open the plain studio list: it is now the Reports hub (same entry, no duplicate).
+        if ($db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = 'allpest_reports' AND project_id = ? AND menu_parent_id = ?", [$projectId, $groupId])) {
+            $db->query("DELETE FROM nu_menus WHERE menu_target = 'reports' AND menu_type = 'module' AND project_id = ? AND menu_parent_id = ?", [$projectId, $groupId]);
+        } else {
+            $db->update('nu_menus', ['menu_target' => 'allpest_reports'], "menu_target = 'reports' AND menu_type = 'module' AND project_id = ? AND menu_parent_id = ?", [$projectId, $groupId]);
+        }
         foreach (self::moduleEntries() as $target => [$label, $order, $roles]) {
             $have = $db->fetchOne('SELECT menu_id, menu_roles FROM nu_menus WHERE menu_target = ? AND project_id = ? AND menu_parent_id = ?', [$target, $projectId, $groupId]);
             if ($have) {
