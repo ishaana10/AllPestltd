@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-/** Admin API: equipment inventory. GET ?list=all|selectable ; POST action=create|log (kind audit|discard|replace|repair). */
+/** Admin API: equipment inventory. GET ?list=all|selectable|?view=1 (items with status) |?records=1&equipment_id= ; POST action=create|update|calibration|log (kind audit|discard|replace|repair). */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
 foreach (['ApId', 'ApSchema', 'ApDb', 'ApEquipment'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
@@ -14,6 +14,8 @@ if (!$isAdmin) { ApAccess::guard('treatment.record'); }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    if (isset($_GET['view']) && $isAdmin) { echo json_encode(ApEquipment::view($now)); exit; }
+    if (isset($_GET['records']) && $isAdmin) { echo json_encode(ApEquipment::records((string)($_GET['equipment_id'] ?? ''))); exit; }
     echo json_encode(($_GET['list'] ?? 'selectable') === 'all' && $isAdmin ? $db->fetchAll('SELECT * FROM ap_equipment ORDER BY kind, name') : ApEquipment::selectable($now));
     exit;
 }
@@ -22,12 +24,13 @@ $in = $_POST;
 try {
     switch ((string)($in['action'] ?? '')) {
         case 'create':
-            $id = ApId::uuid();
-            $db->insert('ap_equipment', [
-                'id' => $id, 'kind' => (string)($in['kind'] ?? ''), 'name' => (string)($in['name'] ?? ''), 'serial_no' => (string)($in['serial_no'] ?? ''),
-                'next_audit_due' => ($in['next_audit_due'] ?? '') ?: null, 'expiry_date' => ($in['expiry_date'] ?? '') ?: null, 'created_at' => gmdate('Y-m-d H:i:s'),
-            ]);
-            echo json_encode(['id' => $id]);
+            echo json_encode(['id' => ApEquipment::save($in, null)]);
+            break;
+        case 'update':
+            echo json_encode(['id' => ApEquipment::save($in, (string)($in['equipment_id'] ?? ''))]);
+            break;
+        case 'calibration':
+            echo json_encode(['id' => ApEquipment::recordCalibration((string)($in['equipment_id'] ?? ''), $in, (string)($_SESSION['nu_user_id'] ?? ''))]);
             break;
         case 'log':
             ApEquipment::logEvent((string)($in['equipment_id'] ?? ''), (string)($in['kind'] ?? ''), (string)($in['note'] ?? ''), (string)($_SESSION['nu_user_id'] ?? ''), ($in['next_audit_due'] ?? '') ?: null);

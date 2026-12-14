@@ -187,14 +187,7 @@ final class ApStock
     }
 
     /** The address that is warned: the company office email, or the staff email when that is not set. */
-    public static function alertRecipient(): string
-    {
-        foreach (['company_email', 'staff_email'] as $k) {
-            $v = trim((string)ApSettings::get($k, ''));
-            if ($v !== '') { return $v; }
-        }
-        return '';
-    }
+    public static function alertRecipient(): string { return ApSettings::officeEmail(); }
 
     /**
      * Warn the office by email about lots that have just become low, empty or overdrawn (or got worse). A lot is warned about once per step down:

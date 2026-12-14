@@ -33,6 +33,7 @@ final class ApSchema
                 'probe_location' => 'VARCHAR(20) NULL', 'load_factor_max' => 'DECIMAL(5,1) NULL', 'load_factor_est' => 'DECIMAL(5,1) NULL', 'retention_pct' => 'DECIMAL(5,1) NULL', 'ct_product' => 'DECIMAL(8,2) NULL'],
             'officers' => ['email' => 'VARCHAR(200) NULL'],
             // stock: methyl bromide lots and pest-control chemicals share one book; quantities are in the lot's unit (g or ml), and use on a job points back at the job
+            'equipment' => ['make_model' => 'VARCHAR(150) NULL', 'location' => 'VARCHAR(150) NULL', 'calibration_interval_months' => 'INT NULL', 'last_calibrated_on' => 'DATE NULL'],
             'stock_lots' => ['product_kind' => "VARCHAR(20) NOT NULL DEFAULT 'methyl_bromide'", 'product' => 'VARCHAR(150) NULL', 'unit' => "VARCHAR(4) NOT NULL DEFAULT 'g'", 'low_level' => 'DECIMAL(12,2) NULL'],
             'stock_movements' => ['job_id' => 'CHAR(36) NULL'],
         ] as $table => $cols) {
@@ -102,6 +103,8 @@ final class ApSchema
             'officers' => [$id . ', full_name VARCHAR(150) NOT NULL, designation VARCHAR(150) NULL, email VARCHAR(200) NULL, status VARCHAR(20) NOT NULL DEFAULT \'active\', ' . $created, []],
             'equipment' => [$id . ', kind VARCHAR(40) NOT NULL, name VARCHAR(150) NOT NULL, serial_no VARCHAR(100) NULL, status VARCHAR(20) NOT NULL DEFAULT \'in_service\', '
                 . 'next_audit_due DATE NULL, expiry_date DATE NULL, notes TEXT NULL, ' . $created . ', ' . $updated, ['status']],
+            'equipment_records' => [$id . ', equipment_id CHAR(36) NOT NULL, kind VARCHAR(20) NOT NULL DEFAULT \'calibration\', done_on DATE NOT NULL, next_due DATE NULL, provider VARCHAR(150) NULL, certificate_no VARCHAR(80) NULL, '
+                . 'result VARCHAR(12) NOT NULL DEFAULT \'pass\', note TEXT NULL, file_id CHAR(36) NULL, created_by VARCHAR(64) NULL, ' . $created, ['equipment_id']],
             'equipment_log' => [$id . ', equipment_id CHAR(36) NOT NULL, kind VARCHAR(20) NOT NULL, note TEXT NULL, user_id VARCHAR(64) NULL, ' . $created, ['equipment_id']],
             'schedules' => [$id . ', name VARCHAR(150) NOT NULL, treatment_type VARCHAR(20) NOT NULL, dose_rate DECIMAL(10,2) NOT NULL, exposure_hours DECIMAL(8,2) NOT NULL, '
                 . 'min_temp_c DECIMAL(5,1) NOT NULL DEFAULT 21, compensation_allowed TINYINT NOT NULL DEFAULT 0, topups_allowed TINYINT NOT NULL DEFAULT 1, '
