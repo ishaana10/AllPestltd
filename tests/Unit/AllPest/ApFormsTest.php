@@ -98,7 +98,8 @@ final class ApFormsTest extends TestCase
     {
         ApForms::provision($this->db, 1);
         $this->assertSame([], $this->db->fetchAll("SELECT menu_id FROM nu_menus WHERE menu_target IN ('ap_treatments','ap_requests','ap_certificates','ap_invoice_links','ap_equipment','ap_stock_lots','ap_stock_movements')"));
-        $this->assertNotNull($this->db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = 'ap_officers'"), 'a form with no screen keeps its entry');
+        $this->assertNull($this->db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = 'ap_officers'"), 'officers open the screen, not the table');
+        $this->assertNotNull($this->db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = 'allpest_officers'"));
         // an install from an earlier release still has them: the next setup removes them
         $this->db->exec("INSERT INTO nu_menus (menu_label, menu_type, menu_target, menu_parent_id, menu_roles, project_id) VALUES ('Treatments (ROF)', 'form', 'ap_treatments', 1, 'globeadmin', 1)");
         ApForms::provision($this->db, 1);
