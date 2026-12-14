@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-/** Admin API: technicians and officers. GET ?list=technicians|officers|expiring ; POST action=create_technician|add_officer|attach_file. */
+/** Admin API: technicians and officers. GET ?view=1 (profiles with status) | ?documents=1&technician_id= | ?list=technicians|officers|expiring ; POST action=save|add_document|create_technician|add_officer|attach_file. */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
 foreach (['ApId', 'ApSchema', 'ApDb', 'ApTechnicians'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
@@ -13,6 +13,9 @@ ApAccess::guard('admin.technicians');
 $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    if (isset($_GET['view'])) { echo json_encode(ApTechnicians::view($now)); exit; }
+    if (isset($_GET['users'])) { echo json_encode($db->fetchAll('SELECT usr_id AS id, usr_username AS name FROM nu_users ORDER BY usr_username')); exit; }
+    if (isset($_GET['documents'])) { echo json_encode(ApTechnicians::documents((string)($_GET['technician_id'] ?? ''), $now)); exit; }
     switch ((string)($_GET['list'] ?? 'technicians')) {
         case 'officers': echo json_encode(ApTechnicians::officers()); break;
         case 'expiring': echo json_encode(ApTechnicians::expiringWithin(min(365, max(1, (int)($_GET['days'] ?? 30))), $now)); break;
@@ -21,7 +24,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     exit;
 }
 $in = $_POST;
+try {
 switch ((string)($in['action'] ?? '')) {
+    case 'save':
+        echo json_encode(['id' => ApTechnicians::save($in, ($in['technician_id'] ?? '') !== '' ? (string)$in['technician_id'] : null)]);
+        break;
+    case 'add_document':
+        echo json_encode(['id' => ApTechnicians::addDocument((string)($in['technician_id'] ?? ''), (string)($in['file_id'] ?? ''), (string)($in['kind'] ?? 'other'), (string)($in['label'] ?? ''), (string)($in['doc_no'] ?? ''), (string)($in['expires_on'] ?? ''), (string)($_SESSION['nu_user_id'] ?? ''))]);
+        break;
     case 'create_technician':
         if (trim((string)($in['full_name'] ?? '')) === '') { http_response_code(422); echo json_encode(['error' => 'Name required']); break; }
         echo json_encode(['id' => ApTechnicians::create($in)]);
@@ -35,4 +45,7 @@ switch ((string)($in['action'] ?? '')) {
         echo json_encode(['ok' => true]);
         break;
     default: http_response_code(400); echo json_encode(['error' => 'Unknown action']);
+}
+} catch (InvalidArgumentException $e) {
+    http_response_code(422); echo json_encode(['error' => $e->getMessage()]);
 }

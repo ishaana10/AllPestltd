@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit("CLI execution only\n"); }
 /** Retries ERPX invoices that could not be sent. Run every few minutes: php cron/allpest_worker.php */
 require_once dirname(__DIR__) . '/core/Database.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApErpxClient', 'ApInvoices', 'ApStock', 'ApEquipment', 'ApReminders'] as $c) { require_once dirname(__DIR__) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApErpxClient', 'ApInvoices', 'ApStock', 'ApEquipment', 'ApTechnicians', 'ApReminders'] as $c) { require_once dirname(__DIR__) . "/core/allpest/$c.php"; }
 $db = NuDatabase::getInstance();
 ApSchema::ensure($db);
 ApDb::set($db);
@@ -12,4 +12,5 @@ echo '[' . gmdate('Y-m-d H:i:s') . '] allpest worker: ' . ApInvoices::retryPendi
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest reminders: ' . (ApReminders::sendDaily(new DateTimeImmutable('now', new DateTimeZone('UTC'))) ? 'emailed' : 'none sent') . "\n";
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest stock alerts: ' . ApStock::checkAlerts() . " lot(s) newly warned about\n";
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest equipment alerts: ' . ApEquipment::checkAlerts() . " item(s) newly warned about\n";
+echo '[' . gmdate('Y-m-d H:i:s') . '] allpest technician alerts: ' . ApTechnicians::checkAlerts() . " item(s) newly warned about\n";
 ApSettings::set('worker.last_run', gmdate('Y-m-d H:i:s'));
