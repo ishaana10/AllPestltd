@@ -100,7 +100,7 @@ final class ApForms
                     self::row(self::ro(self::area('last_error', 'Last error'))),
                 ],
                 'browse' => [self::col('erpx_invoice_no', 'ERPX invoice', '160px'), self::col('state', 'State', '120px', 'badge', 'center'), self::col('attempts', 'Attempts', '90px', 'text', 'right'), self::col('last_error', 'Last error', '300px')]],
-            'ap_technicians' => ['table' => 'ap_technicians', 'name' => 'Technicians', 'description' => 'Fumigators. Link each to their StudioX user account so they can sign in and sign.', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 50,
+            'ap_technicians' => ['table' => 'ap_technicians', 'name' => 'Technicians (table)', 'description' => 'Fumigators. Link each to their StudioX user account so they can sign in and sign.', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 50,
                 'layout' => [
                     self::row(self::req(self::t('full_name', 'Full name')), self::lookup('user_id', 'StudioX user account', 'nu_users', 'usr_id', 'usr_username')),
                     self::row(self::t('registration_no', 'Registration no.'), self::dt('registration_expiry', 'Registration expiry', 'date')),
@@ -189,7 +189,7 @@ final class ApForms
     /** Sidebar entries that open a studio module rather than a form: target => [label, order, roles]. */
     public static function moduleEntries(): array
     {
-        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_public' => ['Public forms', 11, self::FIELD], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_equipment' => ['Equipment', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
+        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_public' => ['Public forms', 11, self::FIELD], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_equipment' => ['Equipment', 7, self::ADMIN], 'allpest_technicians' => ['Technicians', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
     }
 
     /** PHP run when the staff request form is opened: bring in the containers of any new public requests first. */
@@ -234,6 +234,7 @@ final class ApForms
         // The first releases showed 'Treatments (ROF)' to technicians, but the studio form refuses them: they use the Record of Fumigation page.
         $db->update('nu_menus', ['menu_roles' => self::ADMIN, 'menu_role_access' => json_encode(explode(',', self::ADMIN))], "menu_target = 'ap_treatments' AND project_id = ? AND menu_roles = ?", [$projectId, self::FIELD]);
         $db->update('nu_menus', ['menu_label' => 'Certificate records (table)'], "menu_target = 'ap_certificates' AND menu_type = 'form' AND project_id = ? AND menu_label = 'Certificates'", [$projectId]);
+        $db->update('nu_menus', ['menu_label' => 'Technicians (table)'], "menu_target = 'ap_technicians' AND menu_type = 'form' AND project_id = ? AND menu_label = 'Technicians'", [$projectId]);
         foreach (self::definitions() as $code => $d) {
             if (in_array($d['type'] ?? 'main', ['subform', 'public'], true)) { continue; }
             if ($db->fetchOne('SELECT menu_id FROM nu_menus WHERE menu_target = ? AND project_id = ?', [$code, $projectId])) { continue; }
