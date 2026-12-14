@@ -19,14 +19,14 @@ $fields = [
     'Automatic forecast' => [['country_code', 'Country for address lookup (two letters, e.g. FJ)', 'text'], ['default_site_lat', 'Default site latitude (used if the address is not found)', 'text'], ['default_site_lng', 'Default site longitude', 'text']],
     'Certificates and stock' => [['certificate_admin_verify', 'Admin verifies certificates (1 = yes)', 'text'], ['certificate_target', 'Certificate target', 'text'], ['certificate_additional_declarations', 'Certificate additional declarations', 'text'], ['stock.low_threshold_g', 'Low stock alert (grams)', 'text']],
 ];
-?>
-<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
-<div class="ap-scope">
-  <h1>All Pest settings</h1>
-  <p id="msg" class="ap-muted"></p>
-  <?php foreach ($fields as $title => $list): ?>
-  <div class="ap-card"><h2><?php echo htmlspecialchars($title); ?></h2>
-    <?php foreach ($list as [$k, $label, $type]): ?>
+$tabs = [
+    'company'      => ['Company and logo', 'Who you are on every record, certificate and invoice.', ['Company', '@logo']],
+    'invoicing'    => ['Invoicing', 'The link to NuvisERPX and how invoices look.', ['Invoicing (NuvisERPX)', '@sync', 'Invoice PDF (same layout as NuvisERPX)']],
+    'certificates' => ['Certificates', 'Numbering, wording, photos and stock alerts.', ['Fogging certificates', 'Certificates and stock', 'Photos']],
+    'requests'     => ['Requests and lists', 'The public request form, the automatic forecast and the dropdown choices.', ['Public request form limits', 'Automatic forecast', '@lists']],
+    'setup'        => ['Setup', 'Create or repair the forms and menu.', ['@setup']],
+];
+$field = function (string $k, string $label, string $type): void { ?>
       <label class="ap-field"><span><?php echo htmlspecialchars($label); ?></span>
       <?php if ($type === 'mode'): ?>
         <select data-k="<?php echo $k; ?>"><option value="reviewed">Reviewed by office first</option><option value="auto">Send automatically</option></select>
@@ -37,29 +37,99 @@ $fields = [
       <?php else: ?>
         <input data-k="<?php echo $k; ?>" type="<?php echo $type; ?>" autocomplete="off">
       <?php endif; ?></label>
-    <?php endforeach; ?>
-  </div>
-  <?php endforeach; ?>
+<?php };
+$special = [
+    '@logo' => function (): void { ?>
+  <div class="ap-card"><h2>Company logo</h2>
+    <p class="ap-muted">Printed at the top of every record of fumigation and certificate, with the company details.</p>
+    <p><img id="logo-prev" alt="Company logo" style="max-height:80px;display:none"></p>
+    <input type="file" id="logo-file" accept="image/png,image/jpeg"> <button class="ap-btn" id="logo-up" type="button">Upload logo</button> <button class="ap-btn alt" id="logo-clear" type="button">Remove logo</button></div>
+<?php },
+    '@sync' => function (): void { ?>
   <div class="ap-card"><h2>ERPX customers and products</h2>
     <p class="ap-muted">A saved copy of your ERPX customers and product prices. Invoices use it, so billing carries on if ERPX is unreachable. It refreshes when you press the button.</p>
     <p id="sync-info" class="ap-muted"></p>
     <button class="ap-btn" id="sync-now" type="button">Sync from ERPX</button></div>
+<?php },
+    '@lists' => function (): void { ?>
   <div class="ap-card"><h2>Dropdown lists</h2>
     <p class="ap-muted">The choices customers and technicians pick from. A disabled entry disappears from the dropdowns but stays on records already made.</p>
     <label class="ap-field"><span>List</span><select id="lk-kind"><option value="country">Countries</option><option value="movement">Import / export</option><option value="purpose">Commercial / personal</option></select></label>
     <div id="lk-list" style="max-height:260px;overflow:auto"></div>
     <div class="ap-grid"><label class="ap-field"><span id="lk-code-l">Code</span><input id="lk-code" maxlength="30"></label><label class="ap-field"><span>Name</span><input id="lk-label" maxlength="100"></label></div>
     <button class="ap-btn" id="lk-add" type="button">Add or update</button></div>
-  <div class="ap-card"><h2>Company logo</h2>
-    <p class="ap-muted">Printed at the top of every record of fumigation and certificate, with the company details above.</p>
-    <p><img id="logo-prev" alt="Company logo" style="max-height:80px;display:none"></p>
-    <input type="file" id="logo-file" accept="image/png,image/jpeg"> <button class="ap-btn" id="logo-up" type="button">Upload logo</button> <button class="ap-btn" id="logo-clear" type="button">Remove logo</button></div>
+<?php },
+    '@setup' => function (): void { ?>
   <div class="ap-card"><h2>Set up forms and menu</h2>
     <p class="ap-muted">Creates any missing All Pest forms, menu entries and the customer request link. Safe to run again.</p>
-    <button class="ap-btn" id="install">Set up / repair</button> <p id="link"></p></div>
+    <button class="ap-btn" id="install" type="button">Set up / repair</button> <p id="link"></p></div>
+<?php },
+];
+?>
+<link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
+<style>
+.ap-scope .ap-set-msg{position:sticky;top:0;z-index:5;margin:0 0 10px;padding:8px 12px;border-radius:8px;background:#f1f5f9;min-height:20px;font-size:14px}
+.ap-scope .ap-set-msg:empty{visibility:hidden}
+.ap-scope .ap-set-tabs{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid #cbd5e1;margin:0 0 14px;padding-bottom:0;-webkit-overflow-scrolling:touch}
+.ap-scope .ap-set-tabs button{flex:none;padding:10px 16px;border:0;border-bottom:3px solid transparent;background:none;font:inherit;font-weight:600;color:#475569;cursor:pointer;margin-bottom:-1px}
+.ap-scope .ap-set-tabs button[aria-selected="true"]{color:#0f172a;border-bottom-color:#1f6f43}
+.ap-scope .ap-set-tabs button:focus-visible{outline:2px solid #1f6f43;outline-offset:-2px;border-radius:6px}
+.ap-scope .ap-set-lead{margin:0 0 12px}
+.ap-scope .ap-set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.ap-scope .ap-set-grid .ap-field input,.ap-scope .ap-set-grid .ap-field select{width:100%;box-sizing:border-box}
+.ap-scope .ap-card h2{margin-top:0}
+.ap-scope [role="tabpanel"][hidden]{display:none}
+@media(max-width:720px){.ap-scope .ap-set-grid{grid-template-columns:1fr}.ap-scope .ap-set-tabs button{padding:10px 12px}.ap-scope input,.ap-scope select{font-size:16px}}
+</style>
+<div class="ap-scope">
+  <h1>All Pest settings</h1>
+  <p id="msg" class="ap-muted ap-set-msg" role="status" aria-live="polite"></p>
+  <div class="ap-set-tabs" role="tablist" aria-label="Settings sections">
+  <?php $first = true; foreach ($tabs as $id => [$name]): ?>
+    <button type="button" role="tab" id="tab-<?php echo $id; ?>" aria-controls="panel-<?php echo $id; ?>" aria-selected="<?php echo $first ? 'true' : 'false'; ?>" tabindex="<?php echo $first ? '0' : '-1'; ?>" data-tab="<?php echo $id; ?>"><?php echo htmlspecialchars($name); ?></button>
+  <?php $first = false; endforeach; ?>
+  </div>
+  <?php $first = true; foreach ($tabs as $id => [$name, $lead, $cards]): ?>
+  <div role="tabpanel" id="panel-<?php echo $id; ?>" aria-labelledby="tab-<?php echo $id; ?>"<?php echo $first ? '' : ' hidden'; ?>>
+    <p class="ap-muted ap-set-lead"><?php echo htmlspecialchars($lead); ?></p>
+    <?php foreach ($cards as $card): ?>
+      <?php if ($card[0] === '@'): $special[$card](); else: ?>
+      <div class="ap-card"><h2><?php echo htmlspecialchars($card); ?></h2>
+        <div class="ap-set-grid">
+        <?php foreach ($fields[$card] as [$k, $label, $type]) { $field($k, $label, $type); } ?>
+        </div>
+      </div>
+      <?php endif; ?>
+    <?php endforeach; ?>
+  </div>
+  <?php $first = false; endforeach; ?>
 </div>
 <script>
 (function () {
+  // Tabs: click or arrow keys; the last tab used is remembered for this browser session.
+  (function () {
+    var tabs = [].slice.call(document.querySelectorAll('.ap-set-tabs [role="tab"]'));
+    function show(t, focus) {
+      tabs.forEach(function (b) {
+        var on = b === t;
+        b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1;
+        document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
+      });
+      if (focus) { t.focus(); }
+      try { sessionStorage.setItem('ap_settings_tab', t.dataset.tab); } catch (e) {}
+    }
+    tabs.forEach(function (b, i) {
+      b.addEventListener('click', function () { show(b, false); });
+      b.addEventListener('keydown', function (ev) {
+        var n = ev.key === 'ArrowRight' ? i + 1 : ev.key === 'ArrowLeft' ? i - 1 : ev.key === 'Home' ? 0 : ev.key === 'End' ? tabs.length - 1 : null;
+        if (n === null) { return; }
+        ev.preventDefault(); show(tabs[(n + tabs.length) % tabs.length], true);
+      });
+    });
+    var saved = ''; try { saved = sessionStorage.getItem('ap_settings_tab') || ''; } catch (e) {}
+    var pick = tabs.filter(function (b) { return b.dataset.tab === saved; })[0];
+    if (pick) { show(pick, false); }
+  })();
   var api = 'api/allpest/settings.php', msg = document.getElementById('msg');
   function say(t, bad) { msg.textContent = t; msg.style.color = bad ? '#b91c1c' : ''; }
   fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
