@@ -4,7 +4,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApStock'] as $c) { require_once dirname(__DIR__, 3) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApStock'] as $c) { require_once dirname(__DIR__, 3) . "/core/allpest/$c.php"; }
 
 /** Stock screen support: per-lot summary with a status, a movement history with running balance, receipts with a note, and checks on lots. */
 final class ApStockLedgerTest extends TestCase
@@ -124,5 +124,101 @@ final class ApStockLedgerTest extends TestCase
         }
         $a = $this->src('api/allpest/stock.php');
         foreach (["\$_GET['summary']", "\$_GET['history']", 'ApStock::summary', 'ApStock::history', "\$_POST['note']"] as $n) { $this->assertTrue(str_contains($a, $n), "stock api has $n"); }
+    }
+
+    /** @var array<int,array{0:string,1:string,2:string}> */
+    private array $sent = [];
+
+    private function mail(bool $fail = false): void
+    {
+        $this->sent = [];
+        ApStock::setMailer(function (string $to, string $subject, string $body) use ($fail): void {
+            if ($fail) { throw new RuntimeException('smtp down'); }
+            $this->sent[] = [$to, $subject, $body];
+        });
+    }
+
+    public function testLowStockEmailsTheOfficeOnceWhenALotDropsBelowTheLevel(): void
+    {
+        ApSettings::set('company_email', 'office@allpest.test');
+        $this->mail();
+        $a = ApStock::createLot('MB-A', '', 1.0);
+        ApStock::receive($a, 10000, 'u1');
+        ApStock::consume($a, 't1', 2000, 'u1');
+        $this->assertCount(0, $this->sent, '8000 g is above the 7000 g level');
+        ApStock::consume($a, 't2', 2000, 'u1');
+        $this->assertCount(1, $this->sent);
+        $this->assertSame('office@allpest.test', $this->sent[0][0]);
+        $this->assertTrue(str_contains($this->sent[0][1], 'low'));
+        $this->assertTrue(str_contains($this->sent[0][2], 'MB-A') && str_contains($this->sent[0][2], '6,000'));
+        ApStock::consume($a, 't3', 100, 'u1');
+        $this->assertCount(1, $this->sent, 'still low: no second email');
+    }
+
+    public function testEmailsAgainWhenItGetsWorseOrAfterBeingTopedUp(): void
+    {
+        ApSettings::set('company_email', 'office@allpest.test');
+        $this->mail();
+        $a = ApStock::createLot('MB-A', '', 1.0);
+        ApStock::receive($a, 8000, 'u1');
+        ApStock::consume($a, 't1', 2000, 'u1');
+        $this->assertCount(1, $this->sent, 'low');
+        ApStock::consume($a, 't2', 6000, 'u1');
+        $this->assertCount(2, $this->sent, 'empty is worse than low');
+        $this->assertTrue(str_contains($this->sent[1][2], 'Empty'));
+        ApStock::consume($a, 't3', 50, 'u1');
+        $this->assertCount(3, $this->sent, 'overdrawn is worse than empty');
+        ApStock::receive($a, 20000, 'u1');
+        $this->assertCount(3, $this->sent, 'receiving gas never emails');
+        ApStock::consume($a, 't4', 15000, 'u1');
+        $this->assertCount(4, $this->sent, 'low again after being healthy');
+    }
+
+    public function testAdjustingStockDownAlsoWarns(): void
+    {
+        ApSettings::set('company_email', 'office@allpest.test');
+        $this->mail();
+        $a = ApStock::createLot('MB-A', '', 1.0);
+        ApStock::receive($a, 9000, 'u1');
+        ApStock::adjust($a, -3000, 'leak', 'u1');
+        $this->assertCount(1, $this->sent);
+    }
+
+    public function testAlertLevelComesFromSettingsAndFallsBackToStaffEmail(): void
+    {
+        ApSettings::set('stock.low_threshold_g', '20000');
+        ApSettings::set('staff_email', 'staff@allpest.test');
+        $this->mail();
+        $a = ApStock::createLot('MB-A', '', 1.0);
+        ApStock::receive($a, 15000, 'u1');
+        $this->assertSame(0, count($this->sent), 'receiving does not check');
+        ApStock::adjust($a, -1, 'count', 'u1');
+        $this->assertCount(1, $this->sent);
+        $this->assertSame('staff@allpest.test', $this->sent[0][0]);
+    }
+
+    public function testNothingIsMarkedSentWhenThereIsNoAddressOrTheMailFails(): void
+    {
+        $this->mail();
+        $a = ApStock::createLot('MB-A', '', 1.0);
+        ApStock::receive($a, 8000, 'u1');
+        ApStock::consume($a, 't1', 2000, 'u1');
+        $this->assertCount(0, $this->sent, 'no office address yet');
+        ApSettings::set('company_email', 'office@allpest.test');
+        $this->mail(true);
+        ApStock::consume($a, 't2', 10, 'u1');   // the mail fails; the movement itself must still be saved
+        $this->assertEquals(5990, ApStock::balance($a));
+        $this->mail();
+        $this->assertSame(1, ApStock::checkAlerts(), 'the later check (the daily job) sends what was missed');
+        $this->assertCount(1, $this->sent);
+        $this->assertSame(0, ApStock::checkAlerts(), 'and only once');
+    }
+
+    public function testScreensShowTheBadgeBannerAndWorkerRunsTheCheck(): void
+    {
+        $m = $this->src('modules/allpest_stock/allpest_stock.php');
+        foreach (['id="hbadge"', 'id="alert"', 'role="alert"'] as $n) { $this->assertTrue(str_contains($m, $n), "stock screen has $n"); }
+        $this->assertTrue(str_contains($this->src('cron/allpest_worker.php'), 'ApStock::checkAlerts'));
+        $this->assertTrue(str_contains($this->src('modules/allpest_settings/allpest_settings.php'), 'office email'), 'the settings label says who is warned');
     }
 }

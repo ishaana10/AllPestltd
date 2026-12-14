@@ -17,7 +17,7 @@ $fields = [
     'Photos' => [['photos.per_page', 'Photos to a page in the PDF made from uploaded photos (jobs, records and customer requests). Staff can change it for a single upload.', 'perpage']],
     'Public request form limits' => [['intake_limit_ip', 'Requests per hour from one network address (default 30)', 'text'], ['intake_limit_email', 'Requests per hour for one customer email (default 5)', 'text'], ['intake_limit_portal', 'Requests per hour for one signed-in portal customer (default 20)', 'text']],
     'Automatic forecast' => [['country_code', 'Country for address lookup (two letters, e.g. FJ)', 'text'], ['default_site_lat', 'Default site latitude (used if the address is not found)', 'text'], ['default_site_lng', 'Default site longitude', 'text']],
-    'Certificates and stock' => [['certificate_admin_verify', 'Admin verifies certificates (1 = yes)', 'text'], ['certificate_target', 'Certificate target', 'text'], ['certificate_additional_declarations', 'Certificate additional declarations', 'text'], ['stock.low_threshold_g', 'Low stock alert (grams)', 'text']],
+    'Certificates and stock' => [['certificate_admin_verify', 'Admin verifies certificates (1 = yes)', 'text'], ['certificate_target', 'Certificate target', 'text'], ['certificate_additional_declarations', 'Certificate additional declarations', 'text'], ['stock.low_threshold_g', 'Low stock alert level, in grams per lot. The office email (under Company) is warned when a lot drops below it.', 'text']],
 ];
 $tabs = [
     'company'      => ['Company and logo', 'Who you are on every record, certificate and invoice.', ['Company', '@logo']],

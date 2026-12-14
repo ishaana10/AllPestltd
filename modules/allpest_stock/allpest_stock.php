@@ -20,6 +20,10 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.stock')) {
 .ap-scope .st-tile.warn{border-color:#f59e0b;background:#fffbeb}
 .ap-scope .st-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
 .ap-scope .st-top h2{margin:0}
+.ap-scope .st-hbadge{display:inline-block;vertical-align:middle;min-width:24px;padding:2px 9px;border-radius:99px;background:#dc2626;color:#fff;font-size:14px;font-weight:700;text-align:center}
+.ap-scope .st-alert{margin:0 0 14px;padding:12px 14px;border:1px solid #f59e0b;border-left-width:6px;border-radius:10px;background:#fffbeb;color:#7a4a00}
+.ap-scope .st-alert.bad{border-color:#dc2626;background:#fef2f2;color:#7a1b1b}
+.ap-scope .st-alert ul{margin:6px 0 0;padding-left:20px}
 .ap-scope .st-help{margin:0 0 12px;padding:10px 14px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc}
 .ap-scope .st-help summary{cursor:pointer;font-weight:600}
 .ap-scope .st-help ul{margin:8px 0 0;padding-left:20px}
@@ -32,7 +36,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.stock')) {
 @media(max-width:720px){.ap-scope .st-tiles{grid-template-columns:1fr 1fr}.ap-scope .st-tile b{font-size:20px}.ap-scope input,.ap-scope select{font-size:16px}}
 </style>
 <div class="ap-scope">
-  <h1>Stock</h1>
+  <h1>Stock <span id="hbadge" class="st-hbadge" hidden></span></h1>
   <details class="st-help"><summary>What is a lot?</summary>
     <p>A lot is one batch of methyl bromide you bought, such as a delivery of cylinders. Its reference is normally the supplier's batch or delivery number. Gas is received into a lot and used from it, so every fumigation record shows which batch its gas came from.</p>
     <ul>
@@ -42,6 +46,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.stock')) {
       <li><strong>Fraction</strong> is the purity of the gas: 1 means pure methyl bromide, 0.98 means 98%.</li>
     </ul></details>
   <p id="msg" class="ap-muted st-msg" role="status" aria-live="polite"></p>
+  <div id="alert" class="st-alert" role="alert" hidden></div>
   <div class="st-tiles" id="tiles"></div>
   <div class="ap-card">
     <div class="st-top"><h2>Lots</h2><button class="ap-btn" id="n_go" type="button">+ New lot</button></div>
@@ -77,6 +82,12 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.stock')) {
     tiles.innerHTML = [['Gas in stock', kg(t.balance_g), g(t.balance_g), ''], ['Lots', n0(t.lots), 'batches on the books', ''], ['Need attention', n0(t.attention), 'low, empty or overdrawn', t.attention ? ' warn' : ''], ['Used this month', kg(t.used_g), g(t.used_g), '']].map(function (x) {
       return '<div class="st-tile' + x[3] + '"><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b><span>' + esc(x[2]) + '</span></div>';
     }).join('');
+    var need = lots.filter(function (l) { return l.status !== 'ok'; }), hb = document.getElementById('hbadge'), al = document.getElementById('alert');
+    hb.hidden = !need.length; hb.textContent = need.length; hb.title = need.length + ' lot' + (need.length === 1 ? '' : 's') + ' need attention';
+    al.hidden = !need.length; al.className = 'st-alert' + (need.some(function (l) { return l.status === 'negative'; }) ? ' bad' : '');
+    al.innerHTML = need.length ? '<strong>' + (need.length === 1 ? '1 lot needs' : need.length + ' lots need') + ' attention.</strong> The office is warned by email when a lot drops below ' + g(low) + '.<ul>' + need.map(function (l) {
+      return '<li><strong>' + esc(l.lot_ref) + '</strong>: ' + esc((LOOK[l.status] || LOOK.ok)[0].toLowerCase()) + ', ' + g(l.balance_g) + ' (' + kg(l.balance_g) + ')</li>';
+    }).join('') + '</ul>' : '';
     document.getElementById('lowinfo').textContent = 'A lot is shown as Low when under ' + g(low) + ' (change this under Settings, Certificates). Overdrawn means more gas was recorded as used than was received: check the delivery was entered, or correct it with Adjust.';
     if (!lots.length) { box.innerHTML = '<p class="ap-muted">No lots yet. Press New lot when a delivery arrives.</p>'; return; }
     box.innerHTML = '<table class="ap-table"><tr><th>Lot</th><th class="st-num">Balance</th><th>Status</th><th class="st-num">Received</th><th class="st-num">Used</th><th class="st-num">Adjusted</th><th>Last movement</th><th></th></tr>' + lots.map(function (l) {

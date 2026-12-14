@@ -10,3 +10,4 @@ ApDb::set($db);
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest requests: ' . ApRequests::importContainerLists() . " public request(s) had their containers imported\n";
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest worker: ' . ApInvoices::retryPending() . " invoice(s) sent\n";
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest reminders: ' . (ApReminders::sendDaily(new DateTimeImmutable('now', new DateTimeZone('UTC'))) ? 'emailed' : 'none sent') . "\n";
+echo '[' . gmdate('Y-m-d H:i:s') . '] allpest stock alerts: ' . ApStock::checkAlerts() . " lot(s) newly warned about\n";

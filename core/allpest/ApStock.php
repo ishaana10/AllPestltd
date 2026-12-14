@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/ApId.php';
 require_once __DIR__ . '/ApDb.php';
+require_once __DIR__ . '/ApSettings.php';
 
 /**
  * Methyl bromide stock ledger. Movements are append-only signed grams (receive +, consume -, adjust +/-);
@@ -10,6 +11,14 @@ require_once __DIR__ . '/ApDb.php';
  */
 final class ApStock
 {
+    private const RANK = ['ok' => 0, 'low' => 1, 'empty' => 2, 'negative' => 3];
+    private const LABEL = ['low' => 'Low', 'empty' => 'Empty', 'negative' => 'Overdrawn'];
+
+    private static $mailer = null;
+
+    /** Test hook: replaces the email sender, called as ($to, $subject, $htmlBody). */
+    public static function setMailer(?callable $m): void { self::$mailer = $m; }
+
     public static function createLot(string $lotRef, string $description, float $mbFraction): string
     {
         if (trim($lotRef) === '') { throw new InvalidArgumentException('Lot reference is required'); }
@@ -30,6 +39,7 @@ final class ApStock
         self::requireLot($lotId);
         $note = trim($note);
         self::record($lotId, 'receive', $grams, null, $note !== '' ? mb_substr($note, 0, 500) : null, false, $userId);
+        self::guarded(static function () use ($lotId): void { self::settleAlertState($lotId); });
     }
 
     public static function consume(string $lotId, string $treatmentId, float $grams, string $userId): void
@@ -37,6 +47,7 @@ final class ApStock
         self::requirePositive($grams);
         $discrepancy = self::balance($lotId) < $grams;
         self::record($lotId, 'consume', -$grams, $treatmentId, null, $discrepancy, $userId);
+        self::guarded(static function (): void { self::checkAlerts(); });
     }
 
     /** Signed correction (leak, count difference); the reason is mandatory. */
@@ -46,6 +57,7 @@ final class ApStock
         if ($grams == 0.0) { throw new InvalidArgumentException('Adjustment must not be zero'); }
         self::requireLot($lotId);
         self::record($lotId, 'adjust', $grams, null, $reason, false, $userId);
+        self::guarded(static function (): void { self::checkAlerts(); });
     }
 
     public static function balance(string $lotId): float
@@ -123,6 +135,77 @@ final class ApStock
         foreach ($rows as &$r) { $run += (float)$r['grams']; $r['balance_after'] = $run; $r['discrepancy'] = (int)$r['discrepancy']; }
         unset($r);
         return array_slice(array_reverse($rows), 0, max(1, min(500, $limit)));
+    }
+
+    /** The address that is warned: the company office email, or the staff email when that is not set. */
+    public static function alertRecipient(): string
+    {
+        foreach (['company_email', 'staff_email'] as $k) {
+            $v = trim((string)ApSettings::get($k, ''));
+            if ($v !== '') { return $v; }
+        }
+        return '';
+    }
+
+    /**
+     * Warn the office by email about lots that have just become low, empty or overdrawn (or got worse). A lot is warned about once per step down:
+     * it is warned again only after it was topped up to a healthy level, or when it falls to a worse status. The state is saved only once the email has gone,
+     * so a missing address or a mail failure is retried by the next check (the daily job). @return int lots newly warned about
+     */
+    public static function checkAlerts(?DateTimeImmutable $now = null): int
+    {
+        $low = (float)ApSettings::get('stock.low_threshold_g', '7000');
+        $lots = self::summary($low)['lots'];
+        $new = []; $attention = [];
+        foreach ($lots as $l) {
+            $key = 'stock.alert.' . $l['id'];
+            $prev = (string)ApSettings::get($key, 'ok');
+            $st = (string)$l['status'];
+            if ($st === 'ok') { if ($prev !== 'ok') { ApSettings::set($key, 'ok'); } continue; }
+            $attention[] = $l;
+            if ((self::RANK[$st] ?? 0) > (self::RANK[$prev] ?? 0)) { $new[] = $l; }
+            elseif ($prev !== $st) { ApSettings::set($key, $st); }   // got better but still not healthy: note it, say nothing
+        }
+        if (!$new) { return 0; }
+        $to = self::alertRecipient();
+        if ($to === '') { return 0; }
+        $row = static fn (array $l, bool $isNew): string => '<tr><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0"><strong>' . htmlspecialchars((string)$l['lot_ref']) . '</strong>' . ($l['description'] !== '' && $l['description'] !== null ? '<br>' . htmlspecialchars((string)$l['description']) : '') . '</td>'
+            . '<td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right">' . number_format((float)$l['balance_g'], 0) . ' g<br>' . number_format((float)$l['balance_g'] / 1000, 1) . ' kg</td>'
+            . '<td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">' . self::LABEL[$l['status']] . ($isNew ? ' (new)' : '') . '</td></tr>';
+        $newIds = array_column($new, 'id');
+        $rows = '';
+        foreach ($attention as $l) { $rows .= $row($l, in_array($l['id'], $newIds, true)); }
+        $body = '<p>Methyl bromide stock needs attention. The alert level is ' . number_format($low, 0) . ' g per lot.</p>'
+            . '<table style="border-collapse:collapse"><tr><th style="text-align:left;padding:6px 10px">Lot</th><th style="text-align:right;padding:6px 10px">Balance</th><th style="text-align:left;padding:6px 10px">Status</th></tr>' . $rows . '</table>'
+            . '<p>Receive a new delivery on the Stock page, or correct the balance with Adjust if a count shows it is wrong.</p>';
+        $subject = 'All Pest: low methyl bromide stock (' . count($attention) . ' lot' . (count($attention) === 1 ? '' : 's') . ' need attention)';
+        try {
+            if (self::$mailer !== null) {
+                (self::$mailer)($to, $subject, $body);
+            } elseif (class_exists('EmailService')) {
+                $r = (new EmailService())->send($to, $subject, $body, ['source' => 'allpest']);
+                if (empty($r['success'])) { return 0; }
+            } else {
+                return 0;
+            }
+        } catch (Throwable $e) {
+            error_log('[allpest stock alert] ' . $e->getMessage());
+            return 0;
+        }
+        foreach ($new as $l) { ApSettings::set('stock.alert.' . $l['id'], (string)$l['status']); }
+        return count($new);
+    }
+
+    /** After gas is received into a healthy lot, forget an old warning so the next drop is reported. */
+    private static function settleAlertState(string $lotId): void
+    {
+        if (self::balance($lotId) >= (float)ApSettings::get('stock.low_threshold_g', '7000') && ApSettings::get('stock.alert.' . $lotId, 'ok') !== 'ok') { ApSettings::set('stock.alert.' . $lotId, 'ok'); }
+    }
+
+    /** A warning email must never stop the movement it follows. */
+    private static function guarded(callable $f): void
+    {
+        try { $f(); } catch (Throwable $e) { error_log('[allpest stock alert] ' . $e->getMessage()); }
     }
 
     private static function requireLot(string $lotId): void
