@@ -474,6 +474,7 @@ window.NuApp = {
   },
 
   async loadModule(module, defaultView, browseMode, previewMode) {
+    this._returnTo = null;   // a menu click or a deliberate module change cancels any pending "return to"
     module      = (module      || 'dashboard').trim();
     defaultView = ['browse','preview'].includes(defaultView) ? defaultView : 'browse';
     browseMode  = ['inline','popup'].includes(browseMode)    ? browseMode  : 'inline';
@@ -615,6 +616,7 @@ window.NuApp = {
 
   async browseForm(code, page, query, formLabel, displayMode, sort, dir) {
     const mode = (displayMode || 'inline').toLowerCase();
+    if (this._returnTo && mode === 'inline') { const back = this._returnTo; this._returnTo = null; return this.loadModule(back); }   // opened from another screen: Save, Cancel and the breadcrumb go back there
     if (mode === 'modal')    return this._browseModal(code, page, query, formLabel, sort, dir);
     if (mode === 'fullpage') return this._browseFullPage(code, page, query, formLabel, sort, dir);
     return this._browseInline(code, page, query, formLabel, sort, dir);
@@ -1117,6 +1119,8 @@ window.openFormBuilder = function ()                               { return NuAp
 window.previewForm     = function (code, label, mode)              { return NuApp.previewForm(code, label, mode); };
 window.editForm        = function (id)                             { return window.nbFormBuilder ? window.nbFormBuilder.edit(id) : null; };
 window.addRecord       = function (code, label, mode)              { return NuApp.addRecord(code, label, mode); };
+/** Open a record's form inline and, on Save, Cancel or the breadcrumb, come back to `module` (for example the request board) instead of the form's browse list. */
+NuApp.openFrom = function (module, code, id, label) { NuApp.editRecord(code, id, label || code, 'inline'); NuApp._returnTo = module; };
 window.editRecord      = function (code, id, label, mode)          { return NuApp.editRecord(code, id, label, mode); };
 window.viewRecord      = function (code, id, label, mode)          { return NuApp.viewRecord(code, id, label, mode); };
 window.browseForm      = function (code, page, query, label, mode) { return NuApp.browseForm(code, page, query, label, mode); };

@@ -149,7 +149,7 @@ $open = count($rows) - count($by['completed']) - count($by['cancelled']);
       };
     }
     panel.querySelectorAll('.ap-rof').forEach(function (a) { a.addEventListener('click', function (ev) { ev.preventDefault(); window.AP_ROF_NEXT = a.dataset.id; NuApp.loadModule('allpest_rof'); }); });
-    document.getElementById('ap-form').onclick = function (ev) { ev.preventDefault(); NuApp.editRecord('ap_requests', r.id, 'Fumigation Requests', 'inline'); };
+    document.getElementById('ap-form').onclick = function (ev) { ev.preventDefault(); NuApp.openFrom('allpest_board', 'ap_requests', r.id, 'Request board'); };
     document.getElementById('ap-close').onclick = function (ev) { ev.preventDefault(); panel.close(); };
     document.getElementById('ap-x').onclick = function () { panel.close(); };
   }
