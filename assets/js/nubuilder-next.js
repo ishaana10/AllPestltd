@@ -246,7 +246,7 @@ window.NuApp = {
     'procedures',
     'customer_requests',
     'projects','cloud_storage',
-    'allpest','allpest_work','allpest_board','allpest_rof','allpest_settings','allpest_stock','allpest_equipment','allpest_technicians','allpest_invoices','allpest_certificates','allpest_records','allpest_jobs','allpest_gas','allpest_dashboard',
+    'allpest','allpest_work','allpest_board','allpest_rof','allpest_settings','allpest_stock','allpest_equipment','allpest_technicians','allpest_schedules','allpest_invoices','allpest_certificates','allpest_records','allpest_jobs','allpest_gas','allpest_dashboard',
     'system_demo_files'
   ]),
 
@@ -1122,7 +1122,7 @@ window.previewForm     = function (code, label, mode)              { return NuAp
 window.editForm        = function (id)                             { return window.nbFormBuilder ? window.nbFormBuilder.edit(id) : null; };
 window.addRecord       = function (code, label, mode)              { return NuApp.addRecord(code, label, mode); };
 /** Open a record's form inline and, on Save, Cancel or the breadcrumb, come back to `module` (for example the request board) instead of the form's browse list. */
-NuApp.SCREEN_FOR_FORM = {ap_technicians: 'allpest_technicians'};
+NuApp.SCREEN_FOR_FORM = {ap_technicians: 'allpest_technicians', ap_schedules: 'allpest_schedules'};
 NuApp.openFrom = function (module, code, id, label) { NuApp.editRecord(code, id, label || code, 'inline'); NuApp._returnTo = module; };
 window.editRecord      = function (code, id, label, mode)          { return NuApp.editRecord(code, id, label, mode); };
 window.viewRecord      = function (code, id, label, mode)          { return NuApp.viewRecord(code, id, label, mode); };

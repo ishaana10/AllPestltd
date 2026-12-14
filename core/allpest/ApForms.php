@@ -146,12 +146,23 @@ final class ApForms
      * edited in the builder is left alone. @return string[] the form codes created this run
      */
     /** True when a sidebar entry or report added by a newer version is missing, so an admin's next page load can set it up without a manual step. */
+    /** Plain table forms whose sidebar entry now opens a screen instead. */
+    /** Table forms that duplicate a screen. Their forms stay (the board and exports still use them) but they get no sidebar entry. */
+    public const HIDDEN_FORM_MENUS = ['ap_requests', 'ap_treatments', 'ap_certificates', 'ap_invoice_links', 'ap_equipment', 'ap_stock_lots', 'ap_stock_movements'];
+
+    public const SCREEN_FOR_FORM = ['ap_technicians' => 'allpest_technicians', 'ap_schedules' => 'allpest_schedules'];
+
     public static function needsProvision(object $db, int $projectId = 1): bool
     {
         foreach (array_keys(self::moduleEntries()) as $target) {
             if (!$db->fetchOne('SELECT menu_id FROM nu_menus WHERE menu_target = ? AND project_id = ?', [$target, $projectId])) { return true; }
         }
-        if ($db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = 'ap_technicians' AND menu_type = 'form' AND project_id = ?", [$projectId])) { return true; }   // the old table entry is still there
+        foreach (array_keys(self::SCREEN_FOR_FORM) as $form) {
+            if ($db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = ? AND menu_type = 'form' AND project_id = ?", [$form, $projectId])) { return true; }   // an old table entry is still there
+        }
+        foreach (self::HIDDEN_FORM_MENUS as $form) {
+            if ($db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = ? AND menu_type = 'form' AND project_id = ?", [$form, $projectId])) { return true; }
+        }
         foreach (ApDashboard::reports() as $r) {
             if (!$db->fetchOne('SELECT report_id FROM nu_reports WHERE report_code = ? AND project_id = ?', [$r['code'], $projectId])) { return true; }
         }
@@ -190,7 +201,7 @@ final class ApForms
     /** Sidebar entries that open a studio module rather than a form: target => [label, order, roles]. */
     public static function moduleEntries(): array
     {
-        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_public' => ['Public forms', 11, self::FIELD], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_equipment' => ['Equipment', 7, self::ADMIN], 'allpest_technicians' => ['Technicians', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
+        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_public' => ['Public forms', 11, self::FIELD], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_equipment' => ['Equipment', 7, self::ADMIN], 'allpest_technicians' => ['Technicians', 7, self::ADMIN], 'allpest_schedules' => ['Treatment Schedules', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
     }
 
     /** PHP run when the staff request form is opened: bring in the containers of any new public requests first. */
@@ -235,11 +246,16 @@ final class ApForms
         // The first releases showed 'Treatments (ROF)' to technicians, but the studio form refuses them: they use the Record of Fumigation page.
         $db->update('nu_menus', ['menu_roles' => self::ADMIN, 'menu_role_access' => json_encode(explode(',', self::ADMIN))], "menu_target = 'ap_treatments' AND project_id = ? AND menu_roles = ?", [$projectId, self::FIELD]);
         $db->update('nu_menus', ['menu_label' => 'Certificate records (table)'], "menu_target = 'ap_certificates' AND menu_type = 'form' AND project_id = ? AND menu_label = 'Certificates'", [$projectId]);
-        // The 'Technicians' entry used to open the plain table form. It now opens the Technicians screen (profiles, expiry badges, documents).
-        $db->update('nu_menus', ['menu_label' => 'Technicians', 'menu_type' => 'module', 'menu_target' => 'allpest_technicians', 'menu_icon' => 'clipboard'], "menu_target = 'ap_technicians' AND menu_type = 'form' AND project_id = ? AND NOT EXISTS (SELECT 1 FROM (SELECT menu_id FROM nu_menus WHERE menu_target = 'allpest_technicians' AND project_id = ?) x)", [$projectId, $projectId]);
-        $db->query("DELETE FROM nu_menus WHERE menu_target = 'ap_technicians' AND menu_type = 'form' AND project_id = ?", [$projectId]);
+        // An entry that used to open a plain table form now opens its screen (same label, no duplicate).
+        foreach (self::HIDDEN_FORM_MENUS as $form) {
+            $db->query("DELETE FROM nu_menus WHERE menu_target = ? AND menu_type = 'form' AND project_id = ?", [$form, $projectId]);
+        }
+        foreach (self::SCREEN_FOR_FORM as $form => $module) {
+            $db->update('nu_menus', ['menu_type' => 'module', 'menu_target' => $module, 'menu_icon' => 'clipboard'], "menu_target = ? AND menu_type = 'form' AND project_id = ? AND NOT EXISTS (SELECT 1 FROM (SELECT menu_id FROM nu_menus WHERE menu_target = ? AND project_id = ?) x)", [$form, $projectId, $module, $projectId]);
+            $db->query("DELETE FROM nu_menus WHERE menu_target = ? AND menu_type = 'form' AND project_id = ?", [$form, $projectId]);
+        }
         foreach (self::definitions() as $code => $d) {
-            if (in_array($d['type'] ?? 'main', ['subform', 'public'], true) || $code === 'ap_technicians') { continue; }
+            if (in_array($d['type'] ?? 'main', ['subform', 'public'], true) || isset(self::SCREEN_FOR_FORM[$code]) || in_array($code, self::HIDDEN_FORM_MENUS, true)) { continue; }
             if ($db->fetchOne('SELECT menu_id FROM nu_menus WHERE menu_target = ? AND project_id = ?', [$code, $projectId])) { continue; }
             $db->insert('nu_menus', ['menu_label' => $d['name'], 'menu_type' => 'form', 'menu_target' => $code, 'menu_parent_id' => $groupId, 'menu_order' => $d['order'], 'menu_roles' => $d['roles'],
                 'menu_role_access' => json_encode(explode(',', $d['roles'])), 'menu_active' => 1, 'menu_icon' => 'form', 'menu_open_mode' => 'inline|browse', 'menu_browse_mode' => 'inline',
