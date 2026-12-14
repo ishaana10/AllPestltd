@@ -4,7 +4,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApInvoices', 'ApUploads', 'ApJobs', 'ApJobCert'] as $c) {
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApErpxClient', 'ApErpxCatalog', 'ApInvoices', 'ApUploads', 'ApStock', 'ApJobs', 'ApJobCert'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 
@@ -618,5 +618,70 @@ final class ApJobsTest extends TestCase
         $threw = false;
         try { ApJobs::raiseInvoice($open['job_id'], 'u-tech'); } catch (InvalidArgumentException $e) { $threw = true; }
         $this->assertTrue($threw, 'only a completed job is invoiced');
+    }
+
+    private function chemLot(float $stock = 5000.0, string $ref = 'CH-1', string $product = 'Cypermethrin 10% EC'): string
+    {
+        $id = ApStock::createChemicalLot($ref, $product, 'ml', null, '');
+        ApStock::receive($id, $stock, 'admin');
+        return $id;
+    }
+
+    public function testCompletingAJobTakesTheChemicalsOffStock(): void
+    {
+        $lot = $this->chemLot();
+        $j = $this->job();
+        ApJobs::complete($j['job_id'], 'u-tech', [['lot_id' => $lot, 'qty' => '750'], ['lot_id' => '', 'qty' => ''], ['lot_id' => $lot, 'qty' => '50']]);
+        $this->assertEquals(4200, ApStock::balance($lot), 'blank rows are ignored, the rest are taken off');
+        $use = ApStock::jobUse($j['job_id']);
+        $this->assertCount(2, $use);
+        $this->assertSame('Cypermethrin 10% EC', $use[0]['product']);
+        $this->assertNotSame('', (string)ApStock::history($lot, 1)[0]['job_no'], 'history names the job');
+        $row = array_column(ApJobs::list('admin', true), null, 'id')[$j['job_id']];
+        $this->assertSame('Cypermethrin 10% EC 800 ml', $row['chemicals_used'], 'the job list says what was used');
+    }
+
+    public function testBadChemicalLinesStopTheCompletionAndChangeNothing(): void
+    {
+        $lot = $this->chemLot();
+        $mb = ApStock::createLot('MB-1', '', 1.0); ApStock::receive($mb, 1000, 'admin');
+        $j = $this->job();
+        foreach ([[['lot_id' => 'nope', 'qty' => '5']], [['lot_id' => $lot, 'qty' => '-5']], [['lot_id' => $lot, 'qty' => 'abc']], [['lot_id' => $lot, 'qty' => '']] === [] ? [] : [['lot_id' => $mb, 'qty' => '5']]] as $items) {
+            $threw = false;
+            try { ApJobs::complete($j['job_id'], 'u-tech', $items); } catch (InvalidArgumentException $e) { $threw = true; }
+            $this->assertTrue($threw);
+        }
+        $this->assertSame('open', $this->db->fetchOne('SELECT status FROM ap_jobs WHERE id = ?', [$j['job_id']])['status'], 'the job is still open');
+        $this->assertEquals(5000, ApStock::balance($lot));
+        $this->assertSame([], ApStock::jobUse($j['job_id']));
+    }
+
+    public function testChemicalsCanBeAddedLaterByTheTechnicianOfTheJobOnly(): void
+    {
+        $lot = $this->chemLot();
+        $j = $this->job();
+        ApJobs::complete($j['job_id'], 'u-tech');
+        ApJobs::recordChemicals($j['job_id'], [['lot_id' => $lot, 'qty' => '120.5']], 'u-tech');
+        $this->assertEquals(4879.5, ApStock::balance($lot));
+        $threw = false;
+        try { ApJobs::recordChemicals($j['job_id'], [['lot_id' => $lot, 'qty' => '1']], 'u-other'); } catch (InvalidArgumentException $e) { $threw = true; }
+        $this->assertTrue($threw, 'not their job');
+        $none = false;
+        try { ApJobs::recordChemicals($j['job_id'], [['lot_id' => '', 'qty' => '']], 'u-tech'); } catch (InvalidArgumentException $e) { $none = true; }
+        $this->assertTrue($none, 'nothing to record is an error, so the technician notices');
+    }
+
+    public function testJobOptionsListChemicalLotsWithBalancesButNotGas(): void
+    {
+        $lot = $this->chemLot(900);
+        $mb = ApStock::createLot('MB-1', '', 1.0); ApStock::receive($mb, 1000, 'admin');
+        $l = ApJobs::chemicalLots();
+        $this->assertSame([$lot], array_column($l, 'id'));
+        $this->assertSame('ml', $l[0]['unit']);
+        $this->assertEquals(900, $l[0]['balance_g']);
+        $api = (string)file_get_contents(dirname(__DIR__, 3) . '/api/allpest/jobs.php');
+        foreach (["'chemical_lots'", "case 'chemicals'", "\$in['chemicals']"] as $n) { $this->assertTrue(str_contains($api, $n), "jobs api has $n"); }
+        $m = (string)file_get_contents(dirname(__DIR__, 3) . '/modules/allpest_jobs/allpest_jobs.php');
+        foreach (['id="ch-dlg"', 'data-chem=', 'chemical_lots', 'chemicals_used', 'chemDialog', 'completeJob'] as $n) { $this->assertTrue(str_contains($m, $n), "jobs screen has $n"); }
     }
 }
