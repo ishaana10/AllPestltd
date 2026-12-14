@@ -94,6 +94,19 @@ final class ApFormsTest extends TestCase
         $this->assertCount(1, $this->db->fetchAll("SELECT menu_id FROM nu_menus WHERE menu_label LIKE 'Technicians%'"), 'running it again adds nothing');
     }
 
+    public function testTheReportsEntryBecomesTheReportsHubWithoutADuplicate(): void
+    {
+        ApForms::provision($this->db, 1);
+        $gid = (int)$this->db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_label = ? AND menu_type = 'group'", [ApForms::GROUP_LABEL])['menu_id'];
+        $this->db->exec("DELETE FROM nu_menus WHERE menu_target = 'allpest_reports'");
+        $this->db->exec("INSERT INTO nu_menus (menu_label, menu_type, menu_target, menu_parent_id, menu_roles, project_id) VALUES ('Reports', 'module', 'reports', $gid, 'globeadmin', 1)");
+        ApForms::provision($this->db, 1);
+        $rows = $this->db->fetchAll("SELECT menu_target FROM nu_menus WHERE menu_label = 'Reports' AND menu_parent_id = $gid");
+        $this->assertSame([['menu_target' => 'allpest_reports']], $rows);
+        ApForms::provision($this->db, 1);
+        $this->assertCount(1, $this->db->fetchAll("SELECT menu_id FROM nu_menus WHERE menu_label = 'Reports' AND menu_parent_id = $gid"), 'running it again adds nothing');
+    }
+
     public function testTableFormsThatDuplicateAScreenHaveNoSidebarEntry(): void
     {
         ApForms::provision($this->db, 1);
