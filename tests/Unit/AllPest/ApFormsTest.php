@@ -78,6 +78,22 @@ final class ApFormsTest extends TestCase
         $this->assertSame('["mine"]', $this->db->fetchOne("SELECT form_layout l FROM nu_forms WHERE form_code = 'ap_equipment'")['l']);
     }
 
+    public function testTheOldTechniciansTableEntryBecomesTheTechniciansScreen(): void
+    {
+        ApForms::provision($this->db, 1);
+        // an install from before the Technicians screen: the 'Technicians' entry opens the plain table form
+        $this->db->exec("DELETE FROM nu_menus WHERE menu_target = 'allpest_technicians'");
+        $this->db->exec("UPDATE nu_menus SET menu_type = 'form', menu_target = 'ap_technicians', menu_label = 'Technicians', menu_order = 50 WHERE menu_target = 'ap_technicians' OR menu_label = 'Technicians (table)'");
+        $this->db->exec("INSERT INTO nu_menus (menu_label, menu_type, menu_target, menu_parent_id, menu_order, menu_roles, project_id) SELECT 'Technicians', 'form', 'ap_technicians', menu_id, 50, 'globeadmin,ap_admin', 1 FROM nu_menus WHERE menu_type = 'group' AND menu_label = 'All Pest' AND NOT EXISTS (SELECT 1 FROM nu_menus WHERE menu_target = 'ap_technicians')");
+        ApForms::provision($this->db, 1);
+        $rows = $this->db->fetchAll("SELECT menu_label, menu_type, menu_target FROM nu_menus WHERE menu_label LIKE 'Technicians%'");
+        $this->assertCount(1, $rows, 'one Technicians entry, not two');
+        $this->assertSame('module', $rows[0]['menu_type']);
+        $this->assertSame('allpest_technicians', $rows[0]['menu_target']);
+        ApForms::provision($this->db, 1);
+        $this->assertCount(1, $this->db->fetchAll("SELECT menu_id FROM nu_menus WHERE menu_label LIKE 'Technicians%'"), 'running it again adds nothing');
+    }
+
     public function testTechniciansAreNotOfferedFormsTheStudioWouldRefuseThem(): void
     {
         ApForms::provision($this->db, 1);
@@ -135,6 +151,7 @@ final class ApFormsTest extends TestCase
         $this->assertCount(1, $g);
         $kids = $this->db->fetchAll('SELECT menu_target FROM nu_menus WHERE menu_parent_id = ?', [$g[0]['menu_id']]);
         $expected = array_keys(array_filter(ApForms::definitions(), fn ($d) => !in_array($d['type'] ?? 'main', ['subform', 'public'], true)));
+        $expected = array_values(array_diff($expected, ['ap_technicians']));   // its menu entry is the Technicians screen
         $this->assertSame([], array_diff($expected, array_column($kids, 'menu_target')));
         $this->assertContains('allpest_work', array_column($kids, 'menu_target'));
         foreach (array_keys(ApForms::moduleEntries()) as $m) {
