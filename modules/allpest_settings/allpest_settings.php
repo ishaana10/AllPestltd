@@ -20,6 +20,7 @@ $fields = [
     'Certificates and stock' => [['certificate_admin_verify', 'Admin verifies certificates (1 = yes)', 'text'], ['certificate_target', 'Certificate target', 'text'], ['certificate_additional_declarations', 'Certificate additional declarations', 'text'], ['stock.low_threshold_g', 'Low stock alert level, in grams per lot. The office email (under Company) is warned when a lot drops below it.', 'text']],
 ];
 $tabs = [
+    'readiness'    => ['Ready to test?', 'What is still missing before staff can start testing.', ['@readiness']],
     'company'      => ['Company and logo', 'Who you are on every record, certificate and invoice.', ['Company', '@logo']],
     'invoicing'    => ['Invoicing', 'The link to NuvisERPX and how invoices look.', ['Invoicing (NuvisERPX)', '@sync', 'Invoice PDF (same layout as NuvisERPX)']],
     'certificates' => ['Certificates', 'Numbering, wording, photos and stock alerts.', ['Fogging certificates', 'Certificates and stock', 'Photos']],
@@ -58,6 +59,12 @@ $special = [
     <div id="lk-list" style="max-height:260px;overflow:auto"></div>
     <div class="ap-grid"><label class="ap-field"><span id="lk-code-l">Code</span><input id="lk-code" maxlength="30"></label><label class="ap-field"><span>Name</span><input id="lk-label" maxlength="100"></label></div>
     <button class="ap-btn" id="lk-add" type="button">Add or update</button></div>
+<?php },
+    '@readiness' => function (): void { ?>
+  <div class="ap-card"><h2>Ready to test? <span id="rd-sum" class="ap-muted"></span></h2>
+    <p class="ap-muted">A green tick means that part is ready. Anything else says what is missing and where to fix it.</p>
+    <div id="rd-list">Checking…</div>
+    <button class="ap-btn alt" id="rd-again" type="button">Check again</button></div>
 <?php },
     '@setup' => function (): void { ?>
   <div class="ap-card"><h2>Set up forms and menu</h2>
@@ -135,6 +142,16 @@ $special = [
   fetch(api, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
     document.querySelectorAll('[data-k]').forEach(function (el) { el.value = (j.settings || {})[el.dataset.k] || (el.dataset.k === 'invoice.mode' ? 'reviewed' : (el.dataset.k === 'invoice.auto_email' ? '0' : (el.dataset.k === 'photos.per_page' ? '10' : ''))); });
   }).catch(function () { say('Could not load settings.', true); });
+  function rdLoad() {
+    fetch('api/allpest/readiness.php', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
+      var e = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+      document.getElementById('rd-sum').textContent = j.done + ' of ' + j.total + ' ready';
+      document.getElementById('rd-list').innerHTML = '<table class="ap-table">' + j.items.map(function (i) {
+        return '<tr><td style="width:34px;font-size:20px;color:' + (i.ok ? '#14532d' : '#b45309') + '" aria-label="' + (i.ok ? 'Ready' : 'Not ready') + '">' + (i.ok ? '&#10003;' : '&#9888;') + '</td><td><strong>' + e(i.label) + '</strong><div class="ap-muted">' + e(i.detail) + '</div></td><td class="ap-muted">' + (i.ok ? '' : e(i.fix)) + '</td></tr>';
+      }).join('') + '</table>';
+    }).catch(function () { document.getElementById('rd-list').textContent = 'Could not run the check.'; });
+  }
+  document.getElementById('rd-again').addEventListener('click', rdLoad); rdLoad();
   var si = document.getElementById('sync-info');
   function syncInfo(j) { si.textContent = j.last_sync ? 'Last synced ' + j.last_sync + ' UTC: ' + j.customers + ' customers, ' + j.products + ' products.' + (j.last_error ? ' Last attempt failed: ' + j.last_error : '') : 'Not synced yet.' + (j.last_error ? ' ' + j.last_error : ''); }
   fetch('api/allpest/erpx_catalog.php', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(syncInfo).catch(function () {});

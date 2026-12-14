@@ -12,3 +12,4 @@ echo '[' . gmdate('Y-m-d H:i:s') . '] allpest worker: ' . ApInvoices::retryPendi
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest reminders: ' . (ApReminders::sendDaily(new DateTimeImmutable('now', new DateTimeZone('UTC'))) ? 'emailed' : 'none sent') . "\n";
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest stock alerts: ' . ApStock::checkAlerts() . " lot(s) newly warned about\n";
 echo '[' . gmdate('Y-m-d H:i:s') . '] allpest equipment alerts: ' . ApEquipment::checkAlerts() . " item(s) newly warned about\n";
+ApSettings::set('worker.last_run', gmdate('Y-m-d H:i:s'));

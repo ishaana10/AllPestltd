@@ -103,6 +103,8 @@ final class ApSchema
             'officers' => [$id . ', full_name VARCHAR(150) NOT NULL, designation VARCHAR(150) NULL, email VARCHAR(200) NULL, status VARCHAR(20) NOT NULL DEFAULT \'active\', ' . $created, []],
             'equipment' => [$id . ', kind VARCHAR(40) NOT NULL, name VARCHAR(150) NOT NULL, serial_no VARCHAR(100) NULL, status VARCHAR(20) NOT NULL DEFAULT \'in_service\', '
                 . 'next_audit_due DATE NULL, expiry_date DATE NULL, notes TEXT NULL, ' . $created . ', ' . $updated, ['status']],
+            'stock_files' => [$id . ', lot_id CHAR(36) NOT NULL, file_id CHAR(36) NOT NULL, label VARCHAR(150) NULL, created_by VARCHAR(64) NULL, ' . $created, ['lot_id']],
+            'equipment_files' => [$id . ', equipment_id CHAR(36) NOT NULL, file_id CHAR(36) NOT NULL, label VARCHAR(150) NULL, created_by VARCHAR(64) NULL, ' . $created, ['equipment_id']],
             'equipment_records' => [$id . ', equipment_id CHAR(36) NOT NULL, kind VARCHAR(20) NOT NULL DEFAULT \'calibration\', done_on DATE NOT NULL, next_due DATE NULL, provider VARCHAR(150) NULL, certificate_no VARCHAR(80) NULL, '
                 . 'result VARCHAR(12) NOT NULL DEFAULT \'pass\', note TEXT NULL, file_id CHAR(36) NULL, created_by VARCHAR(64) NULL, ' . $created, ['equipment_id']],
             'equipment_log' => [$id . ', equipment_id CHAR(36) NOT NULL, kind VARCHAR(20) NOT NULL, note TEXT NULL, user_id VARCHAR(64) NULL, ' . $created, ['equipment_id']],

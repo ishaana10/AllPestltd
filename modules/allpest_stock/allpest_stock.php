@@ -106,7 +106,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.stock')) {
         '<td class="st-num"><strong>' + q(l.balance_g, u) + '</strong><span class="st-sub">' + qb(l.balance_g, u) + '</span></td><td>' + pill(l.status) + (l.discrepancies ? '<span class="st-sub">' + l.discrepancies + ' overdraw' + (l.discrepancies === 1 ? '' : 's') + '</span>' : '') + '</td>' +
         '<td class="st-num">' + (l.low_level == null ? '<span class="ap-muted">none</span>' : q(l.low_level, u)) + '</td>' +
         '<td class="st-num">' + q(l.received_g, u) + '</td><td class="st-num">' + q(l.consumed_g, u) + '</td><td class="st-num">' + q(l.adjusted_g, u) + '</td><td>' + esc(when(l.last_movement_at) || 'None yet') + '</td>' +
-        '<td class="st-acts"><button type="button" class="ap-btn" data-act="receive" data-id="' + esc(l.id) + '">Receive</button><button type="button" class="ap-btn alt" data-act="adjust" data-id="' + esc(l.id) + '">Adjust</button><button type="button" class="ap-btn alt" data-act="level" data-id="' + esc(l.id) + '">Level</button><button type="button" class="ap-btn alt" data-act="history" data-id="' + esc(l.id) + '">History</button></td></tr>';
+        '<td class="st-acts"><button type="button" class="ap-btn" data-act="receive" data-id="' + esc(l.id) + '">Receive</button><button type="button" class="ap-btn alt" data-act="adjust" data-id="' + esc(l.id) + '">Adjust</button><button type="button" class="ap-btn alt" data-act="level" data-id="' + esc(l.id) + '">Level</button><button type="button" class="ap-btn alt" data-act="history" data-id="' + esc(l.id) + '">History</button><button type="button" class="ap-btn alt" data-act="docs" data-id="' + esc(l.id) + '">Documents' + (l.docs ? ' (' + l.docs + ')' : '') + '</button></td></tr>';
     }).join('') + '</table>';
     if (window.ApCards) { window.ApCards.scan(); }
   }
@@ -117,12 +117,40 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.stock')) {
     }).catch(function () { say('Could not load stock.', true); });
   }
   function name(l) { return l.product_kind === 'chemical' && l.product ? l.product + ' (' + l.lot_ref + ')' : l.lot_ref; }
+  function upload(file) {
+    var fd = new FormData(); fd.append('file', file); fd.append('purpose', 'stock_doc');
+    return fetch('api/allpest/upload.php', {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.file_id) { throw new Error(j.error || 'The file could not be uploaded.'); } return j.file_id; }); });
+  }
+  function fileUrl(id, dl) { return 'api/allpest/file.php?id=' + encodeURIComponent(id) + (dl ? '&dl=1' : ''); }
+  function docs(l) {
+    fetch(api + '?files=1&lot_id=' + encodeURIComponent(l.id), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
+      var list = rows.length ? '<table class="ap-table ap-nocards"><tr><th>Document</th><th>Added</th><th></th></tr>' + rows.map(function (r, n) {
+        return '<tr><td>' + esc(r.label || r.file_name) + '<span class="st-sub">' + esc(r.file_name || '') + '</span></td><td>' + esc(when(r.created_at)) + '</td><td class="st-acts"><button type="button" class="ap-btn alt" data-view="' + n + '">View</button> <a class="ap-btn alt" href="' + fileUrl(r.file_id, true) + '" download>Download</a></td></tr>';
+      }).join('') + '</table>' : '<p class="ap-muted">No documents yet. Upload the supplier invoice or delivery note below.</p>';
+      modal({title: 'Documents for ' + name(l), saveLabel: 'Upload',
+        body: '<div class="st-form"><div style="overflow-x:auto">' + list + '</div><hr><label class="ap-field"><span>Invoice or delivery note (PDF or photo, it is compressed when saved)</span><input id="m_file" type="file" accept="application/pdf,image/*"></label><label class="ap-field"><span>Label (optional)</span><input id="m_lbl" maxlength="150" placeholder="e.g. Invoice 4471"></label></div>',
+        onSave: function (m) {
+          var f = m.el.querySelector('#m_file').files[0]; if (!f) { return Promise.reject(new Error('Choose a file first.')); }
+          return upload(f).then(function (fid) { return post({action: 'attach', lot_id: l.id, file_id: fid, label: m.el.querySelector('#m_lbl').value}); }).then(function () { say('Document saved.'); load(); });
+        }}).then(function (m) {
+        if (!m) { return; }
+        m.el.addEventListener('click', function (ev) {
+          var b = ev.target.closest('[data-view]'); if (!b) { return; }
+          var items = rows.map(function (r) { return {id: r.file_id, base: 'api/allpest/file.php', title: r.label || r.file_name}; });
+          if (window.NuViewer) { NuViewer.openList(items, +b.dataset.view); } else { window.open(fileUrl(rows[+b.dataset.view].file_id), '_blank', 'noopener'); }
+        });
+      });
+    }).catch(function () { say('Could not load the documents.', true); });
+  }
   function receive(l) {
     var u = l.unit || 'g';
     modal({title: 'Receive into ' + name(l), saveLabel: 'Receive',
-      body: '<div class="st-form"><p class="ap-muted">Balance now: <strong>' + q(l.balance_g, u) + '</strong></p><label class="ap-field"><span>Quantity received (' + u + ')</span><input id="m_g" inputmode="decimal" placeholder="e.g. ' + (u === 'ml' ? '5000' : '13600') + '"></label><label class="ap-field"><span>Delivery note or invoice no. (optional)</span><input id="m_note" maxlength="500"></label><p class="st-prev" id="m_prev"></p></div>',
+      body: '<div class="st-form"><p class="ap-muted">Balance now: <strong>' + q(l.balance_g, u) + '</strong></p><label class="ap-field"><span>Quantity received (' + u + ')</span><input id="m_g" inputmode="decimal" placeholder="e.g. ' + (u === 'ml' ? '5000' : '13600') + '"></label><label class="ap-field"><span>Delivery note or invoice no. (optional)</span><input id="m_note" maxlength="500"></label><label class="ap-field"><span>Purchase document (optional, PDF or photo, compressed when saved)</span><input id="m_file" type="file" accept="application/pdf,image/*"></label><p class="st-prev" id="m_prev"></p></div>',
       onSave: function (m) {
-        return post({action: 'receive', lot_id: l.id, grams: m.el.querySelector('#m_g').value.trim(), note: m.el.querySelector('#m_note').value}).then(function () { say('Received into ' + name(l) + '.'); load(); });
+        var f = m.el.querySelector('#m_file').files[0];
+        return (f ? upload(f) : Promise.resolve('')).then(function (fid) {
+          return post({action: 'receive', lot_id: l.id, grams: m.el.querySelector('#m_g').value.trim(), note: m.el.querySelector('#m_note').value, file_id: fid});
+        }).then(function () { say('Received into ' + name(l) + '.'); load(); });
       }}).then(function (m) {
       if (!m) { return; }
       var gi = m.el.querySelector('#m_g'), pv = m.el.querySelector('#m_prev');
@@ -176,7 +204,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.stock')) {
   box.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-act]'); if (!b) { return; }
     var l = lotOf(b.dataset.id); if (!l) { return; }
-    ({receive: receive, adjust: adjust, level: level, history: history})[b.dataset.act](l);
+    ({receive: receive, adjust: adjust, level: level, history: history, docs: docs})[b.dataset.act](l);
   });
   var tabs = [].slice.call(document.querySelectorAll('.st-tabs [role="tab"]'));
   tabs.forEach(function (b) {

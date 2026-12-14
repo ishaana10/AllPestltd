@@ -15,6 +15,7 @@ if (!$isAdmin) { ApAccess::guard('treatment.record'); }
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
     if (isset($_GET['view']) && $isAdmin) { echo json_encode(ApEquipment::view($now)); exit; }
+    if (isset($_GET['documents']) && $isAdmin) { echo json_encode(ApEquipment::documents((string)($_GET['equipment_id'] ?? ''))); exit; }
     if (isset($_GET['records']) && $isAdmin) { echo json_encode(ApEquipment::records((string)($_GET['equipment_id'] ?? ''))); exit; }
     echo json_encode(($_GET['list'] ?? 'selectable') === 'all' && $isAdmin ? $db->fetchAll('SELECT * FROM ap_equipment ORDER BY kind, name') : ApEquipment::selectable($now));
     exit;
@@ -31,6 +32,10 @@ try {
             break;
         case 'calibration':
             echo json_encode(['id' => ApEquipment::recordCalibration((string)($in['equipment_id'] ?? ''), $in, (string)($_SESSION['nu_user_id'] ?? ''))]);
+            break;
+        case 'attach':
+            ApEquipment::attachFile((string)($in['equipment_id'] ?? ''), (string)($in['file_id'] ?? ''), (string)($in['label'] ?? ''), (string)($_SESSION['nu_user_id'] ?? ''));
+            echo json_encode(['ok' => true]);
             break;
         case 'log':
             ApEquipment::logEvent((string)($in['equipment_id'] ?? ''), (string)($in['kind'] ?? ''), (string)($in['note'] ?? ''), (string)($_SESSION['nu_user_id'] ?? ''), ($in['next_audit_due'] ?? '') ?: null);

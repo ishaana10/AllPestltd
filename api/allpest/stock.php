@@ -20,6 +20,10 @@ try {
             echo json_encode(ApStock::summary($low, null, (string)($_GET['kind'] ?? '')) + ['low_threshold_g' => $low]);
             exit;
         }
+        if (!empty($_GET['files'])) {
+            echo json_encode(ApStock::files((string)($_GET['lot_id'] ?? '')));
+            exit;
+        }
         if (!empty($_GET['history'])) {
             echo json_encode(ApStock::history((string)($_GET['lot_id'] ?? ''), (int)($_GET['limit'] ?? 50)));
             exit;
@@ -52,7 +56,8 @@ try {
             ApStock::setLowLevel((string)($_POST['lot_id'] ?? ''), $lvl === '' ? null : ApNum::strict($lvl, 'Alert level'));
             echo json_encode(['ok' => true]);
             break;
-        case 'receive': ApStock::receive((string)($_POST['lot_id'] ?? ''), ApNum::strict($_POST['grams'] ?? '', 'Grams'), $user, (string)($_POST['note'] ?? '')); echo json_encode(['ok' => true]); break;
+        case 'receive': ApStock::receive((string)($_POST['lot_id'] ?? ''), ApNum::strict($_POST['grams'] ?? '', 'Grams'), $user, (string)($_POST['note'] ?? ''), (string)($_POST['file_id'] ?? '')); echo json_encode(['ok' => true]); break;
+        case 'attach': ApStock::attachFile((string)($_POST['lot_id'] ?? ''), (string)($_POST['file_id'] ?? ''), (string)($_POST['label'] ?? ''), $user); echo json_encode(['ok' => true]); break;
         case 'adjust': ApStock::adjust((string)($_POST['lot_id'] ?? ''), ApNum::strict($_POST['grams'] ?? '', 'Grams'), (string)($_POST['reason'] ?? ''), $user); echo json_encode(['ok' => true]); break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']);
     }
