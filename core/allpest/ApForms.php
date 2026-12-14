@@ -150,7 +150,7 @@ final class ApForms
     /** Table forms that duplicate a screen. Their forms stay (the board and exports still use them) but they get no sidebar entry. */
     public const HIDDEN_FORM_MENUS = ['ap_requests', 'ap_treatments', 'ap_certificates', 'ap_invoice_links', 'ap_equipment', 'ap_stock_lots', 'ap_stock_movements'];
 
-    public const SCREEN_FOR_FORM = ['ap_technicians' => 'allpest_technicians', 'ap_schedules' => 'allpest_schedules'];
+    public const SCREEN_FOR_FORM = ['ap_technicians' => 'allpest_technicians', 'ap_schedules' => 'allpest_schedules', 'ap_officers' => 'allpest_officers'];
 
     public static function needsProvision(object $db, int $projectId = 1): bool
     {
@@ -201,7 +201,7 @@ final class ApForms
     /** Sidebar entries that open a studio module rather than a form: target => [label, order, roles]. */
     public static function moduleEntries(): array
     {
-        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_public' => ['Public forms', 11, self::FIELD], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_equipment' => ['Equipment', 7, self::ADMIN], 'allpest_technicians' => ['Technicians', 7, self::ADMIN], 'allpest_schedules' => ['Treatment Schedules', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
+        return ['allpest_work' => ['Treatment Workspace', 5, self::FIELD], 'allpest_rof' => ['Record of Fumigation', 4, self::FIELD], 'allpest_jobs' => ['Pest control jobs', 4, self::FIELD], 'allpest_board' => ['Request Board', 6, self::ADMIN], 'allpest_public' => ['Public forms', 11, self::FIELD], 'allpest_stock' => ['Stock', 7, self::ADMIN], 'allpest_equipment' => ['Equipment', 7, self::ADMIN], 'allpest_technicians' => ['Technicians', 7, self::ADMIN], 'allpest_schedules' => ['Treatment Schedules', 7, self::ADMIN], 'allpest_officers' => ['Supervising Officers', 7, self::ADMIN], 'allpest_invoices' => ['Invoices', 8, self::FIELD], 'allpest_certificates' => ['Certificates', 8, self::ADMIN], 'allpest_records' => ['Fumigation records', 8, self::ADMIN], 'allpest_gas' => ['Gas Usage Report', 9, self::ADMIN], 'allpest_reckoner' => ['Ready Reckoner', 10, self::FIELD], 'dashboard' => ['Dashboard', 3, self::ADMIN], 'reports' => ['Reports', 9, self::ADMIN], 'allpest_settings' => ['Settings', 90, self::ADMIN]];
     }
 
     /** PHP run when the staff request form is opened: bring in the containers of any new public requests first. */
