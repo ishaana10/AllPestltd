@@ -32,6 +32,9 @@ final class ApSchema
                 'loc_street' => 'VARCHAR(200) NULL', 'loc_suburb' => 'VARCHAR(100) NULL', 'loc_country' => 'VARCHAR(100) NULL', 'loc_postcode' => 'VARCHAR(20) NULL',
                 'probe_location' => 'VARCHAR(20) NULL', 'load_factor_max' => 'DECIMAL(5,1) NULL', 'load_factor_est' => 'DECIMAL(5,1) NULL', 'retention_pct' => 'DECIMAL(5,1) NULL', 'ct_product' => 'DECIMAL(8,2) NULL'],
             'officers' => ['email' => 'VARCHAR(200) NULL'],
+            // stock: methyl bromide lots and pest-control chemicals share one book; quantities are in the lot's unit (g or ml), and use on a job points back at the job
+            'stock_lots' => ['product_kind' => "VARCHAR(20) NOT NULL DEFAULT 'methyl_bromide'", 'product' => 'VARCHAR(150) NULL', 'unit' => "VARCHAR(4) NOT NULL DEFAULT 'g'", 'low_level' => 'DECIMAL(12,2) NULL'],
+            'stock_movements' => ['job_id' => 'CHAR(36) NULL'],
         ] as $table => $cols) {
             foreach ($cols as $col => $def) {
                 try { $db->exec("ALTER TABLE ap_{$table} ADD COLUMN {$col} {$def}"); } catch (Throwable $e) { /* already there */ }
