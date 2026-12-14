@@ -25,4 +25,12 @@ final class ApBoardReturnTest extends TestCase
         $this->assertFalse(str_contains($m, "NuApp.editRecord('ap_requests'"), 'no direct edit that strands the user in the browse list');
         $this->assertTrue(str_contains($m, "'Request board'"), 'the breadcrumb says Request board');
     }
+
+    public function testTheOldTechniciansFormAlwaysOpensTheTechniciansScreen(): void
+    {
+        $js = $this->src('assets/js/nubuilder-next.js');
+        $this->assertTrue(str_contains($js, "NuApp.SCREEN_FOR_FORM = {ap_technicians: 'allpest_technicians'}"));
+        $this->assertTrue(str_contains(substr($js, (int)strpos($js, 'async loadModule('), 300), 'SCREEN_FOR_FORM[module]'));
+        $this->assertTrue(str_contains(substr($js, (int)strpos($js, 'async browseForm('), 400), 'SCREEN_FOR_FORM[code]'));
+    }
 }
