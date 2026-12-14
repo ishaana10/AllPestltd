@@ -182,10 +182,12 @@ final class ApEquipment
     {
         $counts = ['ok' => 0, 'due_soon' => 0, 'overdue' => 0, 'expired' => 0, 'out' => 0, 'no_date' => 0];
         $items = ApDb::get()->fetchAll('SELECT e.*, (SELECT COUNT(*) FROM ap_equipment_records r WHERE r.equipment_id = e.id) AS records FROM ap_equipment e ORDER BY e.kind, e.name');
+        $docs = self::fileCounts();
         foreach ($items as &$i) {
             $st = self::statusOf($i, $now);
             $i = $i + ['state' => $st['state'], 'days' => $st['days'], 'reason' => $st['reason'], 'due_date' => $st['date']];
             $i['records'] = (int)$i['records'];
+            $i['docs'] = $docs[(string)$i['id']] ?? 0;
             $counts[$st['state']]++;
         }
         unset($i);
@@ -244,5 +246,39 @@ final class ApEquipment
         }
         foreach ($mark as $k => $v) { ApSettings::set($k, $v); }
         return count($new);
+    }
+
+    /** Keep a document (calibration certificate, manual) with an item. The file is uploaded and compressed by ApUploads first. */
+    public static function attachFile(string $equipmentId, string $fileId, string $label, string $userId): void
+    {
+        $db = ApDb::get();
+        if (!$db->fetchOne('SELECT id FROM ap_equipment WHERE id = ?', [$equipmentId])) { throw new InvalidArgumentException('Unknown equipment'); }
+        if (!$db->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$fileId])) { throw new InvalidArgumentException('The file was not uploaded correctly. Upload it again.'); }
+        $db->insert('ap_equipment_files', ['id' => ApId::uuid(), 'equipment_id' => $equipmentId, 'file_id' => $fileId, 'label' => mb_substr(trim($label), 0, 150) ?: null, 'created_by' => $userId, 'created_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    /** Every document of an item: files uploaded to it and the certificates saved with calibration records, newest first. @return array<int,array<string,mixed>> */
+    public static function documents(string $equipmentId): array
+    {
+        $db = ApDb::get();
+        $out = [];
+        foreach ($db->fetchAll('SELECT e.file_id, e.label, e.created_at, f.original_name AS file_name, f.mime, f.bytes FROM ap_equipment_files e LEFT JOIN ap_files f ON f.id = e.file_id WHERE e.equipment_id = ?', [$equipmentId]) as $r) {
+            $out[] = ['file_id' => $r['file_id'], 'label' => (string)($r['label'] ?: $r['file_name']), 'source' => 'upload', 'created_at' => $r['created_at'], 'file_name' => $r['file_name'], 'mime' => $r['mime'], 'bytes' => $r['bytes']];
+        }
+        foreach ($db->fetchAll("SELECT r.file_id, r.done_on, r.certificate_no, r.created_at, f.original_name AS file_name, f.mime, f.bytes FROM ap_equipment_records r LEFT JOIN ap_files f ON f.id = r.file_id WHERE r.equipment_id = ? AND r.file_id IS NOT NULL AND r.file_id <> ''", [$equipmentId]) as $r) {
+            $out[] = ['file_id' => $r['file_id'], 'label' => 'Calibration ' . $r['done_on'] . ($r['certificate_no'] ? ', certificate ' . $r['certificate_no'] : ''), 'source' => 'calibration', 'created_at' => $r['created_at'], 'file_name' => $r['file_name'], 'mime' => $r['mime'], 'bytes' => $r['bytes']];
+        }
+        usort($out, static fn ($a, $b) => strcmp((string)$b['created_at'], (string)$a['created_at']));
+        return $out;
+    }
+
+    /** @return array<string,int> number of documents per item id */
+    public static function fileCounts(): array
+    {
+        $out = [];
+        $db = ApDb::get();
+        foreach ($db->fetchAll('SELECT equipment_id AS i, COUNT(*) AS n FROM ap_equipment_files GROUP BY equipment_id') as $r) { $out[(string)$r['i']] = (int)$r['n']; }
+        foreach ($db->fetchAll("SELECT equipment_id AS i, COUNT(*) AS n FROM ap_equipment_records WHERE file_id IS NOT NULL AND file_id <> '' GROUP BY equipment_id") as $r) { $out[(string)$r['i']] = ($out[(string)$r['i']] ?? 0) + (int)$r['n']; }
+        return $out;
     }
 }

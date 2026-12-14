@@ -52,13 +52,42 @@ final class ApStock
     }
 
     /** Gas received into a lot; the optional note (delivery note, supplier invoice) is kept with the movement. */
-    public static function receive(string $lotId, float $grams, string $userId, string $note = ''): void
+    public static function receive(string $lotId, float $grams, string $userId, string $note = '', string $fileId = ''): void
     {
         self::requirePositive($grams);
         self::requireLot($lotId);
         $note = trim($note);
+        if ($fileId !== '') { self::requireFile($fileId); }
         self::record($lotId, 'receive', $grams, null, $note !== '' ? mb_substr($note, 0, 500) : null, false, $userId);
         self::guarded(static function () use ($lotId): void { self::settleAlertState($lotId); });
+        if ($fileId !== '') { self::attachFile($lotId, $fileId, $note !== '' ? 'Delivery ' . $note : 'Delivery', $userId); }
+    }
+
+    private static function requireFile(string $fileId): void
+    {
+        if (!ApDb::get()->fetchOne('SELECT id FROM ap_files WHERE id = ?', [$fileId])) { throw new InvalidArgumentException('The file was not uploaded correctly. Upload it again.'); }
+    }
+
+    /** Keep a purchase document (invoice, delivery note) with the lot. The file itself is uploaded and compressed by ApUploads first. */
+    public static function attachFile(string $lotId, string $fileId, string $label, string $userId): void
+    {
+        self::requireLot($lotId);
+        self::requireFile($fileId);
+        ApDb::get()->insert('ap_stock_files', ['id' => ApId::uuid(), 'lot_id' => $lotId, 'file_id' => $fileId, 'label' => mb_substr(trim($label), 0, 150) ?: null, 'created_by' => $userId, 'created_at' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    /** @return array<int,array<string,mixed>> documents of a lot, newest first */
+    public static function files(string $lotId): array
+    {
+        return ApDb::get()->fetchAll('SELECT s.id, s.file_id, s.label, s.created_at, f.original_name AS file_name, f.mime, f.bytes FROM ap_stock_files s LEFT JOIN ap_files f ON f.id = s.file_id WHERE s.lot_id = ? ORDER BY s.created_at DESC, s.id', [$lotId]);
+    }
+
+    /** @return array<string,int> number of documents per lot id */
+    public static function fileCounts(): array
+    {
+        $out = [];
+        foreach (ApDb::get()->fetchAll('SELECT lot_id, COUNT(*) AS n FROM ap_stock_files GROUP BY lot_id') as $r) { $out[(string)$r['lot_id']] = (int)$r['n']; }
+        return $out;
     }
 
     public static function consume(string $lotId, string $treatmentId, float $grams, string $userId): void
@@ -156,6 +185,7 @@ final class ApStock
                 MAX(m.created_at) AS last_movement_at
             FROM ap_stock_lots l LEFT JOIN ap_stock_movements m ON m.lot_id = l.id" . $kindSql . " GROUP BY l.id, l.lot_ref, l.description, l.mb_fraction, l.product_kind, l.product, l.unit, l.low_level ORDER BY l.lot_ref");
         $tot = ['lots' => count($lots), 'balance_g' => 0.0, 'attention' => 0, 'used_g' => 0.0];
+        $docs = self::fileCounts();
         foreach ($lots as &$l) {
             foreach (['received_g', 'consumed_g', 'adjusted_g', 'balance_g'] as $k) { $l[$k] = (float)$l[$k]; }
             $l['discrepancies'] = (int)$l['discrepancies'];
@@ -163,6 +193,7 @@ final class ApStock
             // gas lots without their own level use the install-wide one; a chemical without a level only warns when empty or overdrawn
             $level = $l['low_level'] !== null ? (float)$l['low_level'] : ($l['product_kind'] === 'methyl_bromide' ? $lowThresholdG : null);
             $l['low_level'] = $level;
+            $l['docs'] = $docs[(string)$l['id']] ?? 0;
             $l['status'] = $b < 0 ? 'negative' : ($b == 0.0 ? 'empty' : ($level !== null && $b < $level ? 'low' : 'ok'));
             $tot['balance_g'] += $b;
             if ($l['status'] !== 'ok') { $tot['attention']++; }

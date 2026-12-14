@@ -91,7 +91,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.equipment')) 
     if (!rows.length) { box.innerHTML = '<p class="ap-muted">Nothing matches.</p>'; return; }
     box.innerHTML = '<table class="ap-table"><tr><th>Equipment</th><th>Status</th><th>Calibration due</th><th>Expiry</th><th>Records</th><th></th></tr>' + rows.map(function (i) {
       return '<tr><td><strong>' + esc(i.name) + '</strong><span class="eq-sub">' + esc(i.kind) + (i.serial_no ? ' · serial ' + esc(i.serial_no) : '') + (i.make_model ? ' · ' + esc(i.make_model) : '') + (i.location ? ' · ' + esc(i.location) : '') + '</span></td><td>' + pill(i) + '</td><td>' + dd(i.next_audit_due) + (i.last_calibrated_on ? '<span class="eq-sub">last done ' + esc(i.last_calibrated_on) + '</span>' : '') + '</td><td>' + dd(i.expiry_date) + '</td><td>' + i.records + '</td>' +
-        '<td class="eq-acts"><button type="button" class="ap-btn" data-act="calibrate" data-id="' + esc(i.id) + '">Calibrate</button><button type="button" class="ap-btn alt" data-act="records" data-id="' + esc(i.id) + '">Records</button><button type="button" class="ap-btn alt" data-act="edit" data-id="' + esc(i.id) + '">Edit</button><button type="button" class="ap-btn alt" data-act="service" data-id="' + esc(i.id) + '">Service</button></td></tr>';
+        '<td class="eq-acts"><button type="button" class="ap-btn" data-act="calibrate" data-id="' + esc(i.id) + '">Calibrate</button><button type="button" class="ap-btn alt" data-act="records" data-id="' + esc(i.id) + '">Records</button><button type="button" class="ap-btn alt" data-act="docs" data-id="' + esc(i.id) + '">Documents' + (i.docs ? ' (' + i.docs + ')' : '') + '</button><button type="button" class="ap-btn alt" data-act="edit" data-id="' + esc(i.id) + '">Edit</button><button type="button" class="ap-btn alt" data-act="service" data-id="' + esc(i.id) + '">Service</button></td></tr>';
     }).join('') + '</table>';
     if (window.ApCards) { window.ApCards.scan(); }
   }
@@ -123,6 +123,27 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.equipment')) 
     var fd = new FormData(); fd.append('file', file); fd.append('purpose', 'equipment');
     return fetch('api/allpest/upload.php', {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.file_id) { throw new Error(j.error || 'The certificate could not be uploaded.'); } return j.file_id; }); });
   }
+  function fileUrl(id, dl) { return 'api/allpest/file.php?id=' + encodeURIComponent(id) + (dl ? '&dl=1' : ''); }
+  function docs(i) {
+    fetch(api + '?documents=1&equipment_id=' + encodeURIComponent(i.id), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
+      var list = rows.length ? '<table class="ap-table ap-nocards"><tr><th>Document</th><th>Added</th><th></th></tr>' + rows.map(function (r, n) {
+        return '<tr><td>' + esc(r.label || r.file_name) + '<span class="eq-sub">' + esc(r.file_name || '') + '</span></td><td>' + esc(String(r.created_at || '').slice(0, 10)) + '</td><td class="eq-acts"><button type="button" class="ap-btn alt" data-view="' + n + '">View</button> <a class="ap-btn alt" href="' + fileUrl(r.file_id, true) + '" download>Download</a></td></tr>';
+      }).join('') + '</table>' : '<p class="ap-muted">No documents yet. Upload the calibration certificate below.</p>';
+      modal({title: 'Documents: ' + i.name, saveLabel: 'Upload',
+        body: '<div class="eq-form"><div style="overflow-x:auto">' + list + '</div><hr><label class="ap-field"><span>Calibration certificate or other document (PDF or photo, compressed when saved)</span><input id="m_file" type="file" accept="application/pdf,image/*"></label><label class="ap-field"><span>Label (optional)</span><input id="m_lbl" maxlength="150" placeholder="e.g. Calibration certificate Dec 2026"></label><p class="ap-muted">To record a calibration with its date and result, use Calibrate instead.</p></div>',
+        onSave: function (m) {
+          var f = m.el.querySelector('#m_file').files[0]; if (!f) { return Promise.reject(new Error('Choose a file first.')); }
+          return upload(f).then(function (fid) { return post({action: 'attach', equipment_id: i.id, file_id: fid, label: m.el.querySelector('#m_lbl').value}); }).then(function () { say('Document saved.'); load(); });
+        }}).then(function (m) {
+        if (!m) { return; }
+        m.el.addEventListener('click', function (ev) {
+          var b = ev.target.closest('[data-view]'); if (!b) { return; }
+          var items = rows.map(function (r) { return {id: r.file_id, base: 'api/allpest/file.php', title: r.label || r.file_name}; });
+          if (window.NuViewer) { NuViewer.openList(items, +b.dataset.view); } else { window.open(fileUrl(rows[+b.dataset.view].file_id), '_blank', 'noopener'); }
+        });
+      });
+    }).catch(function () { say('Could not load the documents.', true); });
+  }
   function calibrate(i) {
     modal({title: 'Record a calibration: ' + i.name, saveLabel: 'Save calibration',
       body: '<div class="eq-form"><div class="ap-grid"><label class="ap-field"><span>Date calibrated</span><input id="m_done" type="date" value="' + today() + '" max="' + today() + '"></label><label class="ap-field"><span>Result</span><select id="m_res"><option value="pass">Pass</option><option value="adjusted">Adjusted, now passes</option><option value="fail">Fail (take out of service)</option></select></label><label class="ap-field"><span>Next due (optional)</span><input id="m_next" type="date"></label></div>' +
@@ -140,7 +161,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.equipment')) 
     fetch(api + '?records=1&equipment_id=' + encodeURIComponent(i.id), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
       var RES = {pass: 'Pass', adjusted: 'Adjusted', fail: 'Fail'};
       var body = rows.length ? '<div style="overflow-x:auto"><table class="ap-table ap-nocards"><tr><th>Date</th><th>Result</th><th>Next due</th><th>Provider</th><th>Certificate</th><th>Note</th></tr>' + rows.map(function (r) {
-        return '<tr><td>' + esc(r.done_on) + '</td><td>' + esc(RES[r.result] || r.result) + '</td><td>' + esc(r.next_due || '') + '</td><td>' + esc(r.provider || '') + '</td><td>' + (r.file_id ? '<a href="api/allpest/file.php?id=' + encodeURIComponent(r.file_id) + '" target="_blank" rel="noopener">' + esc(r.certificate_no || r.file_name || 'View') + '</a>' : esc(r.certificate_no || '')) + '</td><td>' + esc(r.note || '') + '</td></tr>';
+        return '<tr><td>' + esc(r.done_on) + '</td><td>' + esc(RES[r.result] || r.result) + '</td><td>' + esc(r.next_due || '') + '</td><td>' + esc(r.provider || '') + '</td><td>' + (r.file_id ? esc(r.certificate_no || r.file_name || 'Certificate') + ' <a href="' + fileUrl(r.file_id, true) + '" download>Download</a>' : esc(r.certificate_no || '')) + '</td><td>' + esc(r.note || '') + '</td></tr>';
       }).join('') + '</table></div>' : '<p class="ap-muted">No calibration has been recorded yet.</p>';
       modal({title: 'Calibration records: ' + i.name, body: body, readOnly: true});
     }).catch(function () { say('Could not load the records.', true); });
@@ -153,7 +174,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.equipment')) 
   box.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-act]'); if (!b) { return; }
     var i = item(b.dataset.id); if (!i) { return; }
-    ({calibrate: calibrate, records: records, edit: addOrEdit, service: service})[b.dataset.act](i);
+    ({calibrate: calibrate, records: records, docs: docs, edit: addOrEdit, service: service})[b.dataset.act](i);
   });
   chips.addEventListener('click', function (ev) { var b = ev.target.closest('[data-f]'); if (b) { filt = b.dataset.f; draw(); } });
   document.getElementById('q').addEventListener('input', function (ev) { term = ev.target.value; draw(); });
