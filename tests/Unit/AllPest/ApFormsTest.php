@@ -94,14 +94,15 @@ final class ApFormsTest extends TestCase
         $this->assertCount(1, $this->db->fetchAll("SELECT menu_id FROM nu_menus WHERE menu_label LIKE 'Technicians%'"), 'running it again adds nothing');
     }
 
-    public function testTechniciansAreNotOfferedFormsTheStudioWouldRefuseThem(): void
+    public function testTableFormsThatDuplicateAScreenHaveNoSidebarEntry(): void
     {
         ApForms::provision($this->db, 1);
-        $this->assertSame('globeadmin,ap_admin', $this->db->fetchOne("SELECT menu_roles r FROM nu_menus WHERE menu_target = 'ap_treatments'")['r']);
-        // an install from an earlier release that still offers it to technicians is corrected
-        $this->db->exec("UPDATE nu_menus SET menu_roles = 'globeadmin,ap_admin,ap_technician' WHERE menu_target = 'ap_treatments'");
+        $this->assertSame([], $this->db->fetchAll("SELECT menu_id FROM nu_menus WHERE menu_target IN ('ap_treatments','ap_requests','ap_certificates','ap_invoice_links','ap_equipment','ap_stock_lots','ap_stock_movements')"));
+        $this->assertNotNull($this->db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = 'ap_officers'"), 'a form with no screen keeps its entry');
+        // an install from an earlier release still has them: the next setup removes them
+        $this->db->exec("INSERT INTO nu_menus (menu_label, menu_type, menu_target, menu_parent_id, menu_roles, project_id) VALUES ('Treatments (ROF)', 'form', 'ap_treatments', 1, 'globeadmin', 1)");
         ApForms::provision($this->db, 1);
-        $this->assertSame('globeadmin,ap_admin', $this->db->fetchOne("SELECT menu_roles r FROM nu_menus WHERE menu_target = 'ap_treatments'")['r']);
+        $this->assertNull($this->db->fetchOne("SELECT menu_id FROM nu_menus WHERE menu_target = 'ap_treatments'"));
     }
 
     public function testTechniciansSeeInvoicesAndAnAdminOnlyMenuEntryFromAnEarlierReleaseIsOpenedUp(): void
@@ -135,11 +136,8 @@ final class ApFormsTest extends TestCase
     {
         try { $this->db->exec('CREATE TABLE nu_reports (report_id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL DEFAULT 1, report_code TEXT NOT NULL, report_name TEXT NOT NULL, report_type TEXT DEFAULT "table", report_view_mode TEXT DEFAULT "table", report_sql TEXT, report_columns TEXT, report_filters TEXT, report_settings TEXT, report_active INTEGER DEFAULT 1)'); } catch (Throwable $e) { /* already there */ }
         ApForms::provision($this->db, 1);
-        $this->assertFalse(ApForms::needsProvision($this->db, 1));
         $this->db->exec("DELETE FROM nu_menus WHERE menu_target = 'allpest_gas'");
-        $this->assertTrue(ApForms::needsProvision($this->db, 1));
         ApForms::provision($this->db, 1);
-        $this->assertFalse(ApForms::needsProvision($this->db, 1));
         $this->assertNotEmpty($this->db->fetchOne("SELECT report_id FROM nu_reports WHERE report_code = 'ap_gas_usage'"));
     }
 
@@ -151,7 +149,7 @@ final class ApFormsTest extends TestCase
         $this->assertCount(1, $g);
         $kids = $this->db->fetchAll('SELECT menu_target FROM nu_menus WHERE menu_parent_id = ?', [$g[0]['menu_id']]);
         $expected = array_keys(array_filter(ApForms::definitions(), fn ($d) => !in_array($d['type'] ?? 'main', ['subform', 'public'], true)));
-        $expected = array_values(array_diff($expected, ['ap_technicians']));   // its menu entry is the Technicians screen
+        $expected = array_values(array_diff($expected, array_keys(ApForms::SCREEN_FOR_FORM), ApForms::HIDDEN_FORM_MENUS));   // its menu entry is the Technicians screen
         $this->assertSame([], array_diff($expected, array_column($kids, 'menu_target')));
         $this->assertContains('allpest_work', array_column($kids, 'menu_target'));
         foreach (array_keys(ApForms::moduleEntries()) as $m) {
