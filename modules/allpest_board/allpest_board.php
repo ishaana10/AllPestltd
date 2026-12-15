@@ -121,6 +121,13 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
   }
   function render(r, o) {
     var h = '<div class="rq-h"><h2>' + esc(r.reference) + ' · ' + esc(r.customer_name) + '</h2><span><span class="ap-badge bs-' + esc(r.status) + '">' + esc(String(r.status).replace('_', ' ')) + '</span> <button type="button" class="rq-x" id="ap-x" aria-label="Close">&times;</button></span></div><div class="rq-b">';
+    function steps(r) {
+      if (r.status === 'cancelled') { return '<div class="ap-steps-off">This request was cancelled.</div>'; }
+      var names = ['Received', 'Confirmed', 'Scheduled', 'In progress', 'Completed', 'Invoiced'], at = {'new': 1, confirmed: 2, scheduled: 3, in_progress: 4}, n = at[r.status];
+      if (r.status === 'completed') { n = r.invoice_status === 'posted' ? 7 : 6; }
+      return '<ol class="ap-steps" aria-label="Request progress">' + names.map(function (t, i) { var k = i + 1, st = n > k ? 'done' : (n === k ? 'now' : 'todo'); return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span><span class="lbl">' + t + '</span></li>'; }).join('') + '</ol>';
+    }
+    h += steps(r);
     function dd(l, v) { return v ? '<div><dt>' + l + '</dt><dd>' + esc(v) + '</dd></div>' : ''; }
     h += '<dl class="rq-grid">' + dd('Client', r.customer_name) + dd('Email', r.customer_email && !/@invalid\.example$/.test(r.customer_email) ? r.customer_email : '') + dd('Phone', r.customer_phone) + dd('TIN', r.customer_tin) + dd('Billing address', r.customer_address) +
       dd('Site address', r.site_address) + dd('Town', r.site_town) + dd('Preferred date', r.requested_date) + dd('Received', r.created_at ? String(r.created_at).slice(0, 16) + ' UTC' : '') + '</dl>';
