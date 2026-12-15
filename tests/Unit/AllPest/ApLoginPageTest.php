@@ -24,8 +24,9 @@ final class ApLoginPageTest extends TestCase
         $css = $this->src('assets/css/allpest-login.css');
         $this->assertTrue(str_contains($css, '.nu-login'));
         $this->assertTrue(str_contains($css, '.nu-login-foot'));
-                $this->assertTrue(substr_count($this->src('views/login.php'), 'nu-orb nu-orb-') === 3, 'three gradient glows');
-        $this->assertTrue(str_contains($css, 'mix-blend-mode: screen'), 'glows blend into the base');
+        $this->assertTrue(str_contains($css, 'allpest-login-bg.jpg'), 'uses the All Pest photo');
+        $this->assertTrue(is_file(dirname(__DIR__, 3) . '/assets/img/allpest-login-bg.jpg'), 'the photo is in the repo');
+        $this->assertTrue(filesize(dirname(__DIR__, 3) . '/assets/img/allpest-login-bg.jpg') < 600000, 'the photo is web-sized');
         $this->assertTrue(str_contains($css, 'prefers-reduced-motion: reduce'), 'motion respects the setting');
         $this->assertTrue(str_contains($this->src('index.php'), 'assets/css/allpest-login.css'));
     }
