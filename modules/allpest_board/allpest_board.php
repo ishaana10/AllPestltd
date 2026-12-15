@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 /**
- * Request status board, loaded inline in the StudioX shell (sidebar: All Pest > Request Board). One column per status.
+ * Request status board, loaded inline in the StudioX shell (sidebar: All Pest > Request Board). The Active tab is a board of the open requests, one column per status;
+ * Completed, Cancelled and All requests are paged, searchable lists read from the server, so the board stays fast however long the history grows.
  * Fumigation requests only: spraying, misting and fogging requests are reviewed under Pest control jobs.
  * Clicking a card opens a panel with the request's containers and the next step: Confirm (new), then Create treatment
  * (confirmed or scheduled), which goes through the engine so the steps and the audit trail stay in order.
@@ -18,10 +19,6 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.requests')) {
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
 }
-$cols = ['new' => 'New', 'confirmed' => 'Confirmed', 'scheduled' => 'Scheduled', 'in_progress' => 'In progress', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
-$rows = $db->fetchAll('SELECT id, reference, customer_name, status, requested_date, site_town, created_at, photos_pdf_file_id, (SELECT COUNT(*) FROM ap_consignments c WHERE c.request_id = ap_requests.id) AS n_cont FROM ap_requests WHERE job_type = \'fumigation\' ORDER BY created_at DESC LIMIT 500');
-$by = array_fill_keys(array_keys($cols), []);
-foreach ($rows as $r) { $by[isset($by[$r['status']]) ? $r['status'] : 'new'][] = $r; }
 $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
@@ -53,37 +50,45 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 .ap-scope .rq-sec{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:16px 0 6px}
 .ap-scope table.rq-t{width:100%;border-collapse:collapse}.ap-scope table.rq-t th{text-align:left;font-size:12px;color:#64748b;padding:4px 8px;border-bottom:1px solid #e2e8f0}.ap-scope table.rq-t td{padding:6px 8px;border-bottom:1px solid #f1f5f9}
 @media(max-width:720px){.ap-scope .bd-board{grid-template-columns:1fr;overflow:visible}.ap-scope .bd-col{min-width:0}.ap-scope .bd-search{width:100%;font-size:16px}.ap-scope dialog#reqpanel{width:100vw;max-width:100vw;max-height:100vh;border-radius:0}.ap-scope .rq-f .ap-btn{flex:1;text-align:center}}
+.ap-scope .bd-tabs{display:flex;gap:4px;border-bottom:2px solid #e2e8f0;margin:0 0 14px;overflow-x:auto}
+.ap-scope .bd-tab{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;font-weight:700;font-size:14px;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;box-sizing:border-box}
+.ap-scope .bd-tab:hover{color:#0f172a}.ap-scope .bd-tab:focus-visible{outline:2px solid #1f6f43;border-radius:6px}
+.ap-scope .bd-tab[aria-selected="true"]{color:#1f6f43;border-bottom-color:#1f6f43}
+.ap-scope .bd-tab .bd-pill{font-size:12px}
+.ap-scope .bd-tab[aria-selected="true"] .bd-pill{background:#dcfce7;border-color:#bbf7d0;color:#166534}
+.ap-scope .bd-board{grid-template-columns:repeat(4,minmax(220px,1fr))}
+.ap-scope .bd-more{all:unset;cursor:pointer;display:block;text-align:center;box-sizing:border-box;width:100%;padding:8px;border-radius:8px;background:#fff;border:1px dashed #94a3b8;font-size:13px;font-weight:700;color:#475569}
+.ap-scope .bd-more:hover{background:#f8fafc}.ap-scope .bd-more:focus-visible{outline:2px solid #1f6f43}
+.ap-scope .bd-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:0 0 12px}
+.ap-scope .bd-tools label{display:grid;gap:2px;font-size:12px;color:#64748b}.ap-scope .bd-tools input{padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:#fff}
+.ap-scope .bd-tools .bd-clear{all:unset;cursor:pointer;padding:8px 12px;font-size:13px;font-weight:700;color:#1f6f43}
+.ap-scope table.bd-t{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden}
+.ap-scope table.bd-t th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#64748b;padding:10px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0}
+.ap-scope table.bd-t td{padding:10px 12px;border-bottom:1px solid #f1f5f9;font-size:14px}
+.ap-scope table.bd-t tr.bd-row{cursor:pointer}.ap-scope table.bd-t tr.bd-row:hover td{background:#f8fbf9}.ap-scope table.bd-t tr.bd-row:focus-visible{outline:2px solid #1f6f43}
+.ap-scope .bd-pager{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:12px 0 0;font-size:14px;color:#475569}
+.ap-scope .bd-pager .btns{display:flex;gap:6px;flex-wrap:wrap}
+.ap-scope .bd-pager button{padding:7px 13px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font:inherit;font-weight:600;cursor:pointer;min-width:40px}
+.ap-scope .bd-pager button[disabled]{opacity:.45;cursor:default}.ap-scope .bd-pager button[aria-current="page"]{background:#1f6f43;border-color:#1f6f43;color:#fff}
+.ap-scope .ap-badge.bs-new{background:#dbeafe;color:#1e40af}.ap-scope .ap-badge.bs-confirmed{background:#e0e7ff;color:#3730a3}.ap-scope .ap-badge.bs-scheduled{background:#fef3c7;color:#92400e}
+.ap-scope .bd-skel{height:120px;border-radius:12px;background:linear-gradient(90deg,#eef2f6 25%,#f8fafc 50%,#eef2f6 75%);background-size:200% 100%;animation:bd-sk 1.3s infinite}@keyframes bd-sk{to{background-position:-200% 0}}
+@media(max-width:1000px){.ap-scope .bd-board{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}}
+@media(max-width:720px){.ap-scope table.bd-t thead{display:none}.ap-scope table.bd-t,.ap-scope table.bd-t tbody,.ap-scope table.bd-t tr,.ap-scope table.bd-t td{display:block;width:100%;box-sizing:border-box}
+  .ap-scope table.bd-t tr.bd-row{padding:10px 12px;border-bottom:1px solid #e2e8f0}.ap-scope table.bd-t td{border:0;padding:2px 0}.ap-scope .bd-tools label,.ap-scope .bd-tools input{width:100%;box-sizing:border-box}.ap-scope .bd-tools input{font-size:16px;min-height:44px}
+  .ap-scope .bd-tab{min-height:44px}.ap-scope .bd-pager button{min-height:44px}.ap-scope .bd-board{grid-template-columns:1fr}}
 </style>
-<?php
-$colour = ['new' => '#3b82f6', 'confirmed' => '#6366f1', 'scheduled' => '#f59e0b', 'in_progress' => '#f97316', 'completed' => '#22c55e', 'cancelled' => '#9ca3af'];
-$open = count($rows) - count($by['completed']) - count($by['cancelled']);
-?>
 <div class="ap-scope">
-  <div class="bd-head"><div class="grow"><h1>Request board</h1><p class="sub">Fumigation requests from first contact to completion. Select a card to review it and take the next step.</p></div>
-    <input id="bd-q" class="bd-search" type="search" placeholder="Search reference, client, town" aria-label="Search requests"></div>
-  <div class="bd-stats">
-    <div class="bd-stat<?php echo count($by['new']) ? ' warn' : ''; ?>"><b><?php echo count($by['new']); ?></b><span>New, awaiting review</span></div>
-    <div class="bd-stat"><b><?php echo count($by['confirmed']) + count($by['scheduled']); ?></b><span>Confirmed or scheduled</span></div>
-    <div class="bd-stat"><b><?php echo count($by['in_progress']); ?></b><span>In progress</span></div>
-    <div class="bd-stat"><b><?php echo $open; ?></b><span>Open requests</span></div>
-    <div class="bd-stat"><b><?php echo count($by['completed']); ?></b><span>Completed</span></div>
+  <div class="bd-head"><div class="grow"><h1>Request board</h1><p class="sub">Fumigation requests from first contact to completion. Select a card or a row to review it and take the next step.</p></div>
+    <input id="bd-q" class="bd-search" type="search" placeholder="Search client, reference, town, email, container" aria-label="Search all requests"></div>
+  <div class="bd-stats" id="bd-stats"></div>
+  <div class="bd-tabs" role="tablist" aria-label="Request lists" id="bd-tabs">
+    <button class="bd-tab" role="tab" data-tab="board" aria-selected="true">Active board <span class="bd-pill" id="n-open">…</span></button>
+    <button class="bd-tab" role="tab" data-tab="completed" aria-selected="false">Completed <span class="bd-pill" id="n-completed">…</span></button>
+    <button class="bd-tab" role="tab" data-tab="cancelled" aria-selected="false">Cancelled <span class="bd-pill" id="n-cancelled">…</span></button>
+    <button class="bd-tab" role="tab" data-tab="all" aria-selected="false">All requests <span class="bd-pill" id="n-all">…</span></button>
   </div>
-  <div class="bd-board">
-  <?php foreach ($cols as $code => $label): ?>
-    <div class="bd-col" style="--c:<?php echo $colour[$code]; ?>" data-col="<?php echo $e($code); ?>"><h2><?php echo $e($label); ?> <span class="bd-pill"><?php echo count($by[$code]); ?></span></h2>
-      <?php foreach ($by[$code] as $r): ?>
-        <a href="#" class="bd-card ap-open" data-id="<?php echo $e($r['id']); ?>" data-s="<?php echo $e(strtolower($r['reference'] . ' ' . $r['customer_name'] . ' ' . $r['site_town'])); ?>">
-          <div class="ref"><?php echo $e($r['reference']); ?></div><div class="cust"><?php echo $e($r['customer_name']); ?></div>
-          <div class="bd-meta"><?php if ((int)$r['n_cont']): ?><span class="bd-chip"><?php echo (int)$r['n_cont']; ?> container<?php echo (int)$r['n_cont'] === 1 ? '' : 's'; ?></span><?php endif; ?>
-            <?php if ($r['requested_date']): ?><span class="bd-chip"><?php echo $e($r['requested_date']); ?></span><?php endif; ?>
-            <?php if ($r['site_town']): ?><span class="bd-chip"><?php echo $e($r['site_town']); ?></span><?php endif; ?>
-            <?php if ($r['photos_pdf_file_id']): ?><span class="bd-chip">Photos attached</span><?php endif; ?></div>
-        </a>
-      <?php endforeach; ?>
-      <?php if (!$by[$code]): ?><div class="bd-empty">Nothing here</div><?php endif; ?>
-    </div>
-  <?php endforeach; ?>
-  </div>
+  <p class="ap-muted" id="bd-msg" role="status" aria-live="polite" style="min-height:20px;margin:0 0 8px"></p>
+  <div id="bd-view" role="tabpanel"><div class="bd-skel"></div></div>
   <dialog id="reqpanel"></dialog>
 </div>
 <script>
@@ -153,10 +158,89 @@ $open = count($rows) - count($by['completed']) - count($by['cancelled']);
     document.getElementById('ap-close').onclick = function (ev) { ev.preventDefault(); panel.close(); };
     document.getElementById('ap-x').onclick = function () { panel.close(); };
   }
-  document.querySelectorAll('.ap-open').forEach(function (a) { a.addEventListener('click', function (ev) { ev.preventDefault(); open(a.dataset.id); }); });
-  document.getElementById('bd-q').addEventListener('input', function () {
-    var q = this.value.trim().toLowerCase();
-    document.querySelectorAll('.bd-card').forEach(function (c) { c.style.display = !q || c.getAttribute('data-s').indexOf(q) >= 0 ? '' : 'none'; });
+  // ---- lists -----------------------------------------------------------------------------------------------------------------------------
+  var VIEW = document.getElementById('bd-view'), MSG = document.getElementById('bd-msg'), Q = document.getElementById('bd-q'), TABS = document.getElementById('bd-tabs');
+  var LABEL = {'new': 'New', confirmed: 'Confirmed', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled'};
+  var COLOUR = {'new': '#3b82f6', confirmed: '#6366f1', scheduled: '#f59e0b', in_progress: '#f97316'};
+  var CAP = 12, state = {tab: 'board', page: 1, from: '', to: '', shown: {}, auto: false}, timer = null, seq = 0;
+  function say(t, bad) { MSG.textContent = t || ''; MSG.style.color = bad ? '#b91c1c' : ''; }
+  function setCounts(c) {
+    document.getElementById('n-open').textContent = c.open; document.getElementById('n-completed').textContent = c.completed; document.getElementById('n-cancelled').textContent = c.cancelled; document.getElementById('n-all').textContent = c.all;
+    document.getElementById('bd-stats').innerHTML =
+      '<div class="bd-stat' + (c['new'] ? ' warn' : '') + '"><b>' + c['new'] + '</b><span>New, awaiting review</span></div><div class="bd-stat"><b>' + (c.confirmed + c.scheduled) + '</b><span>Confirmed or scheduled</span></div>' +
+      '<div class="bd-stat"><b>' + c.in_progress + '</b><span>In progress</span></div><div class="bd-stat"><b>' + c.open + '</b><span>Open requests</span></div><div class="bd-stat"><b>' + c.completed + '</b><span>Completed</span></div>';
+  }
+  function chips(r) {
+    return (r.n_cont ? '<span class="bd-chip">' + r.n_cont + ' container' + (r.n_cont === 1 ? '' : 's') + '</span>' : '') + (r.requested_date ? '<span class="bd-chip">' + esc(r.requested_date) + '</span>' : '') + (r.site_town ? '<span class="bd-chip">' + esc(r.site_town) + '</span>' : '') + (r.photos_pdf_file_id ? '<span class="bd-chip">Photos attached</span>' : '');
+  }
+  function drawBoard(b) {
+    setCounts(b.counts);
+    var h = '<div class="bd-board">';
+    ['new', 'confirmed', 'scheduled', 'in_progress'].forEach(function (s) {
+      var rows = b.columns[s] || [], n = state.shown[s] || CAP;
+      h += '<div class="bd-col" style="--c:' + COLOUR[s] + '"><h2>' + LABEL[s] + ' <span class="bd-pill">' + rows.length + '</span></h2>';
+      rows.slice(0, n).forEach(function (r) { h += '<a href="#" class="bd-card ap-open" data-id="' + esc(r.id) + '"><div class="ref">' + esc(r.reference) + '</div><div class="cust">' + esc(r.customer_name) + '</div><div class="bd-meta">' + chips(r) + '</div></a>'; });
+      if (rows.length > n) { h += '<button type="button" class="bd-more" data-col="' + s + '">Show ' + Math.min(CAP, rows.length - n) + ' more (' + (rows.length - n) + ' hidden)</button>'; }
+      if (!rows.length) { h += '<div class="bd-empty">Nothing here</div>'; }
+      h += '</div>';
+    });
+    VIEW.innerHTML = h + '</div>';
+    bindOpen();
+    [].forEach.call(VIEW.querySelectorAll('.bd-more'), function (b) { b.onclick = function () { var s = b.getAttribute('data-col'); state.shown[s] = (state.shown[s] || CAP) + CAP; drawBoard(b0); }; });
+  }
+  var b0 = null;
+  function bindOpen() { [].forEach.call(VIEW.querySelectorAll('.ap-open'), function (a) { a.onclick = function (ev) { ev.preventDefault(); open(a.getAttribute('data-id')); }; }); }
+  function pages(cur, total) {
+    var out = [], add = function (n) { if (out.indexOf(n) < 0 && n >= 1 && n <= total) { out.push(n); } };
+    add(1); add(cur - 1); add(cur); add(cur + 1); add(total); out.sort(function (a, b) { return a - b; });
+    var h = '', prev = 0; out.forEach(function (n) { if (n - prev > 1) { h += '<span aria-hidden="true">…</span>'; } h += '<button type="button" data-p="' + n + '"' + (n === cur ? ' aria-current="page"' : '') + '>' + n + '</button>'; prev = n; });
+    return h;
+  }
+  function drawList(d) {
+    var st = state.tab, filtered = Q.value.trim() !== '' || state.from !== '' || state.to !== '';
+    var h = '<div class="bd-tools"><label>From<input type="date" id="bd-from" value="' + esc(state.from) + '"></label><label>To<input type="date" id="bd-to" value="' + esc(state.to) + '"></label>' + (filtered ? '<button type="button" class="bd-clear" id="bd-clear">Clear search and dates</button>' : '') + '</div>';
+    if (!d.rows.length) {
+      h += '<div class="bd-empty" style="padding:28px 0">' + (filtered ? 'No requests match. Try fewer words or a wider date range.' : 'No ' + (st === 'all' ? '' : LABEL[st].toLowerCase() + ' ') + 'requests yet.') + '</div>';
+    } else {
+      h += '<table class="bd-t"><thead><tr><th>Reference</th><th>Client</th><th>Status</th><th>Received</th><th>Town</th><th>Containers</th></tr></thead><tbody>' + d.rows.map(function (r) {
+        return '<tr class="bd-row ap-open" tabindex="0" data-id="' + esc(r.id) + '"><td><strong>' + esc(r.reference) + '</strong></td><td>' + esc(r.customer_name) + '</td><td><span class="ap-badge bs-' + esc(r.status) + '">' + esc(LABEL[r.status] || r.status) + '</span></td><td>' + esc(String(r.created_at || '').slice(0, 10)) + '</td><td>' + esc(r.site_town) + '</td><td>' + (r.n_cont || '') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+      var from = (d.page - 1) * d.per + 1, to = from + d.rows.length - 1;
+      h += '<div class="bd-pager"><span>Showing ' + from + '–' + to + ' of ' + d.total + '</span><span class="btns"><button type="button" data-p="' + (d.page - 1) + '"' + (d.page <= 1 ? ' disabled' : '') + '>Previous</button>' + pages(d.page, d.pages) + '<button type="button" data-p="' + (d.page + 1) + '"' + (d.page >= d.pages ? ' disabled' : '') + '>Next</button></span></div>';
+    }
+    VIEW.innerHTML = h; bindOpen();
+    [].forEach.call(VIEW.querySelectorAll('tr.bd-row'), function (tr) { tr.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(tr.getAttribute('data-id')); } }); });
+    [].forEach.call(VIEW.querySelectorAll('[data-p]'), function (b) { b.onclick = function () { state.page = +b.getAttribute('data-p'); load(); window.scrollTo && VIEW.scrollIntoView && VIEW.scrollIntoView({block: 'start'}); }; });
+    var f = document.getElementById('bd-from'), t = document.getElementById('bd-to'), c = document.getElementById('bd-clear');
+    f.onchange = function () { state.from = f.value; state.page = 1; load(); }; t.onchange = function () { state.to = t.value; state.page = 1; load(); };
+    if (c) { c.onclick = function () { Q.value = ''; state.from = state.to = ''; state.page = 1; if (state.auto) { state.tab = 'board'; state.auto = false; markTab(); } load(); }; }
+  }
+  function markTab() { [].forEach.call(TABS.querySelectorAll('.bd-tab'), function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === state.tab ? 'true' : 'false'); }); }
+  function load() {
+    var my = ++seq; say('');
+    var req = state.tab === 'board'
+      ? get(API + '?board=1').then(function (b) { if (my === seq) { b0 = b; drawBoard(b); } })
+      : get(API + '?list=1&status=' + encodeURIComponent(state.tab) + '&q=' + encodeURIComponent(Q.value.trim()) + '&page=' + state.page + '&per=25&from=' + encodeURIComponent(state.from) + '&to=' + encodeURIComponent(state.to)).then(function (d) { if (my === seq) { state.page = d.page; drawList(d); } });
+    // the tab counts always come from the same server, so they stay right whichever tab is open
+    if (state.tab !== 'board') { get(API + '?board=1').then(function (b) { if (my === seq) { setCounts(b.counts); } }).catch(function () {}); }
+    return req.catch(function (e) { if (my === seq) { say(e.message, true); VIEW.innerHTML = ''; } });
+  }
+  TABS.addEventListener('click', function (ev) { var b = ev.target.closest('.bd-tab'); if (!b) { return; } state.tab = b.getAttribute('data-tab'); state.page = 1; state.auto = false; markTab(); load(); });
+  TABS.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') { return; }
+    var all = [].slice.call(TABS.querySelectorAll('.bd-tab')), i = all.indexOf(document.activeElement); if (i < 0) { return; }
+    var n = all[(i + (ev.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]; n.focus(); n.click();
   });
+  // searching always looks through every request, so a typed search moves to "All requests" and clearing it returns to where the person was
+  Q.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var has = Q.value.trim() !== '';
+      if (has && state.tab === 'board') { state.tab = 'all'; state.auto = true; markTab(); }
+      else if (!has && state.auto) { state.tab = 'board'; state.auto = false; markTab(); }
+      state.page = 1; load();
+    }, 300);
+  });
+  load();
 })();
 </script>

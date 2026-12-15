@@ -137,7 +137,9 @@ final class ApScreensTest extends TestCase
     public function testBoardShowsFumigationRequestsOnly(): void
     {
         $b = (string)file_get_contents($this->root . '/modules/allpest_board/allpest_board.php');
-        $this->assertStringContainsString("job_type = \\'fumigation\\'", $b);
+        $l = (string)file_get_contents($this->root . '/core/allpest/ApRequestList.php');
+        $this->assertStringContainsString("r.job_type = 'fumigation'", $l, 'the lists the board reads are fumigation only');
+        $this->assertStringContainsString('?board=1', $b, 'and the board reads them from the server');
     }
 
     public function testInvoicesHaveBadgesFiltersPagingAndAModal(): void

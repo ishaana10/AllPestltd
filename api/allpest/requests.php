@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-/** Admin API: request inbox. GET ?id= (one, with consignments and treatments) or list ; POST action=confirm|schedule. */
+/** Admin API: request inbox. GET ?id= (one, with consignments and treatments) | ?board=1 (every open request by column, with counts) | ?list=1&status=&q=&page=&per=&from=&to= (one page of requests) ; POST action=confirm|schedule. */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments', 'ApRequestList'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 header('Content-Type: application/json');
 $db = NuDatabase::getInstance();
@@ -13,7 +13,11 @@ ApAccess::guard('admin.requests');
 
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-        if (!empty($_GET['id'])) {
+        if (!empty($_GET['board'])) {
+            echo json_encode(ApRequestList::board());
+        } elseif (!empty($_GET['list'])) {
+            echo json_encode(ApRequestList::page((string)($_GET['status'] ?? 'all'), (string)($_GET['q'] ?? ''), (int)($_GET['page'] ?? 1), (int)($_GET['per'] ?? 25), (string)($_GET['from'] ?? ''), (string)($_GET['to'] ?? '')));
+        } elseif (!empty($_GET['id'])) {
             $id = (string)$_GET['id'];
             $req = $db->fetchOne('SELECT * FROM ap_requests WHERE id = ?', [$id]);
             if (!$req) { http_response_code(404); echo json_encode(['error' => 'Not found']); exit; }
