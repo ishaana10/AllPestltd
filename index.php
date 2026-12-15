@@ -213,6 +213,7 @@ try {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
     <link rel="stylesheet" href="<?= nu_asset('assets/css/nubuilder-next.css') ?>">
+    <link rel="stylesheet" href="<?= nu_asset('assets/css/allpest-login.css') ?>">
     <link rel="stylesheet" href="<?= nu_asset('assets/css/select2.min.css') ?>">
     <link rel="stylesheet" href="<?= nu_asset('assets/css/nu-browse.css') ?>">
     <link rel="stylesheet" href="<?= nu_asset('assets/css/nu-shell.css') ?>">

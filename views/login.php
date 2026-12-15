@@ -13,7 +13,6 @@ declare(strict_types=1);
                 <div class="nu-logo">nu</div>
             <?php endif; ?>
             <h1><?= h($customAppName) ?></h1>
-            <p>Modern Low-Code Platform</p>
         </div>
 
         <?php if ($bootError !== ''): ?>
@@ -129,4 +128,5 @@ declare(strict_types=1);
 
         <?php endif; ?>
     </div>
+    <p class="nu-login-foot">Developed by <a href="https://nuvistechnologies.com.fj" target="_blank" rel="noopener noreferrer">nuvistechnologies.com.fj</a> on StudioX</p>
 </div>

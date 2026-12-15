@@ -26,10 +26,10 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.pages')) {
 .ap-scope .rp-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 @media(max-width:900px){.ap-scope .rp-cols{grid-template-columns:1fr}}
 @media(max-width:720px){.ap-scope .rp-tiles{grid-template-columns:1fr 1fr}.ap-scope .rp-tile b{font-size:20px}.ap-scope input{font-size:16px;min-height:44px}
-  .ap-scope .rp-bar{flex-direction:column;align-items:stretch}
+  .ap-scope .rp-bar{flex-direction:column;align-items:stretch}.ap-scope .rp-bar>div{width:100%;min-width:0}.ap-scope .rp-bar .ap-field{min-width:0;margin:0}.ap-scope .rp-bar input{box-sizing:border-box;width:100%;min-width:0}
   .ap-scope .rp-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.ap-scope .rp-chips button{flex:0 0 auto;min-height:44px}
-  .ap-scope .rp-dates{display:grid;grid-template-columns:1fr 1fr}.ap-scope .rp-dates #rp-go{grid-column:1/-1;min-height:44px}
-  .ap-scope .rp-out{display:grid;grid-template-columns:1fr 1fr}.ap-scope .rp-out .ap-btn{min-height:44px;width:100%}
+  .ap-scope .rp-dates{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ap-scope .rp-dates #rp-go{grid-column:1/-1;min-height:44px}
+  .ap-scope .rp-out{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ap-scope .rp-out .ap-btn{min-height:44px;width:100%}
   .ap-scope .rp-trend{grid-template-columns:62px 1fr 70px;font-size:13px}}
 </style>
 <div class="ap-scope">

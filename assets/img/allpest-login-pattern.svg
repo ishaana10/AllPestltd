@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260" viewBox="0 0 260 260" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.11">
+  <!-- shield with a tick: protection -->
+  <g transform="translate(60 62)">
+    <path d="M0-30 L26-21 V5 C26 21 9 30 0 35 C-9 30 -26 21 -26 5 V-21 Z"/>
+    <path d="M-11 3 L-3 11 L13-8"/>
+  </g>
+  <!-- ant -->
+  <g transform="translate(180 70) rotate(35)">
+    <ellipse cx="0" cy="-17" rx="7" ry="8"/>
+    <ellipse cx="0" cy="-1" rx="6" ry="7"/>
+    <ellipse cx="0" cy="17" rx="9" ry="12"/>
+    <path d="M-3-24 Q-10-34 -16-33 M3-24 Q10-34 16-33"/>
+    <path d="M-5-3 L-20-10 M-5 0 L-22 3 M-5 4 L-19 15 M5-3 L20-10 M5 0 L22 3 M5 4 L19 15"/>
+  </g>
+  <!-- magnifier -->
+  <g transform="translate(65 188) rotate(-15)">
+    <circle cx="0" cy="0" r="17"/>
+    <path d="M12 12 L29 29"/>
+    <path d="M-8-4 Q-6-10 0-11"/>
+  </g>
+  <!-- cockroach-style bug inside a no-entry ring -->
+  <g transform="translate(188 192)">
+    <circle cx="0" cy="0" r="27"/>
+    <path d="M-19-19 L19 19"/>
+    <ellipse cx="0" cy="2" rx="7" ry="11"/>
+    <circle cx="0" cy="-12" r="4"/>
+    <path d="M-2-15 Q-6-22 -10-21 M2-15 Q6-22 10-21 M-6 0 L-14-4 M-6 5 L-14 9 M6 0 L14-4 M6 5 L14 9"/>
+  </g>
+  <!-- small leaves between the icons: a natural, safe feel -->
+  <g transform="translate(122 128) rotate(-30)"><path d="M0 0 C12-14 28-14 36 0 C28 14 12 14 0 0 Z"/><path d="M0 0 L36 0"/></g>
+  <g transform="translate(238 138) rotate(40) scale(0.7)"><path d="M0 0 C12-14 28-14 36 0 C28 14 12 14 0 0 Z"/><path d="M0 0 L36 0"/></g>
+</svg>

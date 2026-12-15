@@ -1,0 +1,34 @@
+/* All Pest sign-in page: a deep green backdrop with a faint pattern of pest-control symbols (shield, ant, magnifier, bug, leaf). */
+.nu-login {
+  flex-direction: column;
+  gap: 18px;
+  background-color: #0b2e1d;
+  background-image:
+    radial-gradient(ellipse 60% 50% at 50% 42%, rgba(61, 168, 107, .28), transparent 70%),
+    url("../img/allpest-login-pattern.svg"),
+    linear-gradient(155deg, #0b2e1d 0%, #14532d 52%, #1f6f43 100%);
+  background-repeat: no-repeat, repeat, no-repeat;
+  background-size: auto, 260px 260px, cover;
+}
+.nu-login-card {
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .38), 0 2px 8px rgba(0, 0, 0, .2);
+}
+.nu-login-foot {
+  margin: 0;
+  max-width: 400px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, .78);
+}
+.nu-login-foot a {
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.nu-login-foot a:hover,
+.nu-login-foot a:focus-visible { color: #bff0d3; }
+@media (max-width: 480px) {
+  .nu-login { background-size: auto, 200px 200px, cover; }
+}
