@@ -31,6 +31,14 @@ final class ApHomeScreenTest extends TestCase
         $this->assertTrue(strpos($d, 'allpest_home') < strpos($d, '_dash_helpers.php'), 'it hands over before the studio dashboard does any work');
     }
 
+    public function testTheDashboardUsesTheWholeWidthOfTheScreen(): void
+    {
+        $m = $this->src('modules/allpest_home/allpest_home.php');
+        $this->assertTrue(str_contains($m, 'width:100%;max-width:none'), 'no fixed maximum width');
+        $this->assertFalse(str_contains($m, 'max-width:1280px'));
+        $this->assertTrue(str_contains($m, '@media(min-width:1500px)'), 'six tiles in one row on a wide screen');
+    }
+
     public function testTheScreenIsLiveResponsiveAndKindToReducedMotion(): void
     {
         $m = $this->src('modules/allpest_home/allpest_home.php');
