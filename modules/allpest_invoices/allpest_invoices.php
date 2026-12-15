@@ -26,8 +26,6 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
 .ap-scope .iv-chip{padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit}
 .ap-scope .iv-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}
 .ap-scope .iv-chip b{font-weight:600;margin-left:4px}
-.ap-scope dialog#inv{width:min(980px,96vw);max-height:92vh;overflow:auto;border:1px solid #9fb0a5;border-radius:10px;padding:16px}
-.ap-scope dialog#inv::backdrop{background:rgba(0,0,0,.4)}
 .ap-scope .ap-badge.draft{background:#fff1c9}.ap-scope .ap-badge.verified{background:#dbeafe}.ap-scope .ap-badge.posting,.ap-scope .ap-badge.sending{background:#fde1c8}.ap-scope .ap-badge.posted{background:#dcfce7}
 .ap-scope .ap-badge.svc{background:#ede9fe}.ap-scope .ap-badge.svc.fumigation{background:#dcfce7}.ap-scope .ap-badge.svc.fogging{background:#e0f2fe}.ap-scope .ap-badge.svc.spraying{background:#fef9c3}.ap-scope .ap-badge.svc.misting{background:#ffe4e6}.ap-scope .ap-badge.err{background:#fee2e2}.ap-scope .ap-badge.mail{background:#e0f2fe}.ap-scope .ap-badge.none{background:#eef2ee;color:#667}
 </style>
@@ -110,7 +108,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     }).join('');
     var err = inv.last_error ? '<p style="color:#b91c1c">ERPX said: ' + esc(inv.last_error) + ' (attempt ' + esc(inv.attempts) + '; it is retried automatically)</p>' : '';
     if (!box.open) { box.showModal(); }
-    box.innerHTML = '<p><a href="#" id="back">&times; Close</a></p><h2>' + esc(inv.invoice_no) + ' <span class="ap-badge">' + esc(LABEL[inv.status] || inv.status) + '</span></h2>' +
+    box.innerHTML = '<h2>' + esc(inv.invoice_no) + ' <span class="ap-badge">' + esc(LABEL[inv.status] || inv.status) + '</span><a href="#" id="back" class="ap-dx" aria-label="Close">&times;</a></h2>' +
       '<p>' + esc(inv.customer_name) + (inv.customer_tin ? ' &middot; TIN ' + esc(inv.customer_tin) : '') + '<br>Request ' + esc(inv.reference) + ' &middot; Invoice date ' + esc(inv.invoice_date) + ' &middot; Due ' +
       (edit ? '<input id="due" type="date" value="' + esc(inv.due_date) + '">' : esc(inv.due_date)) + '</p>' +
       (edit ? '<div class="ap-card"><p class="ap-muted">Pick the customer from your ERPX list, or fix the email / TIN below. ERPX uses them to tell customers apart.</p>' +

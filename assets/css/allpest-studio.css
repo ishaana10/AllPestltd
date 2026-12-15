@@ -97,3 +97,61 @@
   .ap-scope .ap-cardrow.open td{display:block}
   .ap-scope .ap-cardrow td.ap-cardact::before{display:none}
 }
+
+/* ===== Commercial modal look (one place for every All Pest dialog: request review, jobs, invoice, certificate, signature, record forms) ===== */
+@keyframes ap-dlg-in{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes ap-fade{from{opacity:0}to{opacity:1}}
+.ap-scope dialog::backdrop{background:rgba(9,25,20,.58);backdrop-filter:blur(3px);animation:ap-fade .18s ease-out}
+.ap-scope dialog[open]{width:min(780px,94vw);max-height:90vh;padding:0 0 22px;border:0;border-radius:18px;background:#fff;color:#1b2430;overflow:auto;box-shadow:0 30px 80px rgba(9,25,20,.45),0 0 0 1px rgba(15,23,42,.06);animation:ap-dlg-in .2s ease-out;scrollbar-width:thin}
+.ap-scope dialog#inv[open]{width:min(1000px,95vw)}
+.ap-scope dialog[open]>*{margin-left:26px;margin-right:26px}
+.ap-scope dialog[open]>h2:first-child,.ap-scope dialog[open]>.ap-dh{margin:0 0 18px;padding:18px 26px;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:19px;font-weight:700;letter-spacing:-.01em;color:#fff;background:linear-gradient(120deg,#0b3d2a 0%,#0f766e 62%,#0e7490 100%)}
+.ap-scope dialog[open]>h2:first-child .ap-badge,.ap-scope dialog[open]>.ap-dh .ap-badge{background:rgba(255,255,255,.2);color:#fff;font-size:12px;font-weight:600}
+.ap-scope dialog[open] .ap-dx{margin-left:auto;width:36px;height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center;text-decoration:none}
+.ap-scope dialog[open] .ap-dx:hover{background:rgba(255,255,255,.3)}
+.ap-scope dialog[open] .ap-field{margin-top:0;margin-bottom:14px}
+.ap-scope dialog[open] .ap-field>span:first-child{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#64748b;margin-bottom:5px}
+.ap-scope dialog[open] input,.ap-scope dialog[open] select,.ap-scope dialog[open] textarea{min-height:42px;padding:9px 12px;font-size:15px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.ap-scope dialog[open] input:focus,.ap-scope dialog[open] select:focus,.ap-scope dialog[open] textarea:focus{outline:0;border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.18)}
+.ap-scope dialog[open] input[type=checkbox],.ap-scope dialog[open] input[type=radio]{width:18px;min-height:0;height:18px;accent-color:#0f766e;vertical-align:-3px}
+.ap-scope dialog[open] .ap-grid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 16px}
+.ap-scope dialog[open] .ap-card{border-radius:14px;border:1px solid #e2e8f0;background:#f8fafc;padding:16px 18px;box-shadow:none}
+.ap-scope dialog[open] .ap-card h3{margin:0 0 6px;font-size:15px}
+.ap-scope dialog[open] .ap-table{border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;border-collapse:separate;border-spacing:0}
+.ap-scope dialog[open] .ap-table th{background:#f1f5f9;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:#64748b;padding:9px 12px}
+.ap-scope dialog[open] .ap-table td{padding:9px 12px}
+.ap-scope dialog[open] .ap-table tr:last-child td{border-bottom:0}
+.ap-scope dialog[open] .ap-btn{min-height:44px;padding:9px 20px;font-size:15px;border-radius:11px;margin:4px 8px 4px 0;background:linear-gradient(135deg,#0f766e,#0b5e58);box-shadow:0 4px 12px rgba(15,118,110,.25);transition:transform .12s,box-shadow .12s,filter .12s;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.ap-scope dialog[open] .ap-btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+.ap-scope dialog[open] .ap-btn:active{transform:none}
+.ap-scope dialog[open] .ap-btn.alt{background:#fff;color:#334155;border:1px solid #cbd5e1;box-shadow:none}
+.ap-scope dialog[open] .ap-btn.warn{background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;border:0;box-shadow:0 4px 12px rgba(185,28,28,.25)}
+/* Button rows (the last paragraph of a dialog) stay in view while the form scrolls. */
+.ap-scope dialog[open]>p:last-child:has(.ap-btn){position:sticky;bottom:-22px;z-index:3;margin:18px 0 -22px;padding:14px 26px 16px;background:rgba(255,255,255,.96);backdrop-filter:blur(6px);border-top:1px solid #e2e8f0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+.ap-scope dialog[open] .ap-muted[role=status],.ap-scope dialog[open] .ap-muted[role=alert]{min-height:0}
+.ap-scope dialog[open] canvas{border-radius:12px!important;border-color:#94a3b8!important}
+/* Modal from modal.js (record forms on officers, stock, equipment, technicians, schedules...) */
+.ap-scope .ap-modal-back{background:rgba(9,25,20,.58);backdrop-filter:blur(3px);animation:ap-fade .18s ease-out}
+.ap-scope .ap-modal{width:min(640px,100%);border-radius:18px;overflow:hidden;box-shadow:0 30px 80px rgba(9,25,20,.45),0 0 0 1px rgba(15,23,42,.06);animation:ap-dlg-in .2s ease-out}
+.ap-scope .ap-modal-head{padding:16px 22px;border:0;background:linear-gradient(120deg,#0b3d2a 0%,#0f766e 62%,#0e7490 100%);color:#fff}
+.ap-scope .ap-modal-head h2{margin:0;font-size:18px;font-weight:700;color:#fff}
+.ap-scope .ap-modal-x{min-width:36px;min-height:36px;width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:22px}
+.ap-scope .ap-modal-x:hover{background:rgba(255,255,255,.3)}
+.ap-scope .ap-modal-body{padding:20px 22px}
+.ap-scope .ap-modal-body .ap-field{margin:0 0 14px}
+.ap-scope .ap-modal-body .ap-field>span:first-child{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#64748b}
+.ap-scope .ap-modal-body input,.ap-scope .ap-modal-body select,.ap-scope .ap-modal-body textarea{min-height:42px;padding:9px 12px;font-size:15px;border:1px solid #cbd5e1;border-radius:10px}
+.ap-scope .ap-modal-body input:focus,.ap-scope .ap-modal-body select:focus,.ap-scope .ap-modal-body textarea:focus{outline:0;border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.18)}
+.ap-scope .ap-modal-foot{padding:14px 22px;background:#f8fafc;border-top:1px solid #e2e8f0}
+.ap-scope .ap-modal-foot .ap-btn{border-radius:11px;box-shadow:none}
+.ap-scope .ap-modal-foot .ap-btn:not(.alt){background:linear-gradient(135deg,#0f766e,#0b5e58);box-shadow:0 4px 12px rgba(15,118,110,.25)}
+.ap-scope .ap-modal-foot .ap-btn.alt{background:#fff;color:#334155;border:1px solid #cbd5e1}
+@media(max-width:720px){
+  .ap-scope dialog[open]{width:100vw;max-width:100vw;max-height:100dvh;border-radius:0;padding-bottom:0}
+  .ap-scope dialog[open]>*{margin-left:16px;margin-right:16px}
+  .ap-scope dialog[open]>h2:first-child,.ap-scope dialog[open]>.ap-dh{padding:15px 16px;font-size:17px}
+  .ap-scope dialog[open]>p:last-child:has(.ap-btn){bottom:0;margin:14px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));flex-direction:column-reverse;align-items:stretch}
+  .ap-scope dialog[open] .ap-btn{width:100%;margin:0}
+  .ap-scope dialog[open] input,.ap-scope dialog[open] select,.ap-scope dialog[open] textarea{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){.ap-scope dialog[open],.ap-scope .ap-modal,.ap-scope dialog::backdrop,.ap-scope .ap-modal-back{animation:none}}
