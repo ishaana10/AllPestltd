@@ -21,14 +21,17 @@
 /* drifting mist over the photo */
 .nu-mist { position: absolute !important; inset: 0; z-index: 0 !important; pointer-events: none; overflow: hidden; }
 .nu-mist span {
-  position: absolute; left: -40%; width: 180%; border-radius: 50%; filter: blur(26px); will-change: transform;
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .6) 38%, rgba(255, 255, 255, 0) 72%);
+  position: absolute; left: 0; width: 70%; border-radius: 50%; filter: blur(22px); will-change: transform;
+  background:
+    radial-gradient(ellipse 38% 55% at 30% 50%, rgba(255, 255, 255, .95), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(ellipse 42% 60% at 68% 45%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 100%);
 }
-.nu-mist-1 { top: 2%;  height: 34%; opacity: .75; animation: nu-mist-a 22s ease-in-out infinite alternate; }
-.nu-mist-2 { top: 34%; height: 38%; opacity: .6;  animation: nu-mist-b 30s ease-in-out infinite alternate; }
-.nu-mist-3 { bottom: -10%; height: 40%; opacity: .85; animation: nu-mist-a 26s ease-in-out infinite alternate-reverse; }
-@keyframes nu-mist-a { from { transform: translateX(-22%) scaleY(.9); } to { transform: translateX(22%) scaleY(1.3); } }
-@keyframes nu-mist-b { from { transform: translateX(20%) scaleY(1.15); } to { transform: translateX(-24%) scaleY(.8); } }
+/* each bank of fog travels all the way across the screen, then comes round again */
+.nu-mist-1 { top: 0;    height: 32%; opacity: .8;  animation: nu-mist-run 24s linear infinite; }
+.nu-mist-2 { top: 34%;  height: 36%; opacity: .65; animation: nu-mist-run-rev 32s linear infinite; }
+.nu-mist-3 { bottom: -8%; height: 40%; opacity: .9; animation: nu-mist-run 40s linear -14s infinite; }
+@keyframes nu-mist-run     { from { transform: translateX(-80%) scaleY(1); } 50% { transform: translateX(45%) scaleY(1.25); } to { transform: translateX(150%) scaleY(1); } }
+@keyframes nu-mist-run-rev { from { transform: translateX(150%) scaleY(1.1); } 50% { transform: translateX(35%) scaleY(.85); } to { transform: translateX(-80%) scaleY(1.1); } }
 
 /* a flash of light that sweeps across the logo every few seconds */
 .nu-login-brand .nu-logo-flash {
