@@ -5,12 +5,13 @@
 declare(strict_types=1);
 ?>
 <div class="nu-login">
+    <div class="nu-mist" aria-hidden="true"><span class="nu-mist-1"></span><span class="nu-mist-2"></span><span class="nu-mist-3"></span></div>
     <div class="nu-login-card">
         <div class="nu-login-brand">
             <?php if ($customAppLogo !== ''): ?>
-                <img src="<?= h($customAppLogo) ?>" alt="Logo" class="nu-custom-logo" style="max-height: 56px; margin: 0 auto 16px; display: block; border-radius: var(--radius-lg);">
+                <span class="nu-logo-flash"><img src="<?= h($customAppLogo) ?>" alt="Logo" class="nu-custom-logo" style="max-height: 56px; margin: 0 auto 16px; display: block; border-radius: var(--radius-lg);"></span>
             <?php else: ?>
-                <div class="nu-logo">nu</div>
+                <span class="nu-logo-flash"><div class="nu-logo">nu</div></span>
             <?php endif; ?>
             <h1><?= h($customAppName) ?></h1>
         </div>
