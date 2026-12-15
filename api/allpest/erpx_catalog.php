@@ -3,6 +3,7 @@ declare(strict_types=1);
 /**
  * The saved copy of this ERPX company's customers and products.
  * GET                  -> {customers, products, last_sync, last_error}   (admin.invoices or admin.settings)
+ * GET ?all=text        -> up to 500 saved customers (text optional) with the sync status, for the Customers screen
  * GET ?customers=text  -> matching customers, for the customer picker on an invoice
  * GET ?products=text   -> matching products with their saved price
  * POST                 -> refresh from ERPX now (admin.settings). ERPX being down is reported, never an error page; the saved copy stays in use.
@@ -28,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     echo json_encode($status() + ['error' => $r['error']]);
     exit;
 }
+if (isset($_GET['all'])) { echo json_encode(['data' => ApErpxCatalog::customers((string)$_GET['all'], 500)] + $status()); exit; }
 if (isset($_GET['customers'])) { echo json_encode(['data' => ApErpxCatalog::customers((string)$_GET['customers'], 20)]); exit; }
 if (isset($_GET['products'])) { echo json_encode(['data' => ApErpxCatalog::products((string)$_GET['products'], 50)]); exit; }
 echo json_encode($status());

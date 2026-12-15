@@ -124,6 +124,10 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     function dd(l, v) { return v ? '<div><dt>' + l + '</dt><dd>' + esc(v) + '</dd></div>' : ''; }
     h += '<dl class="rq-grid">' + dd('Client', r.customer_name) + dd('Email', r.customer_email && !/@invalid\.example$/.test(r.customer_email) ? r.customer_email : '') + dd('Phone', r.customer_phone) + dd('TIN', r.customer_tin) + dd('Billing address', r.customer_address) +
       dd('Site address', r.site_address) + dd('Town', r.site_town) + dd('Preferred date', r.requested_date) + dd('Received', r.created_at ? String(r.created_at).slice(0, 16) + ' UTC' : '') + '</dl>';
+    h += '<div class="rq-sec">ERPX customer</div>';
+    if (r.erpx_party_id) { h += '<p><span class="ap-badge bs-completed">&#10003; Matched in ERPX (customer ' + esc(r.erpx_party_id) + ')</span> <button type="button" class="ap-btn alt" id="ap-unlink">Unlink</button></p>'; }
+    else { h += '<p class="ap-muted" style="margin:0 0 6px">Not matched yet. Match it so the invoice bills the right ERPX customer.</p>'; }
+    if (r.status !== 'cancelled' && r.status !== 'completed') { h += '<label class="ap-field"><span>Find a customer in ERPX</span><input id="ap-cfind" type="search" autocomplete="off" placeholder="Name, email or TIN"></label><div id="ap-cfound"></div>'; }
     h += '<div class="rq-sec">Containers</div>';
     h += r.consignments.length ? '<table class="rq-t"><tr><th>Container</th><th>Commodity</th><th>Movement</th><th>Record</th></tr>' + r.consignments.map(function (c) { return '<tr><td><strong>' + esc(c.container_no) + '</strong></td><td>' + esc(c.commodity || '') + '</td><td>' + esc(c.movement || '') + '</td><td>' + (c.treatment_id ? '<span class="ap-badge bs-completed">In a treatment</span>' : '<span class="ap-badge">Not yet</span>') + '</td></tr>'; }).join('') + '</table>' : '<p class="ap-muted">None yet (they are imported when you confirm).</p>';
     if (r.photos_pdf_file_id) {
@@ -155,6 +159,25 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     var sch = document.getElementById('t_sch'), rof = document.getElementById('t_rof');
     function fillSchedules() { if (!sch) { return; } sch.innerHTML = o.schedules.filter(function (s) { return s.treatment_type === rof.value; }).map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join(''); }
     if (rof) { rof.addEventListener('change', fillSchedules); fillSchedules(); }
+    var cf = document.getElementById('ap-cfind'), cbox = document.getElementById('ap-cfound'), ct = null;
+    if (cf) {
+      cf.addEventListener('input', function () {
+        clearTimeout(ct);
+        ct = setTimeout(function () {
+          if (cf.value.trim().length < 2) { cbox.innerHTML = ''; return; }
+          get('api/allpest/erpx_catalog.php?customers=' + encodeURIComponent(cf.value.trim())).then(function (j) {
+            var rows = j.data || [];
+            cbox.innerHTML = rows.length ? rows.map(function (x) { return '<button type="button" class="ap-btn alt ap-cpick" data-id="' + esc(x.erpx_id) + '" style="display:block;width:100%;text-align:left;margin:0 0 4px">' + esc(x.name) + ' <span class="ap-muted">' + esc([x.email, x.tin].filter(Boolean).join(' · ')) + '</span></button>'; }).join('') : '<p class="ap-muted">No match in the saved ERPX list. Use Settings &gt; Sync now if the customer is new.</p>';
+          }).catch(function (e) { cbox.innerHTML = '<p class="ap-muted">' + esc(e.message) + '</p>'; });
+        }, 250);
+      });
+      cbox.addEventListener('click', function (ev) {
+        var b = ev.target.closest('.ap-cpick'); if (!b) { return; }
+        post({action: 'link_customer', request_id: r.id, erpx_party_id: b.dataset.id}).then(function () { open(r.id); }).catch(function (e) { msg(e.message, true); });
+      });
+    }
+    var ul = document.getElementById('ap-unlink');
+    if (ul) { ul.onclick = function () { post({action: 'unlink_customer', request_id: r.id}).then(function () { open(r.id); }).catch(function (e) { msg(e.message, true); }); }; }
     var c = document.getElementById('ap-confirm');
     if (c) { c.onclick = function () { post({action: 'confirm', request_id: r.id}).then(function () { NuApp.loadModule('allpest_board'); }).catch(function (e) { msg(e.message, true); }); }; }
     var b = document.getElementById('ap-sched');

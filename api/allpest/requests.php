@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Admin API: request inbox. GET ?id= (one, with consignments and treatments) | ?board=1 (every open request by column, with counts) | ?list=1&status=&q=&page=&per=&from=&to= (one page of requests) ; POST action=confirm|schedule. */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments', 'ApRequestList'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApUploads', 'ApRequests', 'ApTreatments', 'ApRequestList', 'ApErpxClient', 'ApErpxCatalog'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 header('Content-Type: application/json');
 $db = NuDatabase::getInstance();
@@ -50,6 +50,14 @@ try {
             break;
         case 'update_consignment':
             ApRequests::updateConsignment((string)($_POST['consignment_id'] ?? ''), $_POST, $user);
+            echo json_encode(['ok' => true]);
+            break;
+        case 'link_customer':
+            ApRequests::linkCustomer((string)($_POST['request_id'] ?? ''), (int)($_POST['erpx_party_id'] ?? 0), $user);
+            echo json_encode(['ok' => true]);
+            break;
+        case 'unlink_customer':
+            ApRequests::unlinkCustomer((string)($_POST['request_id'] ?? ''), $user);
             echo json_encode(['ok' => true]);
             break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']);
