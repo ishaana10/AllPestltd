@@ -134,22 +134,10 @@ window.apLoadModal = function () {
   // Equilibrium: green at or below 15 %, red above it.
   function eqBadge(pct) { if (pct == null || pct === '' || !isFinite(Number(pct))) { return ''; } var n = Number(pct); return '<span class="ap-badge ' + (n <= 15 ? 'eq-ok' : 'eq-bad') + '">' + n.toFixed(1) + '%' + (n <= 15 ? ' met' : ' not met') + '</span>'; }
   function lbl(l, inner) { return '<td><span class="lbl">' + l + '</span>' + inner + '</td>'; }
-  function invoiceLine(box, rid) {
-    var STAGE = {draft: 'It is being checked by finance.', verified: 'It is ready to send to ERPX.', posting: 'It is being sent to ERPX.', sending: 'It is being sent to ERPX.', posted: 'It is in ERPX.'};
-    function esc2(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
-    function draw(j) {
-      if (j.invoice_id) { box.innerHTML = '<p><span class="ap-badge bs-completed">&#10003; Invoice raised</span> <span class="ap-muted">' + esc2(STAGE[j.status] || '') + '</span></p>'; return; }
-      box.innerHTML = '<div class="ap-steps-off" style="background:#fffbeb;color:#92400e">Invoice not raised yet. ' + esc2(j.reason || 'Everything is closed, so it is ready to raise.') + '</div>' +
-        (j.can_raise ? '<p><button type="button" class="ap-btn" id="inv-raise">Raise invoice</button> <span class="ap-muted" id="inv-msg" role="status"></span></p>' : '');
-      var b = box.querySelector('#inv-raise');
-      if (b) { b.onclick = function () {
-        b.disabled = true; box.querySelector('#inv-msg').textContent = 'Raising…';
-        fetch('api/allpest/invoices.php', {method: 'POST', body: new URLSearchParams({action: 'raise_now', request_id: rid}), credentials: 'same-origin'})
-          .then(function (r) { return r.json().then(function (x) { if (!r.ok) { throw new Error(x.error || 'Could not raise the invoice'); } return x; }); })
-          .then(draw).catch(function (e) { b.disabled = false; var m = box.querySelector('#inv-msg'); m.textContent = e.message; m.style.color = '#b91c1c'; });
-      }; }
-    }
-    fetch('api/allpest/invoices.php?readiness=' + encodeURIComponent(rid), {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { draw(j); } }).catch(function () {});
+
+    function withInvoiceLine(cb) {
+    if (window.apInvoiceLine) { cb(); return; }
+    var s = document.createElement('script'); s.src = 'assets/js/allpest/invoice_line.js?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/invoice_line.js'); ?>'; s.onload = cb; document.head.appendChild(s);
   }
     function post(data) {
     return fetch(API, {method: 'POST', body: new URLSearchParams(data), credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not saved'); } return j; }); });
@@ -259,7 +247,7 @@ window.apLoadModal = function () {
     if (d.status === 'closed' && signed.fumigator) { acts += '<button type="button" class="ap-btn" ' + EDIT_ATTR.K + '>Certificates</button> '; }
     h += '<p class="noprint ap-actions">' + acts + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
     $('doc').innerHTML = h; $('doc').hidden = false;
-    if ($('rof-inv')) { invoiceLine($('rof-inv'), d.request_id); }
+    if ($('rof-inv')) { withInvoiceLine(function () { apInvoiceLine($('rof-inv'), d.request_id); }); }
     if (d.status === 'closed') {
       fetch('api/allpest/sign.php?treatment_id=' + encodeURIComponent(tid) + '&certs=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
         var el = $('certst'); if (!el || !Array.isArray(rows)) { return; }

@@ -24,6 +24,13 @@
       '<br>' + T.containers.map(function (c) { return U.esc(tcName(c)); }).join(', ') + (st === 'closed' && !$('s_sign') ? '<br><a href="signing.php?id=' + U.esc(id) + '">Go to signing and certificates</a>' : '');
     if (st === 'closed' && $('s_sign')) { show('s_sign', true); if (window.ApSigning && !ApSigning.started) { ApSigning.start(id); } }
     var locked = !!T.locked_at;
+    var ib = $('invbox'), ik = st + (locked ? '!' : '');
+    if (ib) { show('s_inv', true); }
+    if (ib && ib.dataset.k !== ik) {
+      ib.dataset.k = ik;
+      if ((st === 'closed' || locked) && window.apInvoiceLine && T.request_id) { apInvoiceLine(ib, T.request_id); }
+      else { ib.innerHTML = '<p class="ap-muted">Last step. The invoice comes after every record of this request is closed. It is made automatically, and it shows here.</p>'; }
+    }
     $('locked').hidden = !locked; if (locked) { $('locked').textContent = 'This record is signed and locked. Use the correction form on the signing page.'; }
     show('s_pre', !locked && (st === 'planned' || st === 'prechecked'));
     show('s_dose', !locked && st === 'prechecked');

@@ -18,8 +18,8 @@ if (!$isAdmin && !ApAccess::can($uid, 'treatment.record')) {
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
 }
-$sets = ['compress.js', 'queue.js', 'signpad.js', 'signing.js', 'modal.js', 'rof.js'];
-$jsVer = max((int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/rof.js'), (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/modal.js'));
+$sets = ['compress.js', 'queue.js', 'signpad.js', 'signing.js', 'modal.js', 'invoice_line.js', 'rof.js'];
+$jsVer = max((int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/rof.js'), (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/modal.js'), (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/invoice_line.js'));
 ?>
 <link rel="stylesheet" href="assets/css/allpest-studio.css?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/css/allpest-studio.css'); ?>">
 <div class="ap-scope">
@@ -55,6 +55,7 @@ $jsVer = max((int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/rof.js'), 
 <?php endif; ?>
       </div>
     </div>
+    <div class="ap-card" id="s_inv" hidden><h2>6. Invoice</h2><div id="invbox"></div></div>
   </div>
 </div>
 <script>
