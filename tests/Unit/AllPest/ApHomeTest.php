@@ -54,6 +54,15 @@ final class ApHomeTest extends TestCase
         $this->assertSame(1.0, $d['kpis']['treatments']['spark'][13 - 5], 'the 10th falls five days before the 15th');
     }
 
+    public function testCompletedPestControlJobsAreCounted(): void
+    {
+        $rid = ApId::uuid();
+        $this->db->insert('ap_requests', ['id' => $rid, 'reference' => 'R-J1', 'customer_name' => 'Coral Bay', 'customer_email' => 'a@b.c']);
+        $this->db->insert('ap_jobs', ['id' => ApId::uuid(), 'request_id' => $rid, 'job_no' => 'J-1', 'service' => 'spraying', 'status' => 'completed', 'job_date' => '2026-12-12', 'completed_at' => '2026-12-12 03:00:00']);
+        $this->db->insert('ap_jobs', ['id' => ApId::uuid(), 'request_id' => $rid, 'job_no' => 'J-2', 'service' => 'spraying', 'status' => 'open', 'job_date' => '2026-12-12']);
+        $this->assertSame(1.0, (float)ApHome::data($this->now)['kpis']['jobs']['value'], 'only the completed job counts');
+    }
+
     public function testNoPreviousFiguresGivesNoPercentageInsteadOfDividingByZero(): void
     {
         $this->treatment('Gibsons', '2026-12-10', 1600, 2);

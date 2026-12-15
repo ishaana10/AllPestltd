@@ -91,7 +91,7 @@ final class ApHome
             }
         }, null);
         $part(function () use ($db, $tz, $startUtc, &$jobPerDay): void {
-            foreach ($db->fetchAll("SELECT completed_at FROM ap_jobs WHERE status = 'done' AND completed_at >= ?", [$startUtc]) as $r) {
+            foreach ($db->fetchAll("SELECT completed_at FROM ap_jobs WHERE status = 'completed' AND completed_at >= ?", [$startUtc]) as $r) {
                 $day = self::localDay((string)$r['completed_at'], $tz);
                 if ($day !== '') { $jobPerDay[$day] = ($jobPerDay[$day] ?? 0) + 1; }
             }
