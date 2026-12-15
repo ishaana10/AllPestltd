@@ -12,7 +12,7 @@ final class ApProgressStepsTest extends TestCase
     {
         $c = $this->src('assets/css/allpest-studio.css');
         foreach (['.ap-steps', '.ap-steps li.now', '.ap-steps li.done'] as $n) { $this->assertTrue(str_contains($c, $n), "css has $n"); }
-        $this->assertTrue(str_contains($c, '.ap-steps li:not(.now) .lbl'), 'only the current step keeps its label on a phone');
+        $this->assertTrue(str_contains($c, '.ap-steps li:not(.now) .stl'), 'only the current step keeps its label on a phone');
     }
 
     public function testRequestPanelShowsTheFumigationStages(): void
@@ -27,5 +27,11 @@ final class ApProgressStepsTest extends TestCase
     {
         $j = $this->src('modules/allpest_jobs/allpest_jobs.php');
         foreach (['id="j-steps"', 'ap-steps', 'Requested', 'Accepted', 'Work done', 'Invoiced', 'invoice_status'] as $n) { $this->assertTrue(str_contains($j, $n), "jobs dialog has $n"); }
+    }
+
+    public function testRecordOfFumigationShowsTheTreatmentStages(): void
+    {
+        $r = $this->src('modules/allpest_rof/allpest_rof.php');
+        foreach (['ap-steps noprint', 'Pre-check', 'Gas applied', 'Exposure', 'Ventilation', 'Closed', 'Signed', 'd.locked'] as $n) { $this->assertTrue(str_contains($r, $n), "record of fumigation has $n"); }
     }
 }

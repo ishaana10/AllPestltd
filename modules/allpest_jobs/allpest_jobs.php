@@ -220,7 +220,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     if (job.status === 'cancelled' || job.status === 'declined') { return '<div class="ap-steps-off">This job was ' + esc(job.status) + '.</div>'; }
     var names = ['Requested', 'Accepted', 'Work done', 'Invoiced'], n = {requested: 1, open: 3}[job.status];
     if (job.status === 'completed') { n = job.invoice_id && job.invoice_status === 'posted' ? 5 : 4; }
-    return '<ol class="ap-steps" aria-label="Job progress">' + names.map(function (t, i) { var k = i + 1, st = n > k ? 'done' : (n === k ? 'now' : 'todo'); return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span><span class="lbl">' + t + '</span></li>'; }).join('') + '</ol>';
+    return '<ol class="ap-steps" aria-label="Job progress">' + names.map(function (t, i) { var k = i + 1, st = n > k ? 'done' : (n === k ? 'now' : 'todo'); return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span><span class="stl">' + t + '</span></li>'; }).join('') + '</ol>';
   }
   function openForm(job) {
     editing = job || null; picked = 0; dsay('');

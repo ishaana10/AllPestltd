@@ -175,7 +175,7 @@
 .ap-scope .ap-steps .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#e2e8f0;color:#64748b;font-size:12px;flex:none}
 .ap-scope .ap-steps li.now{color:#0f766e}.ap-scope .ap-steps li.now .dot{background:#0f766e;color:#fff;box-shadow:0 0 0 4px rgba(15,118,110,.18)}
 .ap-scope .ap-steps li.done{color:#15803d}.ap-scope .ap-steps li.done .dot{background:#16a34a;color:#fff}.ap-scope .ap-steps li.done::after{background:#16a34a}
-.ap-scope .ap-steps .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap-scope .ap-steps .stl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ap-scope .ap-steps-off{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#fef2f2;color:#991b1b;font-size:14px;font-weight:600}
-@media(max-width:720px){.ap-scope .ap-steps li:not(.now) .lbl{display:none}.ap-scope .ap-steps li.now{flex:0 1 auto}.ap-scope .ap-steps li{font-size:12.5px}}
+@media(max-width:720px){.ap-scope .ap-steps li:not(.now) .stl{display:none}.ap-scope .ap-steps li.now{flex:0 1 auto}.ap-scope .ap-steps li{font-size:12.5px}}
 @media(max-width:720px){.ap-scope .ap-steps li{gap:6px;min-width:0}.ap-scope .ap-steps li::after{margin:0 4px;min-width:4px}.ap-scope .ap-steps .dot{width:24px;height:24px}.ap-scope .ap-steps li.now{flex:0 0 auto}}
