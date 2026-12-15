@@ -5,6 +5,7 @@
 declare(strict_types=1);
 ?>
 <div class="nu-login">
+    <div class="nu-login-bg" aria-hidden="true"><span class="nu-orb nu-orb-1"></span><span class="nu-orb nu-orb-2"></span><span class="nu-orb nu-orb-3"></span></div>
     <div class="nu-login-card">
         <div class="nu-login-brand">
             <?php if ($customAppLogo !== ''): ?>

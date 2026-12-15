@@ -25,7 +25,9 @@ final class ApLoginPageTest extends TestCase
         $this->assertTrue(str_contains($css, 'allpest-login-pattern.svg'));
         $this->assertTrue(str_contains($css, '.nu-login'));
         $this->assertTrue(str_contains($css, '.nu-login-foot'));
-        $this->assertTrue(str_contains($css, 'prefers-reduced-motion') || !str_contains($css, 'animation'), 'no motion, or motion that respects the setting');
+                $this->assertTrue(substr_count($this->src('views/login.php'), 'nu-orb nu-orb-') === 3, 'three gradient glows');
+        $this->assertTrue(str_contains($css, 'backdrop-filter'), 'frosted card');
+        $this->assertTrue(str_contains($css, 'prefers-reduced-motion: reduce'), 'motion respects the setting');
         $this->assertTrue(str_contains($this->src('index.php'), 'assets/css/allpest-login.css'));
         $svg = $this->src('assets/img/allpest-login-pattern.svg');
         $dom = new DOMDocument();
