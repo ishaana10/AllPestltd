@@ -15,7 +15,7 @@ final class ApLoginPageTest extends TestCase
         $this->assertTrue(str_contains($v, 'Developed by'));
         $this->assertTrue(str_contains($v, 'href="https://nuvistechnologies.com.fj"'));
         $this->assertTrue(str_contains($v, 'nuvistechnologies.com.fj</a>'));
-        $this->assertTrue(str_contains($v, 'on StudioX'));
+        $this->assertTrue(str_contains($v, 'on Nuvis StudioX'));
         $this->assertTrue(str_contains($v, 'rel="noopener noreferrer"'), 'the outside link cannot reach back into the page');
     }
 

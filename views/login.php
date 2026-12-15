@@ -129,5 +129,5 @@ declare(strict_types=1);
 
         <?php endif; ?>
     </div>
-    <p class="nu-login-foot">Developed by <a href="https://nuvistechnologies.com.fj" target="_blank" rel="noopener noreferrer">nuvistechnologies.com.fj</a> on StudioX</p>
+    <p class="nu-login-foot">Developed by <a href="https://nuvistechnologies.com.fj" target="_blank" rel="noopener noreferrer">nuvistechnologies.com.fj</a> on Nuvis StudioX</p>
 </div>
