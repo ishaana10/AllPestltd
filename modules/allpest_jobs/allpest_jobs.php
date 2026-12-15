@@ -20,11 +20,9 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
 .ap-scope .jb-chip{padding:5px 12px;border-radius:999px;border:1px solid #9fb0a5;background:#fff;cursor:pointer;font:inherit}
 .ap-scope .jb-chip.on{background:#1f6f43;color:#fff;border-color:#1f6f43}
 .ap-scope .jb-chip b{font-weight:600;margin-left:4px}
-.ap-scope dialog{width:min(760px,96vw);max-height:92vh;overflow:auto;border:1px solid #9fb0a5;border-radius:10px;padding:16px}
-.ap-scope dialog::backdrop{background:rgba(0,0,0,.4)}
-.ap-scope .jb-req{background:#fff8e6;border:1px solid #f0d58a;border-radius:8px;padding:10px;margin:0 0 10px}
+.ap-scope .jb-req{background:#fff8e6;border:1px solid #f0d58a;border-radius:12px;padding:12px 14px;margin:0 26px 16px}
 .ap-scope .jb-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.ap-scope .jb-grid .wide{grid-column:1/-1}
-@media(max-width:720px){.ap-scope dialog{width:100vw;max-width:100vw;max-height:100vh;border-radius:0}.ap-scope .jb-grid{grid-template-columns:1fr}.ap-scope dialog input,.ap-scope dialog select,.ap-scope dialog textarea{font-size:16px}}
+@media(max-width:720px){.ap-scope .jb-grid{grid-template-columns:1fr}.ap-scope dialog input,.ap-scope dialog select,.ap-scope dialog textarea{font-size:16px}}
 .ap-scope .jb-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.8rem;background:#eef2ee}
 .ap-scope .jb-tag.requested{background:#fff1c9}.ap-scope .jb-tag.open{background:#dbeafe}.ap-scope .jb-tag.completed{background:#dcfce7}.ap-scope .jb-tag.cancelled{background:#eee;color:#666}
 </style>

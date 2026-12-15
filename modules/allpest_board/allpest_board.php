@@ -40,15 +40,29 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 .ap-scope .bd-empty{color:#94a3b8;font-size:13px;text-align:center;padding:14px 0}
 .ap-scope .ap-badge.st-closed{background:#dcfce7;color:#166534}.ap-scope .ap-badge.st-failed{background:#fee2e2;color:#991b1b}.ap-scope .ap-badge.st-planned{background:#e2e8f0}.ap-scope .ap-badge.st-exposure,.ap-scope .ap-badge.st-dosed{background:#fff1c9}.ap-scope .ap-badge.bs-new{background:#dbeafe;color:#1e40af}.ap-scope .ap-badge.bs-confirmed{background:#e0e7ff;color:#3730a3}.ap-scope .ap-badge.bs-scheduled{background:#fef3c7;color:#92400e}
 .ap-scope .ap-badge.bs-in_progress{background:#ffedd5;color:#9a3412}.ap-scope .ap-badge.bs-completed{background:#dcfce7;color:#166534}.ap-scope .ap-badge.bs-cancelled{background:#e5e7eb;color:#4b5563}
-.ap-scope dialog#reqpanel{width:min(820px,96vw);max-height:92vh;overflow:auto;border:0;border-radius:14px;padding:0;box-shadow:0 20px 50px rgba(15,23,42,.35)}
-.ap-scope dialog#reqpanel::backdrop{background:rgba(15,23,42,.5)}
-.ap-scope .rq-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;border-bottom:1px solid #e2e8f0;background:#f8fafc;position:sticky;top:0}
-.ap-scope .rq-h h2{margin:0;font-size:1.15rem}.ap-scope .rq-x{border:0;background:transparent;font-size:24px;line-height:1;cursor:pointer;color:#64748b}
-.ap-scope .rq-b{padding:16px 20px}.ap-scope .rq-f{padding:12px 20px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .ap-scope .rq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px;margin:0 0 14px}
 .ap-scope .rq-grid dt{font-size:12px;color:#64748b;margin:0}.ap-scope .rq-grid dd{margin:0;font-weight:500;word-break:break-word}
 .ap-scope .rq-sec{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:16px 0 6px}
 .ap-scope table.rq-t{width:100%;border-collapse:collapse}.ap-scope table.rq-t th{text-align:left;font-size:12px;color:#64748b;padding:4px 8px;border-bottom:1px solid #e2e8f0}.ap-scope table.rq-t td{padding:6px 8px;border-bottom:1px solid #f1f5f9}
+.ap-scope dialog#reqpanel[open]{width:min(860px,95vw);padding:0;display:flex;flex-direction:column;overflow:hidden}
+.ap-scope dialog#reqpanel[open]>*{margin:0}
+.ap-scope .rq-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 26px;color:#fff;background:linear-gradient(120deg,#0b3d2a 0%,#0f766e 62%,#0e7490 100%);flex:none}
+.ap-scope .rq-h h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em;color:#fff}.ap-scope .rq-h .ap-badge{background:rgba(255,255,255,.2);color:#fff;font-weight:600;text-transform:capitalize;padding:3px 12px}
+.ap-scope .rq-x{width:36px;height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:22px;line-height:1;cursor:pointer;vertical-align:middle;margin-left:6px}.ap-scope .rq-x:hover{background:rgba(255,255,255,.3)}
+.ap-scope .rq-b{padding:22px 26px;overflow:auto;flex:1 1 auto}
+.ap-scope .rq-f{padding:14px 26px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:flex-end;flex:none}
+.ap-scope .rq-f .ap-btn{margin:0}
+.ap-scope .rq-grid{background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px 18px}
+.ap-scope .rq-grid dt{font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#64748b;margin:0 0 2px}
+.ap-scope .rq-grid dd{font-size:15px;color:#0f172a}
+.ap-scope .rq-sec{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0f766e;margin:22px 0 8px;display:flex;align-items:center;gap:10px}
+.ap-scope .rq-sec::after{content:"";flex:1;height:1px;background:#e2e8f0}
+.ap-scope table.rq-t{border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;border-collapse:separate;border-spacing:0;font-size:14px}
+.ap-scope table.rq-t th{background:#f1f5f9;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;padding:9px 12px}.ap-scope table.rq-t td{padding:10px 12px}.ap-scope table.rq-t tr:last-child td{border-bottom:0}
+.ap-scope .rq-b .ap-field>span:first-child{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#64748b}
+.ap-scope #tform{background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px 18px}
+.ap-scope .rq-b p.msg:empty{display:none}
+@media(max-width:720px){.ap-scope .rq-h{padding:14px 16px}.ap-scope .rq-h h2{font-size:17px}.ap-scope .rq-b{padding:16px}.ap-scope .rq-f{padding:12px 16px}.ap-scope .rq-f .ap-btn{flex:1 1 100%;justify-content:center;display:inline-flex}.ap-scope table.rq-t{display:block;overflow-x:auto}.ap-scope dialog#reqpanel[open]{border-radius:0}}
 @media(max-width:720px){.ap-scope .bd-board{grid-template-columns:1fr;overflow:visible}.ap-scope .bd-col{min-width:0}.ap-scope .bd-search{width:100%;font-size:16px}.ap-scope dialog#reqpanel{width:100vw;max-width:100vw;max-height:100vh;border-radius:0}.ap-scope .rq-f .ap-btn{flex:1;text-align:center}}
 .ap-scope .bd-tabs{display:flex;gap:4px;border-bottom:2px solid #e2e8f0;margin:0 0 14px;overflow-x:auto}
 .ap-scope .bd-tab{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;font-weight:700;font-size:14px;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;box-sizing:border-box}
