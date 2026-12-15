@@ -22,6 +22,17 @@ if ($_dashRole !== 'globeadmin' && $_dashRole !== 'admin') {
 }
 $isGlobeAdmin = ($_dashRole === 'globeadmin');
 
+// An All Pest install has its own dashboard; every other install keeps the studio one below.
+$_apHome = false;
+if (is_file(dirname(__DIR__) . '/allpest_home/allpest_home.php')) {
+    try { NuDatabase::getInstance()->fetchOne('SELECT 1 AS ok FROM ap_requests LIMIT 1'); $_apHome = true; }
+    catch (Throwable $e) { /* no All Pest tables here: fall through to the studio dashboard */ }
+}
+if ($_apHome) {
+    require dirname(__DIR__) . '/allpest_home/allpest_home.php';
+    return;
+}
+
 require_once __DIR__ . '/_dash_helpers.php';
 
 $db = NuDatabase::getInstance();
