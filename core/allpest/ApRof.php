@@ -344,6 +344,7 @@ final class ApRof
         return [
             'variant' => $perishable ? 'perishable' : 'general',
             'title' => $perishable ? 'Record of treatment – Methyl bromide fumigation (perishable commodity)' : 'Record of fumigation – Methyl bromide fumigation (non-perishable commodity)',
+            'request_id' => $t['request_id'],
             'status' => $t['status'], 'locked' => !empty($t['locked_at']),
             'A' => ['full_name' => $tech['full_name'] ?? '', 'accreditation_no' => $tech['accreditation_no'] ?? ($tech['registration_no'] ?? '')],
             'B' => [

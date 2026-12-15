@@ -134,7 +134,24 @@ window.apLoadModal = function () {
   // Equilibrium: green at or below 15 %, red above it.
   function eqBadge(pct) { if (pct == null || pct === '' || !isFinite(Number(pct))) { return ''; } var n = Number(pct); return '<span class="ap-badge ' + (n <= 15 ? 'eq-ok' : 'eq-bad') + '">' + n.toFixed(1) + '%' + (n <= 15 ? ' met' : ' not met') + '</span>'; }
   function lbl(l, inner) { return '<td><span class="lbl">' + l + '</span>' + inner + '</td>'; }
-  function post(data) {
+  function invoiceLine(box, rid) {
+    var STAGE = {draft: 'It is being checked by finance.', verified: 'It is ready to send to ERPX.', posting: 'It is being sent to ERPX.', sending: 'It is being sent to ERPX.', posted: 'It is in ERPX.'};
+    function esc2(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
+    function draw(j) {
+      if (j.invoice_id) { box.innerHTML = '<p><span class="ap-badge bs-completed">&#10003; Invoice raised</span> <span class="ap-muted">' + esc2(STAGE[j.status] || '') + '</span></p>'; return; }
+      box.innerHTML = '<div class="ap-steps-off" style="background:#fffbeb;color:#92400e">Invoice not raised yet. ' + esc2(j.reason || 'Everything is closed, so it is ready to raise.') + '</div>' +
+        (j.can_raise ? '<p><button type="button" class="ap-btn" id="inv-raise">Raise invoice</button> <span class="ap-muted" id="inv-msg" role="status"></span></p>' : '');
+      var b = box.querySelector('#inv-raise');
+      if (b) { b.onclick = function () {
+        b.disabled = true; box.querySelector('#inv-msg').textContent = 'Raising…';
+        fetch('api/allpest/invoices.php', {method: 'POST', body: new URLSearchParams({action: 'raise_now', request_id: rid}), credentials: 'same-origin'})
+          .then(function (r) { return r.json().then(function (x) { if (!r.ok) { throw new Error(x.error || 'Could not raise the invoice'); } return x; }); })
+          .then(draw).catch(function (e) { b.disabled = false; var m = box.querySelector('#inv-msg'); m.textContent = e.message; m.style.color = '#b91c1c'; });
+      }; }
+    }
+    fetch('api/allpest/invoices.php?readiness=' + encodeURIComponent(rid), {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { draw(j); } }).catch(function () {});
+  }
+    function post(data) {
     return fetch(API, {method: 'POST', body: new URLSearchParams(data), credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not saved'); } return j; }); });
   }
   function load(id) {
@@ -229,6 +246,7 @@ window.apLoadModal = function () {
       (dis && d.status !== 'closed' ? '' : !(d.F && d.F.can_upload) ? '' : '<tr class="noprint"><td colspan="3"><label class="ap-field"><span>Upload photos for this record (audit and verification). Pictures only.</span><input id="attfile" type="file" multiple accept="image/*"></label><label class="ap-muted"><input type="checkbox" id="attpdf" checked> Combine several photos into one PDF</label> <label class="ap-muted">Photos to a page <select id="attper">' + [4, 6, 8, 10].map(function (n) { return '<option value="' + n + '"' + (n === (window.AP_PERPAGE || 10) ? ' selected' : '') + '>' + n + (n === (window.AP_PERPAGE || 10) ? ' (default)' : '') + '</option>'; }).join('') + '</select></label> <button type="button" class="ap-btn" id="attgo">Upload</button><div id="attprog"></div></td></tr>') + '</table>';
     var nextStep = {planned: 'Do the pre-treatment check.', prechecked: 'Apply the gas and record the dose.', dosed: 'Take the start-point readings.', exposure: 'Take exposure readings, then top-up if needed and start ventilation.', ventilating: 'Record the TLV readings, then close the treatment.', closed: 'Sign the record and issue certificates.'}[d.status] || '';
     h += '<p class="noprint">Status: <strong>' + esc(d.status) + '</strong>' + (nextStep && !dis ? '. Next: ' + esc(nextStep) : '') + ' &middot; Signed by: ' + (E.signatures.length ? E.signatures.map(function (x) { return esc(x.signer_name) + ' (' + esc(x.role === 'officer' ? 'officer' : 'fumigator') + ')'; }).join(', ') : '<span class="ap-muted">nobody yet</span>') + ' &middot; Certificates: <strong id="certst">' + (d.status === 'closed' ? '...' : 'not yet') + '</strong></p>';
+    if (d.request_id && (d.status === 'closed' || d.locked)) { h += '<div id="rof-inv" class="noprint"></div>'; }
     var acts = dis ? '' : ((d.status === 'planned' || d.status === 'prechecked' ? '<button type="button" class="ap-btn" id="goWork">Do the pre-treatment check</button> ' : '') +
       (d.status === 'prechecked' || d.status === 'dosed' ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.P + '>Gas applied</button> ' : '') +
       (canRead ? '<button type="button" class="ap-btn" ' + EDIT_ATTR.R + '>Add concentration reading</button> ' : '') +
@@ -241,6 +259,7 @@ window.apLoadModal = function () {
     if (d.status === 'closed' && signed.fumigator) { acts += '<button type="button" class="ap-btn" ' + EDIT_ATTR.K + '>Certificates</button> '; }
     h += '<p class="noprint ap-actions">' + acts + '<button class="ap-btn" onclick="window.print()">Print</button> <a class="ap-btn" href="api/allpest/rof.php?id=' + encodeURIComponent(tid) + '&pdf=1">Download PDF</a> <button class="ap-btn" id="backList">All records</button></p>';
     $('doc').innerHTML = h; $('doc').hidden = false;
+    if ($('rof-inv')) { invoiceLine($('rof-inv'), d.request_id); }
     if (d.status === 'closed') {
       fetch('api/allpest/sign.php?treatment_id=' + encodeURIComponent(tid) + '&certs=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
         var el = $('certst'); if (!el || !Array.isArray(rows)) { return; }

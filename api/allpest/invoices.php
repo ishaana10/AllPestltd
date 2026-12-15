@@ -31,6 +31,12 @@ function ap_invoice_full($db, array $inv): array
 
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        if (isset($_GET['readiness'])) {
+            $rid = (string)$_GET['readiness'];
+            if (!ApInvoices::visibleTo($user, $rid)) { ap_deny(); }
+            echo json_encode(ApInvoices::readiness($rid));
+            exit;
+        }
         $pdfId = (string)($_GET['pdf'] ?? '');
         if ($pdfId !== '') {
             $row = $db->fetchOne('SELECT request_id FROM ap_invoices WHERE id = ?', [$pdfId]);
@@ -66,6 +72,13 @@ try {
         if (!$row || !ApInvoices::visibleTo($user, (string)$row['request_id'])) { ap_deny(); }
         ApInvoices::sendToCustomer($id, $user, isset($in['to']) ? (string)$in['to'] : null);
         echo json_encode(ap_invoice_full($db, $db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$id])));
+        exit;
+    }
+    if ($action === 'raise_now') {   // finance, or the technician of the job: raising only makes a draft for finance to check
+        $rid = (string)($in['request_id'] ?? '');
+        if (!ApInvoices::visibleTo($user, $rid)) { ap_deny(); }
+        $iid = ApInvoices::raiseNow($rid);
+        echo json_encode(['invoice_id' => $iid] + ApInvoices::readiness($rid));
         exit;
     }
     if (!$isAdmin) { http_response_code(403); echo json_encode(['error' => 'Access denied']); exit; }

@@ -89,6 +89,36 @@ final class ApInvoices
         }
     }
 
+    /**
+     * Where a request stands for invoicing: the invoice if there is one, otherwise whether it can be raised now and, if not, why in plain words.
+     * @return array{invoice_id:?string,status:?string,can_raise:bool,reason:string}
+     */
+    public static function readiness(string $requestId): array
+    {
+        $db = ApDb::get();
+        $inv = $db->fetchOne('SELECT id, status FROM ap_invoices WHERE request_id = ?', [$requestId]);
+        if ($inv) { return ['invoice_id' => (string)$inv['id'], 'status' => (string)$inv['status'], 'can_raise' => false, 'reason' => '']; }
+        $none = ['invoice_id' => null, 'status' => null, 'can_raise' => false];
+        if (!(int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_treatments WHERE request_id = ?', [$requestId])['n']) { return $none + ['reason' => 'No record of fumigation has been created for this request yet.']; }
+        $open = (int)$db->fetchOne("SELECT COUNT(*) AS n FROM ap_treatments WHERE request_id = ? AND status <> 'closed'", [$requestId])['n'];
+        if ($open > 0) { return $none + ['reason' => $open === 1 ? '1 record of fumigation is not closed yet.' : "$open records of fumigation are not closed yet."]; }
+        $left = (int)$db->fetchOne('SELECT COUNT(*) AS n FROM ap_consignments c WHERE c.request_id = ? AND NOT EXISTS (SELECT 1 FROM ap_treatment_containers tc WHERE tc.consignment_id = c.id)', [$requestId])['n'];
+        if ($left > 0) { return $none + ['reason' => $left === 1 ? '1 container is not in a record of fumigation yet.' : "$left containers are not in a record of fumigation yet."]; }
+        return ['invoice_id' => null, 'status' => null, 'can_raise' => true, 'reason' => ''];
+    }
+
+    /** The "Raise invoice" button: returns the invoice id (an existing invoice is returned, never doubled) or says in plain words why it cannot be raised yet. */
+    public static function raiseNow(string $requestId): string
+    {
+        $r = self::readiness($requestId);
+        if ($r['invoice_id'] !== null) { return $r['invoice_id']; }
+        if (!$r['can_raise']) { throw new InvalidArgumentException($r['reason']); }
+        self::raiseForRequest($requestId);
+        $inv = ApDb::get()->fetchOne('SELECT id FROM ap_invoices WHERE request_id = ?', [$requestId]);
+        if (!$inv) { throw new InvalidArgumentException('The invoice could not be raised. Check the ERPX product codes and prices in Settings.'); }
+        return (string)$inv['id'];
+    }
+
     public static function raiseForRequest(string $requestId): void
     {
         $db = ApDb::get();

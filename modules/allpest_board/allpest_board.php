@@ -115,7 +115,24 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
   function msg(t, bad) { var m = panel.querySelector('.msg'); if (m) { m.textContent = t; m.style.color = bad ? '#b91c1c' : '#166534'; } }
   // Fiji has no daylight saving at present: local time is UTC+12.
   function fijiToUtc(v) { var d = new Date(v + ':00Z'); if (isNaN(d)) { return ''; } d = new Date(d.getTime() - 12 * 3600 * 1000); return d.toISOString().slice(0, 19).replace('T', ' '); }
-  function open(id) {
+  function invoiceLine(box, rid) {
+    var STAGE = {draft: 'It is being checked by finance.', verified: 'It is ready to send to ERPX.', posting: 'It is being sent to ERPX.', sending: 'It is being sent to ERPX.', posted: 'It is in ERPX.'};
+    function esc2(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
+    function draw(j) {
+      if (j.invoice_id) { box.innerHTML = '<p><span class="ap-badge bs-completed">&#10003; Invoice raised</span> <span class="ap-muted">' + esc2(STAGE[j.status] || '') + '</span></p>'; return; }
+      box.innerHTML = '<div class="ap-steps-off" style="background:#fffbeb;color:#92400e">Invoice not raised yet. ' + esc2(j.reason || 'Everything is closed, so it is ready to raise.') + '</div>' +
+        (j.can_raise ? '<p><button type="button" class="ap-btn" id="inv-raise">Raise invoice</button> <span class="ap-muted" id="inv-msg" role="status"></span></p>' : '');
+      var b = box.querySelector('#inv-raise');
+      if (b) { b.onclick = function () {
+        b.disabled = true; box.querySelector('#inv-msg').textContent = 'Raising…';
+        fetch('api/allpest/invoices.php', {method: 'POST', body: new URLSearchParams({action: 'raise_now', request_id: rid}), credentials: 'same-origin'})
+          .then(function (r) { return r.json().then(function (x) { if (!r.ok) { throw new Error(x.error || 'Could not raise the invoice'); } return x; }); })
+          .then(draw).catch(function (e) { b.disabled = false; var m = box.querySelector('#inv-msg'); m.textContent = e.message; m.style.color = '#b91c1c'; });
+      }; }
+    }
+    fetch('api/allpest/invoices.php?readiness=' + encodeURIComponent(rid), {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { draw(j); } }).catch(function () {});
+  }
+    function open(id) {
     if (!panel.open) { panel.showModal(); } panel.innerHTML = '<div class="rq-b">Loading…</div>';
     Promise.all([get(API + '?id=' + encodeURIComponent(id)), get(OPT)]).then(function (res) { render(res[0], res[1]); }).catch(function (e) { panel.innerHTML = '<div class="rq-b">' + esc(e.message) + '</div><div class="rq-f"><button class="ap-btn alt" type="button" onclick="this.closest(\'dialog\').close()">Close</button></div>'; });
   }
@@ -135,6 +152,7 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     if (r.erpx_party_id) { h += '<p><span class="ap-badge bs-completed">&#10003; Matched in ERPX (customer ' + esc(r.erpx_party_id) + ')</span> <button type="button" class="ap-btn alt" id="ap-unlink">Unlink</button></p>'; }
     else { h += '<p class="ap-muted" style="margin:0 0 6px">Not matched yet. Match it so the invoice bills the right ERPX customer.</p>'; }
     if (r.status !== 'cancelled' && r.status !== 'completed') { h += '<label class="ap-field"><span>Find a customer in ERPX</span><input id="ap-cfind" type="search" autocomplete="off" placeholder="Name, email or TIN"></label><div id="ap-cfound"></div>'; }
+    if (r.treatments.length) { h += '<div class="rq-sec">Invoice</div><div id="rq-inv"></div>'; }
     h += '<div class="rq-sec">Containers</div>';
     h += r.consignments.length ? '<table class="rq-t"><tr><th>Container</th><th>Commodity</th><th>Movement</th><th>Record</th></tr>' + r.consignments.map(function (c) { return '<tr><td><strong>' + esc(c.container_no) + '</strong></td><td>' + esc(c.commodity || '') + '</td><td>' + esc(c.movement || '') + '</td><td>' + (c.treatment_id ? '<span class="ap-badge bs-completed">In a treatment</span>' : '<span class="ap-badge">Not yet</span>') + '</td></tr>'; }).join('') + '</table>' : '<p class="ap-muted">None yet (they are imported when you confirm).</p>';
     if (r.photos_pdf_file_id) {
@@ -166,6 +184,7 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     var sch = document.getElementById('t_sch'), rof = document.getElementById('t_rof');
     function fillSchedules() { if (!sch) { return; } sch.innerHTML = o.schedules.filter(function (s) { return s.treatment_type === rof.value; }).map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join(''); }
     if (rof) { rof.addEventListener('change', fillSchedules); fillSchedules(); }
+    if (document.getElementById('rq-inv')) { invoiceLine(document.getElementById('rq-inv'), r.id); }
     var cf = document.getElementById('ap-cfind'), cbox = document.getElementById('ap-cfound'), ct = null;
     if (cf) {
       cf.addEventListener('input', function () {
