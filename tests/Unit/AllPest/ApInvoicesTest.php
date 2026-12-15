@@ -229,6 +229,62 @@ final class ApInvoicesTest extends TestCase
         $this->assertNull($this->db->fetchOne('SELECT id FROM ap_invoices WHERE request_id = ?', [$this->reqId]));
     }
 
+    public function testReadinessSaysWhyNoInvoiceExistsAndWhenItCanBeRaised(): void
+    {
+        $r = ApInvoices::readiness($this->reqId);
+        $this->assertSame(false, $r['can_raise']);
+        $this->assertSame('No record of fumigation has been created for this request yet.', $r['reason']);
+        $this->treatment('general', ['pass']);
+        $this->treatment('general', [null], 'exposure');
+        $r = ApInvoices::readiness($this->reqId);
+        $this->assertSame(false, $r['can_raise']);
+        $this->assertSame('1 record of fumigation is not closed yet.', $r['reason']);
+        $this->db->update('ap_treatments', ['status' => 'closed'], "status = 'exposure'", []);
+        $con = ApId::uuid();
+        $this->db->insert('ap_consignments', ['id' => $con, 'request_id' => $this->reqId, 'container_no' => 'MSKU9999999', 'created_at' => '2099-01-01 00:00:00']);
+        $r = ApInvoices::readiness($this->reqId);
+        $this->assertSame('1 container is not in a record of fumigation yet.', $r['reason']);
+        $this->db->delete('ap_consignments', 'id = ?', [$con]);
+        $r = ApInvoices::readiness($this->reqId);
+        $this->assertSame(true, $r['can_raise']);
+        $this->assertSame('', $r['reason']);
+        $this->assertSame(null, $r['invoice_id']);
+    }
+
+    public function testReadinessReportsAnExistingInvoice(): void
+    {
+        $this->treatment('general', ['pass']);
+        $this->raise();
+        $r = ApInvoices::readiness($this->reqId);
+        $this->assertSame((string)$this->inv()['id'], $r['invoice_id']);
+        $this->assertSame('draft', $r['status']);
+        $this->assertSame(false, $r['can_raise']);
+    }
+
+    public function testRaiseNowRaisesOrExplainsWhyNot(): void
+    {
+        ApInvoices::setClient(new ApErpxClient('https://erp.test', 'k', $this->http()));
+        $msg = '';
+        try { ApInvoices::raiseNow($this->reqId); } catch (InvalidArgumentException $e) { $msg = $e->getMessage(); }
+        $this->assertSame('No record of fumigation has been created for this request yet.', $msg);
+        $this->treatment('general', ['pass']);
+        $id = ApInvoices::raiseNow($this->reqId);
+        $this->assertSame((string)$this->inv()['id'], $id);
+        $this->assertSame($id, ApInvoices::raiseNow($this->reqId));   // a second click finds the same invoice
+    }
+
+    public function testRequestAndRofScreensShowTheInvoiceStateWithARaiseButton(): void
+    {
+        $api = (string)file_get_contents(dirname(__DIR__, 3) . '/api/allpest/invoices.php');
+        $this->assertTrue(str_contains($api, "'readiness'") && str_contains($api, 'raiseNow'));
+        foreach (['modules/allpest_board/allpest_board.php', 'modules/allpest_rof/allpest_rof.php'] as $f) {
+            $m = (string)file_get_contents(dirname(__DIR__, 3) . '/' . $f);
+            foreach (['Invoice not raised yet', 'Raise invoice', 'readiness='] as $n) { $this->assertTrue(str_contains($m, $n), "$f has $n"); }
+        }
+        $rof = (string)file_get_contents(dirname(__DIR__, 3) . '/core/allpest/ApRof.php');
+        $this->assertTrue(str_contains($rof, "'request_id' => \$t['request_id']"), 'the record carries its request id');
+    }
+
     public function testFinanceCanEditADraftAndTotalsFollow(): void
     {
         $this->treatment('general', ['pass', 'pass']);
