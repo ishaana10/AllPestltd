@@ -67,12 +67,7 @@ declare(strict_types=1);
                            value="" required autofocus spellcheck="false">
                 </div>
                 <div class="nu-field">
-                    <div class="flex justify-between items-center mb-1">
-                        <label for="nu_password" style="margin-bottom: 0;">Password</label>
-                        <?php if ($forgotPasswordEnabled): ?>
-                            <a href="#" onclick="toggleForgotView(true); return false;" class="text-xs font-semibold hover:underline" style="color: var(--accent, #4f6bed);">Forgot Password?</a>
-                        <?php endif; ?>
-                    </div>
+                    <label for="nu_password">Password</label>
                     <input id="nu_password" name="password" type="password"
                            class="nu-input" autocomplete="current-password" required>
                 </div>
@@ -80,6 +75,11 @@ declare(strict_types=1);
                         class="nu-btn nu-btn-primary nu-btn-block">
                     Sign In
                 </button>
+                <?php if ($forgotPasswordEnabled): ?>
+                <div class="nu-login-forgot">
+                    <a href="#" onclick="toggleForgotView(true); return false;">Forgot Password?</a>
+                </div>
+                <?php endif; ?>
             </form>
 
             <?php

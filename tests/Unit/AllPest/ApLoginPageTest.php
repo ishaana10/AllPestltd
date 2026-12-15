@@ -35,6 +35,15 @@ final class ApLoginPageTest extends TestCase
         $this->assertFalse(stripos($svg, '<script') !== false || stripos($svg, 'http://') !== false && !str_contains($svg, 'www.w3.org'), 'no scripts or outside references');
     }
 
+    public function testForgotPasswordSitsBelowTheSignInButton(): void
+    {
+        $v = $this->src('views/login.php');
+        $btn = strpos($v, 'name="login_submit"');
+        $forgot = strpos($v, 'toggleForgotView(true)');
+        $this->assertTrue($btn !== false && $forgot !== false && $forgot > $btn, 'forgot link comes after the Sign In button');
+        $this->assertTrue(strpos($v, '<?php if ($forgotPasswordEnabled): ?>') < $forgot, 'still only shown when enabled');
+    }
+
     public function testTheFormKeepsWorking(): void
     {
         $v = $this->src('views/login.php');
