@@ -31,7 +31,14 @@ final class ApForms
     }
     private static function num(string $name, string $label, int $col = 6, array $more = []): array { return ['name' => $name, 'label' => $label, 'type' => 'number', 'col' => $col, 'step' => 'any'] + $more; }
     private static function dt(string $name, string $label, string $type = 'datetime', int $col = 6, array $more = []): array { return ['name' => $name, 'label' => $label, 'type' => $type, 'col' => $col] + $more; }
-    private static function area(string $name, string $label, int $col = 12, array $more = []): array { return ['name' => $name, 'label' => $label, 'type' => 'textarea', 'col' => $col, 'rows' => 3] + $more; }
+    private static function area(string $name, string $label, int $col = 12, array $more = []): array { return $more + ['name' => $name, 'label' => $label, 'type' => 'textarea', 'col' => $col, 'rows' => 3]; }
+    /** Form-wide look: labels above the fields (nothing is cut off), roomy spacing, a soft card and the app's green. */
+    private static function style(): array { return ['type' => '_form_style', 'label_align' => 'top', 'density' => 'comfortable', 'card_style' => 'elevated', 'accent_color' => '#0f766e', 'border_radius' => '12px']; }
+    /** A titled block of rows. */
+    private static function grp(string $label, array $rows, array $more = []): array
+    {
+        return ['type' => 'group', 'id' => 'g_' . strtolower((string)preg_replace('/[^a-z0-9]+/i', '_', $label)), 'label' => $label, 'children' => $rows, 'header_bg_color' => '#ecfdf5', 'text_color' => '#14532d', 'border_color' => '#cfe9dd'] + $more;
+    }
     private static function row(array ...$fields): array { return ['type' => 'row', 'children' => $fields]; }
     private static function col(string $field, string $label, string $width = '160px', string $fmt = 'text', string $align = 'left'): array
     {
@@ -46,14 +53,27 @@ final class ApForms
         return [
             'ap_requests' => ['table' => 'ap_requests', 'name' => 'Fumigation Requests', 'description' => 'Customer requests (public form or staff entry), with their containers.', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 10,
                 'layout' => [
-                    self::row(self::req(self::t('customer_name', 'Customer name')), self::req(['name' => 'customer_email', 'label' => 'Customer email', 'type' => 'email', 'col' => 6])),
-                    self::row(self::t('customer_phone', 'Phone'), self::t('customer_tin', 'TIN')),
-                    self::row(self::area('customer_address', 'Customer address')),
-                    self::row(self::sel('site_town', 'Town / city (used for the automatic forecast)', array_combine(ApFijiTowns::names(), ApFijiTowns::names()), 6), self::area('site_address', 'Site address (where the treatment is done)')),
-                    self::row(self::dt('requested_date', 'Requested date', 'date'), self::ro(self::sel('status', 'Status (changed from the Request Board)', ['new' => 'New', 'confirmed' => 'Confirmed', 'scheduled' => 'Scheduled', 'in_progress' => 'In progress', 'completed' => 'Completed', 'cancelled' => 'Cancelled'], 6, ['default_value' => 'new']))),
-                    self::row(['name' => 'reference', 'label' => 'Reference', 'type' => 'autonumber', 'col' => 6, 'sequence_code' => 'ap_staff_request_ref', 'prefix_pattern' => 'AP-S-', 'suffix_pattern' => '', 'padding_length' => 5], self::t('job_type', 'Job type', 6, ['default_value' => 'fumigation', 'readonly' => true])),
-                    self::row(self::area('notes', 'Notes')),
-                    self::row(self::area('container_list', 'Containers as submitted on the public form (imported into the grid below once)', 12, ['readonly' => true])),
+                    self::style(),
+                    self::grp('Request', [
+                        self::row(['name' => 'reference', 'label' => 'Reference', 'type' => 'autonumber', 'col' => 3, 'sequence_code' => 'ap_staff_request_ref', 'prefix_pattern' => 'AP-S-', 'suffix_pattern' => '', 'padding_length' => 5],
+                            self::t('job_type', 'Job type', 3, ['default_value' => 'fumigation', 'readonly' => true]),
+                            self::ro(self::sel('status', 'Status', ['new' => 'New', 'confirmed' => 'Confirmed', 'scheduled' => 'Scheduled', 'in_progress' => 'In progress', 'completed' => 'Completed', 'cancelled' => 'Cancelled'], 3, ['default_value' => 'new', 'help_text' => 'Changed from the Request Board.'])),
+                            self::dt('requested_date', 'Requested date', 'date', 3)),
+                    ]),
+                    self::grp('Customer', [
+                        self::row(self::req(self::t('customer_name', 'Customer name')), self::req(['name' => 'customer_email', 'label' => 'Customer email', 'type' => 'email', 'col' => 6])),
+                        self::row(self::t('customer_phone', 'Phone'), self::t('customer_tin', 'TIN')),
+                        self::row(self::area('customer_address', 'Billing address', 12, ['rows' => 2])),
+                    ]),
+                    self::grp('Site', [
+                        self::row(self::sel('site_town', 'Town / city', array_combine(ApFijiTowns::names(), ApFijiTowns::names()), 4, ['help_text' => 'Used for the automatic weather forecast.']), self::area('site_address', 'Site address', 8, ['rows' => 2, 'help_text' => 'Where the treatment is done.'])),
+                    ]),
+                    self::grp('Notes', [
+                        self::row(self::area('notes', 'Notes', 12, ['rows' => 2])),
+                    ]),
+                    self::grp('Containers sent with the public form', [
+                        self::row(self::area('container_list', 'As submitted by the customer', 12, ['readonly' => true, 'rows' => 3, 'help_text' => 'Imported into the grid below once, when the request is confirmed.'])),
+                    ], ['collapsible' => true, 'collapsed' => true]),
                     ['type' => 'subform', 'name' => 'consignments', 'label' => 'Containers / consignments', 'col' => 12, 'subform' => ['form_code' => 'ap_consignments', 'fk_field' => 'request_id', 'view' => 'grid']],
                 ],
                 'browse' => [self::col('reference', 'Reference', '140px'), self::col('customer_name', 'Customer', '200px'), self::col('status', 'Status', '120px', 'badge', 'center'), self::col('requested_date', 'Requested', '120px'), self::col('site_address', 'Site', '240px')]],
@@ -102,16 +122,18 @@ final class ApForms
                 'browse' => [self::col('erpx_invoice_no', 'ERPX invoice', '160px'), self::col('state', 'State', '120px', 'badge', 'center'), self::col('attempts', 'Attempts', '90px', 'text', 'right'), self::col('last_error', 'Last error', '300px')]],
             'ap_technicians' => ['table' => 'ap_technicians', 'name' => 'Technicians', 'description' => 'Fumigators. Link each to their StudioX user account so they can sign in and sign.', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 50,
                 'layout' => [
+                    self::style(),
                     self::row(self::req(self::t('full_name', 'Full name')), self::lookup('user_id', 'StudioX user account', 'nu_users', 'usr_id', 'usr_username')),
                     self::row(self::t('registration_no', 'Registration no.'), self::dt('registration_expiry', 'Registration expiry', 'date')),
                     self::row(self::t('accreditation_no', 'Accreditation no.'), self::sel('status', 'Status', $status, 6, ['default_value' => 'active'])),
                 ],
                 'browse' => [self::col('full_name', 'Name', '200px'), self::col('registration_no', 'Registration', '140px'), self::col('registration_expiry', 'Expires', '120px'), self::col('status', 'Status', '100px', 'badge', 'center')]],
             'ap_officers' => ['table' => 'ap_officers', 'name' => 'Supervising Officers', 'description' => 'Biosecurity officers who sign off treatments (they sign on the tablet, no account needed).', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 60,
-                'layout' => [self::row(self::req(self::t('full_name', 'Full name')), self::t('designation', 'Designation')), self::row(['name' => 'email', 'label' => 'Email (for certificate signing links)', 'type' => 'email', 'col' => 6], self::sel('status', 'Status', $status, 6, ['default_value' => 'active']))],
+                'layout' => [ self::style(),self::row(self::req(self::t('full_name', 'Full name')), self::t('designation', 'Designation')), self::row(['name' => 'email', 'label' => 'Email (for certificate signing links)', 'type' => 'email', 'col' => 6], self::sel('status', 'Status', $status, 6, ['default_value' => 'active']))],
                 'browse' => [self::col('full_name', 'Name', '200px'), self::col('designation', 'Designation', '200px'), self::col('status', 'Status', '100px', 'badge', 'center')]],
             'ap_equipment' => ['table' => 'ap_equipment', 'name' => 'Equipment', 'description' => 'Detectors, gauges and other equipment used on treatments.', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 70,
                 'layout' => [
+                    self::style(),
                     self::row(self::req(self::sel('kind', 'Kind', ['detector' => 'Gas detector', 'thermometer' => 'Thermometer', 'fan' => 'Fan', 'other' => 'Other'])), self::req(self::t('name', 'Name'))),
                     self::row(self::t('serial_no', 'Serial no.'), self::sel('status', 'Status', ['in_service' => 'In service', 'out_of_service' => 'Out of service', 'retired' => 'Retired'], 6, ['default_value' => 'in_service'])),
                     self::row(self::dt('next_audit_due', 'Next audit due', 'date'), self::dt('expiry_date', 'Expiry date', 'date')),
@@ -120,6 +142,7 @@ final class ApForms
                 'browse' => [self::col('name', 'Name', '200px'), self::col('kind', 'Kind', '120px'), self::col('serial_no', 'Serial', '140px'), self::col('status', 'Status', '120px', 'badge', 'center'), self::col('next_audit_due', 'Audit due', '120px')]],
             'ap_schedules' => ['table' => 'ap_schedules', 'name' => 'Treatment Schedules', 'description' => 'Dose rate, exposure time and rules for each treatment (the standards tables themselves are built in).', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 80,
                 'layout' => [
+                    self::style(),
                     self::row(self::req(self::t('name', 'Schedule name')), self::req(self::sel('treatment_type', 'Type', ['general' => 'General', 'perishable' => 'Perishable']))),
                     self::row(self::req(self::num('dose_rate', 'Dose rate (g/m3)')), self::req(self::num('exposure_hours', 'Exposure (hours)'))),
                     self::row(self::req(self::num('min_temp_c', 'Minimum temperature (C)', 6, ['default_value' => 21])), self::sel('retention_class', 'Retention class', ['standard' => '70% standard', 'eighty' => '80% (Table 5)'], 6, ['default_value' => 'standard'])),
@@ -128,7 +151,7 @@ final class ApForms
                 ],
                 'browse' => [self::col('name', 'Schedule', '200px'), self::col('treatment_type', 'Type', '100px'), self::col('dose_rate', 'Dose g/m3', '100px', 'text', 'right'), self::col('exposure_hours', 'Hours', '80px', 'text', 'right'), self::col('active', 'Active', '80px', 'text', 'center')]],
             'ap_stock_lots' => ['table' => 'ap_stock_lots', 'name' => 'Gas Lots', 'description' => 'Methyl bromide lots. Receive stock and record stocktakes with the stock actions so balances stay correct.', 'roles' => self::ADMIN, 'readonly' => false, 'order' => 90,
-                'layout' => [self::row(self::req(self::t('lot_ref', 'Lot reference')), self::req(self::num('mb_fraction', 'Methyl bromide fraction (0-1)', 6, ['default_value' => 1]))), self::row(self::t('description', 'Description', 12))],
+                'layout' => [ self::style(),self::row(self::req(self::t('lot_ref', 'Lot reference')), self::req(self::num('mb_fraction', 'Methyl bromide fraction (0-1)', 6, ['default_value' => 1]))), self::row(self::t('description', 'Description', 12))],
                 'browse' => [self::col('lot_ref', 'Lot', '160px'), self::col('description', 'Description', '260px'), self::col('mb_fraction', 'MB fraction', '110px', 'text', 'right')]],
             'ap_stock_movements' => ['table' => 'ap_stock_movements', 'name' => 'Stock Movements', 'description' => 'Every receipt, use and stocktake adjustment (read-only).', 'roles' => self::ADMIN, 'readonly' => true, 'order' => 100,
                 'layout' => [
