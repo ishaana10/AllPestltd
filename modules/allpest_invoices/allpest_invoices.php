@@ -28,6 +28,23 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
 .ap-scope .iv-chip b{font-weight:600;margin-left:4px}
 .ap-scope .ap-badge.draft{background:#fff1c9}.ap-scope .ap-badge.verified{background:#dbeafe}.ap-scope .ap-badge.posting,.ap-scope .ap-badge.sending{background:#fde1c8}.ap-scope .ap-badge.posted{background:#dcfce7}
 .ap-scope .ap-badge.svc{background:#ede9fe}.ap-scope .ap-badge.svc.fumigation{background:#dcfce7}.ap-scope .ap-badge.svc.fogging{background:#e0f2fe}.ap-scope .ap-badge.svc.spraying{background:#fef9c3}.ap-scope .ap-badge.svc.misting{background:#ffe4e6}.ap-scope .ap-badge.err{background:#fee2e2}.ap-scope .ap-badge.mail{background:#e0f2fe}.ap-scope .ap-badge.none{background:#eef2ee;color:#667}
+.ap-scope .iv-steps{list-style:none;display:flex;gap:0;margin:0 26px 16px;padding:0}.ap-scope .iv-steps li{flex:1;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#94a3b8;position:relative}
+.ap-scope .iv-steps li::after{content:"";flex:1;height:2px;background:#e2e8f0;margin:0 10px}.ap-scope .iv-steps li:last-child::after{display:none}
+.ap-scope .iv-steps .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#e2e8f0;color:#64748b;font-size:12px;flex:none}
+.ap-scope .iv-steps li.now{color:#0f766e}.ap-scope .iv-steps li.now .dot{background:#0f766e;color:#fff;box-shadow:0 0 0 4px rgba(15,118,110,.18)}
+.ap-scope .iv-steps li.done{color:#15803d}.ap-scope .iv-steps li.done .dot{background:#16a34a;color:#fff}.ap-scope .iv-steps li.done::after{background:#16a34a}
+.ap-scope .iv-next{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 26px 16px;padding:16px 18px;border-radius:14px;background:#ecfdf5;border:1px solid #a7f3d0}
+.ap-scope .iv-next p{margin:4px 0 0;color:#475569}.ap-scope .iv-next strong{font-size:16px}.ap-scope .iv-act .ap-btn{margin:0}
+.ap-scope .iv-next.iv-wait{background:#eff6ff;border-color:#bfdbfe}.ap-scope .iv-next.iv-fix{background:#fffbeb;border-color:#fcd34d}.ap-scope .iv-next.iv-done{background:#f0fdf4;border-color:#bbf7d0}
+.ap-scope .iv-err{margin:0 26px 16px;padding:12px 14px;border-radius:12px;background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d}
+.ap-scope .iv-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 26px 8px}.ap-scope .iv-box{padding:14px 16px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}
+.ap-scope .iv-box h3,.ap-scope .iv-h{margin:0 0 8px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:#0f766e}.ap-scope .iv-h{margin-top:14px}
+.ap-scope .iv-who{margin:0 0 6px}.ap-scope .iv-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}.ap-scope .iv-dl dt{color:#64748b;font-size:13px}.ap-scope .iv-dl dd{margin:0}
+.ap-scope .iv-chip-ok,.ap-scope .iv-chip-warn{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:600}.ap-scope .iv-chip-ok{background:#dcfce7;color:#166534}.ap-scope .iv-chip-warn{background:#fef3c7;color:#92400e}
+.ap-scope .iv-tot{display:flex;flex-wrap:wrap;gap:6px 22px;justify-content:flex-end;align-items:center;margin:10px 26px 14px;color:#475569}.ap-scope .iv-tot .iv-total{font-size:17px;color:#0f172a}
+.ap-scope .iv-more{margin:0 26px 12px}.ap-scope .iv-more summary{cursor:pointer;font-weight:600;color:#0f766e;padding:6px 0}
+.ap-scope .iv-foot{justify-content:flex-end}
+@media(max-width:720px){.ap-scope .iv-cols{grid-template-columns:1fr;margin:0 16px 8px}.ap-scope .iv-steps,.ap-scope .iv-next,.ap-scope .iv-err,.ap-scope .iv-more,.ap-scope .iv-tot{margin-left:16px;margin-right:16px}.ap-scope .iv-steps li{font-size:11.5px}.ap-scope .iv-steps li::after{margin:0 4px}}
 </style>
 <div class="ap-scope">
   <h1>Invoices</h1>
@@ -51,20 +68,19 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     return fetch(api, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data), credentials: 'same-origin'})
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Not saved'); } return j; }); });
   }
-  var LABEL = {draft: 'Draft (finance to check)', verified: 'Verified - ready to post', posting: 'Posting to ERPX (will retry)', sending: 'Posting to ERPX', posted: 'Posted to ERPX'};
-  var SHORT = {draft: 'Draft', verified: 'Verified', posting: 'Posting', sending: 'Posting', posted: 'Posted'};
-  var CHIPS = [['all', 'All'], ['draft', 'Draft'], ['verified', 'Verified'], ['posting', 'Posting'], ['posted', 'Posted'], ['emailed', 'Emailed'], ['notemailed', 'Not emailed']];
+  var LABEL = {check: 'To check', post: 'Ready to send', wait: 'Sending to ERPX', fix: 'ERPX needs attention', email: 'Posted - email it', done: 'Done'};
+  var STAGE = {check: 'draft', post: 'verified', wait: 'posting', fix: 'posting', email: 'posted', done: 'posted'};
+  var CHIPS = [['all', 'All'], ['check', 'To check'], ['sending', 'Sending to ERPX'], ['email', 'To email'], ['done', 'Done']];
   var SERVICE = {fumigation: 'Fumigation', fogging: 'Fogging', spraying: 'Spraying', misting: 'Misting'}, svcSel = document.getElementById('svc');
   function svcName(r) { var k = r.job_type || 'fumigation'; return SERVICE[k] || (k.charAt(0).toUpperCase() + k.slice(1)); }
   var dFrom = document.getElementById('d-from'), dTo = document.getElementById('d-to');
   var all = [], filter = 'all', page = 1, size = 10, chips = document.getElementById('chips'), pager = document.getElementById('pager'), search = document.getElementById('q');
-  function badge(st) { return '<span class="ap-badge ' + esc(st) + '">' + esc(LABEL[st] || st) + '</span>'; }
+  function badge(r) { var k = (r.next && r.next.key) || 'check'; return '<span class="ap-badge ' + esc(STAGE[k] || 'draft') + '">' + esc(LABEL[k] || k) + '</span>'; }
   function match(r, f) {
+    var k = (r.next && r.next.key) || 'check';
     if (f === 'all') { return true; }
-    if (f === 'emailed') { return !!r.sent_at; }
-    if (f === 'notemailed') { return !r.sent_at; }
-    if (f === 'posting') { return r.status === 'posting' || r.status === 'sending'; }
-    return r.status === f;
+    if (f === 'sending') { return k === 'post' || k === 'wait' || k === 'fix'; }
+    return k === f;
   }
   function filtered() {
     var q = search.value.trim().toLowerCase();
@@ -74,15 +90,15 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     chips.innerHTML = CHIPS.map(function (c) { return '<button type="button" class="iv-chip' + (filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<b>' + all.filter(function (r) { return match(r, c[0]); }).length + '</b></button>'; }).join('');
     var rows = filtered(), pages = Math.max(1, Math.ceil(rows.length / size));
     if (page > pages) { page = pages; }
-    if (!all.length) { list.innerHTML = '<p class="ap-muted">No invoices yet. One is raised when every ROF of a request is closed.</p>'; pager.innerHTML = ''; return; }
+    if (!all.length) { list.innerHTML = '<p class="ap-muted">No invoices yet. One is raised when every ROF of a request is closed, or when a spraying, misting or fogging job is completed.</p>'; pager.innerHTML = ''; return; }
     if (!rows.length) { list.innerHTML = '<p class="ap-muted">No invoices match.</p>'; pager.innerHTML = ''; return; }
     var from = (page - 1) * size, part = rows.slice(from, from + size);
-    list.innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Invoice</th><th>Date</th><th>Request</th><th>Service</th><th>Customer</th><th>Total</th><th>Status</th><th>Emailed</th><th>ERPX</th><th></th></tr>' + part.map(function (r) {
+    list.innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Invoice</th><th>Date</th><th>Request</th><th>Service</th><th>Customer</th><th>Total</th><th>Stage</th><th>ERPX</th><th></th></tr>' + part.map(function (r) {
       var mail = r.sent_at ? '<span class="ap-badge mail">Emailed ' + esc(r.sent_at.slice(0, 10)) + '</span>' : '<span class="ap-badge none">Not emailed</span>';
       var erpx = r.erpx_invoice_no ? '<span class="ap-badge posted">' + esc(r.erpx_invoice_no) + '</span>' : (r.last_error ? '<span class="ap-badge err" title="' + esc(r.last_error) + '">Failed, retrying</span>' : '');
       var edit = ADMIN && r.status === 'draft';
-      return '<tr><td><strong>' + esc(r.invoice_no) + '</strong></td><td>' + esc(r.invoice_date || '') + '</td><td>' + esc(r.reference) + '</td><td><span class="ap-badge svc ' + esc(r.job_type || 'fumigation') + '">' + esc(svcName(r)) + '</span></td><td>' + esc(r.customer_name) + '</td><td>' + money(r.total) + '</td><td>' + badge(r.status) + '</td><td>' + mail + '</td><td>' + erpx +
-        '</td><td><button type="button" class="ap-btn' + (edit ? '' : ' alt') + '" data-open="' + esc(r.id) + '">' + (edit ? 'Edit' : 'View') + '</button></td></tr>';
+      return '<tr><td><strong>' + esc(r.invoice_no) + '</strong></td><td>' + esc(r.invoice_date || '') + '</td><td>' + esc(r.reference) + '</td><td><span class="ap-badge svc ' + esc(r.job_type || 'fumigation') + '">' + esc(svcName(r)) + '</span></td><td>' + esc(r.customer_name) + '</td><td>' + money(r.total) + '</td><td>' + badge(r) + '</td><td>' + erpx +
+        '</td><td><button type="button" class="ap-btn' + (edit ? '' : ' alt') + '" data-open="' + esc(r.id) + '">' + (edit ? 'Review' : 'Open') + '</button></td></tr>';
     }).join('') + '</table></div>';
     var btn = function (label, p, dis) { return '<button type="button" class="iv-chip" data-p="' + p + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>'; };
     pager.innerHTML = '<span class="ap-muted">' + (from + 1) + '–' + (from + part.length) + ' of ' + rows.length + '</span>' + btn('&laquo; Prev', page - 1, page <= 1) + '<span>Page ' + page + ' of ' + pages + '</span>' + btn('Next &raquo;', page + 1, page >= pages) +
@@ -98,38 +114,52 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   svcSel.addEventListener('change', function () { page = 1; draw(); });
   [dFrom, dTo].forEach(function (el) { el.addEventListener('change', function () { page = 1; draw(); }); });
   document.getElementById('d-clear').addEventListener('click', function () { dFrom.value = ''; dTo.value = ''; page = 1; draw(); });
+  function realEmail(e) { return e && !/@invalid\.example$/.test(e) ? e : ''; }
+  function stepper(n) {
+    var names = ['Check', 'Send to ERPX', 'Email customer'];
+    return '<ol class="iv-steps" aria-label="Invoice progress">' + names.map(function (t, i) {
+      var k = i + 1, st = n > k ? 'done' : (n === k ? 'now' : 'todo');
+      return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span>' + t + '</li>';
+    }).join('') + '</ol>';
+  }
   function show(inv) {
     cur = inv; picked = 0;
-    var edit = ADMIN && inv.status === 'draft';
+    var edit = ADMIN && inv.status === 'draft', nx = inv.next || {key: 'check', step: 1, title: '', text: ''};
     var rows = inv.lines.map(function (l) {
       return '<tr data-line="' + esc(l.id) + '"><td>' + (edit ? '<input class="d" style="width:100%" value="' + esc(l.description) + '">' : esc(l.description)) + '</td><td>' +
         (edit ? '<input class="q" style="width:4em" inputmode="decimal" value="' + esc(l.qty) + '">' : esc(l.qty)) + '</td><td>' +
         (edit ? '<input class="u" style="width:7em" inputmode="decimal" value="' + esc(money(l.unit_price)) + '">' : money(l.unit_price)) + '</td><td>' + money(l.tax_amount) + '</td><td>' + money(l.amount) + '</td>' + (edit ? '<td><button class="ap-btn alt" data-rm="' + esc(l.id) + '" title="Remove a charge that does not apply">Remove</button></td>' : '') + '</tr>';
     }).join('');
-    var err = inv.last_error ? '<p style="color:#b91c1c">ERPX said: ' + esc(inv.last_error) + ' (attempt ' + esc(inv.attempts) + '; it is retried automatically)</p>' : '';
+    var matched = inv.erpx_party_id ? '<span class="iv-chip-ok">&#10003; Matched in ERPX (customer ' + esc(inv.erpx_party_id) + ')</span>' : '<span class="iv-chip-warn">Not matched to an ERPX customer yet</span>';
+    var email = realEmail(inv.customer_email || '');
+    var err = inv.last_error ? '<div class="iv-err"><strong>ERPX said:</strong> ' + esc(inv.last_error) + ' <span class="ap-muted">(attempt ' + esc(inv.attempts) + ', retried automatically)</span></div>' : '';
+    var posted = inv.status === 'posted';
+    var action = '';
+    if (ADMIN && nx.key === 'check') { action = '<button class="ap-btn" id="approve" type="button">Approve and send to ERPX</button>'; }
+    else if (ADMIN && nx.key === 'post') { action = '<button class="ap-btn" id="post" type="button">Send to ERPX</button>'; }
+    else if (nx.key === 'email') { action = '<button class="ap-btn" id="send" type="button">Email to ' + esc(email || 'customer') + '</button>'; }
+    else if (nx.key === 'fix' && ADMIN) { action = '<button class="ap-btn" id="post" type="button">Try again now</button>'; }
     if (!box.open) { box.showModal(); }
-    box.innerHTML = '<h2>' + esc(inv.invoice_no) + ' <span class="ap-badge">' + esc(LABEL[inv.status] || inv.status) + '</span><a href="#" id="back" class="ap-dx" aria-label="Close">&times;</a></h2>' +
-      '<p>' + esc(inv.customer_name) + (inv.customer_tin ? ' &middot; TIN ' + esc(inv.customer_tin) : '') + '<br>Request ' + esc(inv.reference) + ' &middot; Invoice date ' + esc(inv.invoice_date) + ' &middot; Due ' +
-      (edit ? '<input id="due" type="date" value="' + esc(inv.due_date) + '">' : esc(inv.due_date)) + '</p>' +
-      (edit ? '<div class="ap-card"><p class="ap-muted">Pick the customer from your ERPX list, or fix the email / TIN below. ERPX uses them to tell customers apart.</p>' +
-        '<label class="ap-field"><span>Find an ERPX customer</span><input id="csearch" type="search" autocomplete="off" placeholder="Name, email or TIN"></label><div id="cres"></div>' +
-        '<label class="ap-field"><span>Customer email</span><input id="cemail" type="email" value="' + esc(/@invalid\.example$/.test(inv.customer_email || '') ? '' : (inv.customer_email || '')) + '"></label>' +
-        '<label class="ap-field"><span>Customer TIN</span><input id="ctin" value="' + esc(inv.customer_tin || '') + '"></label></div>' : '') + err +
-      '<table class="ap-table"><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax (' + esc(money(inv.tax_rate)) + '%)</th><th>Amount</th>' + (edit ? '<th></th>' : '') + '</tr>' + rows + '</table>' +
-      '<p>Subtotal <strong>' + money(inv.subtotal) + '</strong> &middot; Discount ' + (edit ? '<input id="disc" style="width:6em" inputmode="decimal" value="' + esc(money(inv.discount)) + '">' : money(inv.discount)) +
-      ' &middot; Tax <strong>' + money(inv.tax_amount) + '</strong> &middot; Total <strong>' + money(inv.total) + '</strong></p>' +
+    box.innerHTML = '<h2>' + esc(inv.invoice_no) + ' <span class="ap-badge">' + esc(nx.key === 'done' ? 'Done' : 'Step ' + nx.step + ' of 3') + '</span><a href="#" id="back" class="ap-dx" aria-label="Close">&times;</a></h2>' +
+      stepper(nx.step) +
+      '<div class="iv-next iv-' + esc(nx.key) + '"><div><strong>' + esc(nx.title) + '</strong><p>' + esc(nx.text) + '</p></div><div class="iv-act">' + action + '</div></div>' + err +
+      '<div class="iv-cols"><div class="iv-box"><h3>Bill to</h3><p class="iv-who"><strong>' + esc(inv.customer_name) + '</strong><br><span class="ap-muted">' + esc(email || 'No email yet') + (inv.customer_tin ? ' &middot; TIN ' + esc(inv.customer_tin) : '') + '</span></p><p>' + matched + '</p>' +
+      (edit ? '<label class="ap-field"><span>Find in the ERPX customer list</span><input id="csearch" type="search" autocomplete="off" placeholder="Name, email or TIN"></label><div id="cres"></div>' +
+        '<div class="ap-grid"><label class="ap-field"><span>Customer email</span><input id="cemail" type="email" value="' + esc(email) + '"></label>' +
+        '<label class="ap-field"><span>Customer TIN</span><input id="ctin" value="' + esc(inv.customer_tin || '') + '"></label></div>' : '') + '</div>' +
+      '<div class="iv-box"><h3>Invoice</h3><dl class="iv-dl"><dt>Request</dt><dd>' + esc(inv.reference) + '</dd><dt>Invoice date</dt><dd>' + esc(inv.invoice_date) + '</dd><dt>Due</dt><dd>' + (edit ? '<input id="due" type="date" value="' + esc(inv.due_date) + '">' : esc(inv.due_date)) + '</dd>' +
+      (posted ? '<dt>ERPX invoice</dt><dd><strong>' + esc(inv.erpx_invoice_no) + '</strong></dd><dt>Posted</dt><dd>' + esc(inv.posted_at) + '</dd>' : '') +
+      (inv.sent_at ? '<dt>Emailed</dt><dd>' + esc(inv.sent_to) + ' &middot; ' + esc(inv.sent_at) + ' UTC</dd>' : '') + '</dl></div></div>' +
+      '<h3 class="iv-h">Charges</h3><table class="ap-table"><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax (' + esc(money(inv.tax_rate)) + '%)</th><th>Amount</th>' + (edit ? '<th></th>' : '') + '</tr>' + rows + '</table>' +
+      '<div class="iv-tot"><span>Subtotal <b>' + money(inv.subtotal) + '</b></span><span>Discount ' + (edit ? '<input id="disc" style="width:6em" inputmode="decimal" value="' + esc(money(inv.discount)) + '">' : '<b>' + money(inv.discount) + '</b>') + '</span><span>Tax <b>' + money(inv.tax_amount) + '</b></span><span class="iv-total">Total <b>' + money(inv.total) + '</b></span></div>' +
       '<label class="ap-field"><span>Notes</span>' + (edit ? '<input id="notes" value="' + esc(inv.notes) + '">' : '<span>' + esc(inv.notes) + '</span>') + '</label>' +
-      (inv.status === 'verified' ? '<p class="ap-muted">Verified by finance on ' + esc(inv.verified_at) + '.</p>' : '') +
-      (inv.status === 'posted' ? '<p>ERPX invoice <strong>' + esc(inv.erpx_invoice_no) + '</strong> &middot; posted ' + esc(inv.posted_at) + '</p>' : '') +
-      '<div class="ap-card"><h3>Send to the customer</h3><p class="ap-muted">The PDF is made when you download or send it and is not kept on the server. Posting to ERPX is separate and can be done later by finance.</p>' +
-      '<label class="ap-field"><span>Customer email</span><input id="to" type="email" value="' + esc(/@invalid\.example$/.test(inv.customer_email || '') ? '' : (inv.customer_email || '')) + '"></label>' +
-      '<a class="ap-btn alt" style="display:inline-block;text-decoration:none" target="_blank" rel="noopener" href="api/allpest/invoices.php?pdf=' + encodeURIComponent(inv.id) + '&download=1">Download PDF</a> ' +
-      '<button class="ap-btn" id="send">Email to customer</button>' +
-      (inv.sent_at ? '<p class="ap-muted">Last emailed to ' + esc(inv.sent_to) + ' on ' + esc(inv.sent_at) + ' (UTC).</p>' : '') + '</div>' +
-      '<p id="inline" class="ap-muted"></p>' +
-      (edit ? '<button class="ap-btn alt" id="save">Save changes</button> <button class="ap-btn" id="verify">Verify charges</button>' : '') +
-      (ADMIN && inv.status === 'verified' ? '<button class="ap-btn" id="post">Post to ERPX</button> <button class="ap-btn alt" id="reopen">Reopen for changes</button>' : '') +
-      (inv.status === 'posting' ? '<p class="ap-muted">Waiting for ERPX. It is retried automatically; nothing more to do.</p>' : '');
+      '<details class="iv-more"' + (nx.key === 'email' ? ' open' : '') + '><summary>Email or download the PDF</summary><div class="ap-card">' +
+      '<label class="ap-field"><span>Send to</span><input id="to" type="email" value="' + esc(email) + '"></label>' +
+      '<a class="ap-btn alt" target="_blank" rel="noopener" href="api/allpest/invoices.php?pdf=' + encodeURIComponent(inv.id) + '&download=1">Download PDF</a>' +
+      (nx.key === 'email' ? '' : '<button class="ap-btn alt" id="send" type="button">' + (inv.sent_at ? 'Email again' : 'Email to customer') + '</button>') +
+      '<p class="ap-muted">The PDF is made when you download or send it and is not kept on the server.</p></div></details>' +
+      '<p id="inline" class="ap-muted" role="status"></p>' +
+      '<p class="iv-foot">' + (edit ? '<button class="ap-btn alt" id="save" type="button">Save draft</button>' : '') + (ADMIN && inv.status === 'verified' ? '<button class="ap-btn alt" id="reopen" type="button">Reopen for changes</button>' : '') + '<button class="ap-btn alt" id="close2" type="button">Close</button></p>';
   }
   function note(t, bad) { var n = document.getElementById('inline'); if (n) { n.textContent = t; n.style.color = bad ? '#b91c1c' : ''; } say(t, bad); }
   var picked = 0, ctm = null;
@@ -169,7 +199,11 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
         .then(function (inv) { show(inv); note('Line removed. It will not be charged.'); loadList(); }).catch(function (e) { note(e.message, true); });
       return;
     }
-    if (id === 'back') { ev.preventDefault(); box.close(); say(''); loadList(); }
+    if (id === 'back' || id === 'close2') { ev.preventDefault(); box.close(); say(''); loadList(); }
+    else if (id === 'approve') {
+      note('Checking and sending to ERPX...'); ev.target.disabled = true;
+      call(Object.assign({action: 'approve'}, collect())).then(function (inv) { show(inv); note(inv.status === 'posted' ? 'Sent to ERPX as ' + inv.erpx_invoice_no + '.' : 'Queued for ERPX. It retries automatically if ERPX is busy.'); loadList(); }).catch(function (e) { ev.target.disabled = false; note(e.message, true); });
+    }
     else if (id === 'send') {
       var to = (document.getElementById('to').value || '').trim();
       note('Sending...');

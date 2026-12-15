@@ -147,8 +147,8 @@ final class ApScreensTest extends TestCase
         $v = (string)file_get_contents($this->root . '/modules/allpest_invoices/allpest_invoices.php');
         $this->assertStringContainsString('<dialog id="inv">', $v, 'view and edit open in a modal');
         $this->assertStringContainsString('showModal()', $v);
-        foreach (['ap-badge mail', 'ap-badge none', 'ap-badge err', "'notemailed'", "'emailed'", "'posted'", 'id="psize"', 'data-p=', 'data-open='] as $needle) { $this->assertStringContainsString($needle, $v, $needle); }
-        $this->assertStringContainsString("'Edit' : 'View'", $v, 'Edit for a draft, View otherwise');
+        foreach (['ap-badge err', "'sending'", "'email'", "'done'", 'iv-steps', 'id="approve"', 'id="psize"', 'data-p=', 'data-open='] as $needle) { $this->assertStringContainsString($needle, $v, $needle); }
+        $this->assertStringContainsString("'Review' : 'Open'", $v, 'Review for a draft, Open otherwise');
         $this->assertStringContainsString('LIMIT 1000', (string)file_get_contents($this->root . '/api/allpest/invoices.php'));
     }
 
