@@ -93,6 +93,10 @@ final class ApReportHubTest extends TestCase
         foreach (['admin.pages', 'api/allpest/report_hub.php', 'id="rh-tabs"', 'role="tablist"', 'id="rh-chips"', 'id="rh-filters"', 'id="rh-table"', 'Download PDF', 'Download Excel', 'role="status"', 'data-range="month"'] as $n) {
             $this->assertTrue(str_contains($m, $n), "screen has $n");
         }
+        // phone layout: rows become cards, filters fold away, the period buttons scroll sideways, touch targets are large
+        foreach (['@media(max-width:720px)', 'class="rh-cards"', 'rh-card', 'id="rh-ftoggle"', 'aria-expanded', 'min-height:44px', 'overflow-x:auto', "addEventListener('change'"] as $n) {
+            $this->assertTrue(str_contains($m, $n), "phone layout has $n");
+        }
         $a = $this->src('api/allpest/report_hub.php');
         foreach (['admin.pages', 'pdf', 'xlsx', 'ApReportHub::run'] as $n) { $this->assertTrue(str_contains($a, $n), "api has $n"); }
         $this->assertTrue(str_contains($this->src('core/allpest/ApForms.php'), "'allpest_reports' => ['Reports'"));
