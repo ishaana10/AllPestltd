@@ -28,6 +28,12 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.technicians')
 .ap-scope .tc-acts{white-space:nowrap}.ap-scope .tc-acts .ap-btn{padding:6px 10px;font-size:13px;min-height:0;margin:0 2px 2px 0}
 .ap-scope .tc-sub{display:block;font-size:12px;color:#64748b;font-weight:400}
 .ap-scope .tc-form .ap-field input,.ap-scope .tc-form .ap-field select{width:100%;box-sizing:border-box}
+.ap-scope .sg-prev{display:flex;align-items:center;justify-content:center;min-height:110px;padding:10px;border:1px dashed #94a3b8;border-radius:12px;background:repeating-conic-gradient(#f1f5f9 0 25%,#fff 0 50%) 0 0/16px 16px}
+.ap-scope .sg-prev img{max-width:100%;max-height:150px}
+.ap-scope .sg-tabs{display:flex;gap:6px;margin:14px 0 10px}.ap-scope .sg-tabs button{flex:1;padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font:inherit;font-weight:600;cursor:pointer}
+.ap-scope .sg-tabs button[aria-pressed="true"]{background:#0f766e;border-color:#0f766e;color:#fff}
+.ap-scope .sg-pad{width:100%;height:170px;border:2px dashed #94a3b8;border-radius:12px;background:#fff;touch-action:none}
+.ap-scope .sg-note{font-size:13px;color:#64748b;margin:8px 0 0}
 @media(max-width:720px){.ap-scope input,.ap-scope select{font-size:16px}}
 </style>
 <div class="ap-scope">
@@ -88,8 +94,8 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.technicians')
     if (!data.items.length) { box.innerHTML = '<p class="ap-muted">No technicians yet. Press Add technician.</p>'; return; }
     if (!rows.length) { box.innerHTML = '<p class="ap-muted">Nothing matches.</p>'; return; }
     box.innerHTML = '<table class="ap-table"><tr><th>Technician</th><th>Status</th><th>Registration</th><th>Documents</th><th></th></tr>' + rows.map(function (i) {
-      return '<tr><td><strong>' + esc(i.full_name) + '</strong><span class="tc-sub">' + esc([i.phone, i.email].filter(Boolean).join(' · ')) + '</span></td><td>' + pill(i) + '</td><td>' + esc(i.registration_no || '') + '<span class="tc-sub">expires ' + (i.registration_expiry ? esc(i.registration_expiry) : 'not set') + '</span></td><td>' + i.docs + '</td>' +
-        '<td class="tc-acts"><button type="button" class="ap-btn" data-act="docs" data-id="' + esc(i.id) + '">Documents' + (i.docs ? ' (' + i.docs + ')' : '') + '</button><button type="button" class="ap-btn alt" data-act="edit" data-id="' + esc(i.id) + '">Edit</button></td></tr>';
+      return '<tr><td><strong>' + esc(i.full_name) + '</strong><span class="tc-sub">' + esc([i.phone, i.email].filter(Boolean).join(' · ')) + '</span>' + (i.signature_file_id ? '' : '<span class="tc-sub" style="color:#b45309">No signature on file</span>') + '</td><td>' + pill(i) + '</td><td>' + esc(i.registration_no || '') + '<span class="tc-sub">expires ' + (i.registration_expiry ? esc(i.registration_expiry) : 'not set') + '</span></td><td>' + i.docs + '</td>' +
+        '<td class="tc-acts"><button type="button" class="ap-btn" data-act="docs" data-id="' + esc(i.id) + '">Documents' + (i.docs ? ' (' + i.docs + ')' : '') + '</button><button type="button" class="ap-btn alt" data-act="sig" data-id="' + esc(i.id) + '">' + (i.signature_file_id ? 'Signature \u2713' : 'Add signature') + '</button><button type="button" class="ap-btn alt" data-act="edit" data-id="' + esc(i.id) + '">Edit</button></td></tr>';
     }).join('') + '</table>';
     if (window.ApCards) { window.ApCards.scan(); }
   }
@@ -146,10 +152,54 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.technicians')
       });
     }).catch(function () { say('Could not load the documents.', true); });
   }
+
+  function loadPad() {
+    return window.ApSignPad ? Promise.resolve() : new Promise(function (res, rej) {
+      var s = document.createElement('script'); s.src = 'assets/js/allpest/signpad.js?v=<?php echo (int)filemtime(dirname(__DIR__, 2) . '/assets/js/allpest/signpad.js'); ?>'; s.onload = res; s.onerror = rej; document.head.appendChild(s);
+    });
+  }
+  function sig(t) {
+    var mode = 'photo', pad = null, cur = t.signature_file_id;
+    var cp = cur ? '<img alt="Current signature" src="' + fileUrl(cur) + '&t=' + Date.now() + '">' : '<span class="ap-muted">No signature on file yet</span>';
+    modal({title: 'Signature: ' + t.full_name, saveLabel: 'Save signature',
+      body: '<div class="tc-form"><div class="sg-prev" id="sg_prev">' + cp + '</div>' +
+        '<div class="sg-tabs" role="group" aria-label="How to add the signature"><button type="button" data-m="photo" aria-pressed="true">Upload a photo</button><button type="button" data-m="draw" aria-pressed="false">Draw it</button></div>' +
+        '<div id="sg_photo"><label class="ap-field"><span>Photo or scan of the signature</span><input id="sg_file" type="file" accept="image/*"></label><p class="sg-note">Sign with a dark pen on plain white paper, in good light, and fill the picture with the signature. The paper is removed automatically so only the ink prints.</p></div>' +
+        '<div id="sg_draw" hidden><canvas class="sg-pad" id="sg_pad"></canvas><p class="sg-note">Sign in the box with a finger, stylus or mouse. <button type="button" class="ap-btn alt" id="sg_clear" style="min-height:0;padding:4px 12px;font-size:13px">Clear</button></p></div>' +
+        (cur ? '<p><button type="button" class="ap-btn warn" id="sg_remove" style="min-height:0;padding:6px 12px;font-size:13px">Remove the stored signature</button></p>' : '') + '</div>',
+      onSave: function (m) {
+        var done = function () { say('Signature saved for ' + t.full_name + '.'); load(); };
+        if (mode === 'photo') {
+          var f = m.el.querySelector('#sg_file').files[0]; if (!f) { return Promise.reject(new Error('Choose a photo of the signature first.')); }
+          var fd = new FormData(); fd.append('action', 'set_signature'); fd.append('technician_id', t.id); fd.append('file', f);
+          return fetch(api, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'The signature could not be saved.'); } done(); }); });
+        }
+        var png = pad && pad.toPng(); if (!png) { return Promise.reject(new Error('Draw the signature in the box first.')); }
+        return post({action: 'set_signature', technician_id: t.id, png: png}).then(done);
+      }}).then(function (m) {
+      if (!m) { return; }
+      var prev = m.el.querySelector('#sg_prev'), pf = m.el.querySelector('#sg_file');
+      pf.addEventListener('change', function () {
+        var f = pf.files[0]; if (!f) { return; }
+        var u = URL.createObjectURL(f); prev.innerHTML = '<img alt="Chosen picture" src="' + u + '">';
+      });
+      m.el.querySelectorAll('[data-m]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          mode = b.dataset.m;
+          m.el.querySelectorAll('[data-m]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+          m.el.querySelector('#sg_photo').hidden = mode !== 'photo'; m.el.querySelector('#sg_draw').hidden = mode !== 'draw';
+          if (mode === 'draw' && !pad) { loadPad().then(function () { pad = window.ApSignPad(m.el.querySelector('#sg_pad')); }, function () { m.setError('The drawing pad could not load. Reload the page.'); }); }
+        });
+      });
+      m.el.querySelector('#sg_clear').addEventListener('click', function () { if (pad) { pad.clear(); } });
+      var rm = m.el.querySelector('#sg_remove');
+      if (rm) { rm.addEventListener('click', function () { post({action: 'clear_signature', technician_id: t.id}).then(function () { say('Signature removed.'); m.close(); load(); }, function (e) { m.setError(e.message); }); }); }
+    });
+  }
   box.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-act]'); if (!b) { return; }
     var i = item(b.dataset.id); if (!i) { return; }
-    ({docs: docs, edit: addOrEdit})[b.dataset.act](i);
+    ({docs: docs, edit: addOrEdit, sig: sig})[b.dataset.act](i);
   });
   chips.addEventListener('click', function (ev) { var b = ev.target.closest('[data-f]'); if (b) { filt = b.dataset.f; draw(); } });
   document.getElementById('q').addEventListener('input', function (ev) { term = ev.target.value; draw(); });

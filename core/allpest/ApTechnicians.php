@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/ApId.php';
 require_once __DIR__ . '/ApDb.php';
 require_once __DIR__ . '/ApSettings.php';
+require_once __DIR__ . '/ApUploads.php';
 
 /** Fumigation technicians (with registrations) and the supervising Biosecurity officers (no login). */
 final class ApTechnicians
@@ -27,6 +28,26 @@ final class ApTechnicians
         $row['created_at'] = gmdate('Y-m-d H:i:s');
         ApDb::get()->insert('ap_technicians', $row);
         return $id;
+    }
+
+    /** Keep a signature image on the technician's profile. The earlier file stays: records already signed point at it. @return string the new file id */
+    public static function setSignature(string $technicianId, string $pngBytes, string $userOrIp, string $device): string
+    {
+        $db = ApDb::get();
+        if (!$db->fetchOne('SELECT id FROM ap_technicians WHERE id = ?', [$technicianId])) { throw new InvalidArgumentException('Technician not found.'); }
+        try {
+            $r = ApUploads::storePng($pngBytes, 'signature', $userOrIp, $device);
+        } catch (ApUploadRejected $e) {
+            throw new InvalidArgumentException($e->getMessage());
+        }
+        $db->update('ap_technicians', ['signature_file_id' => $r['file_id'], 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$technicianId]);
+        return $r['file_id'];
+    }
+
+    /** Stop using the stored signature (the file itself is kept for the records that were signed with it). */
+    public static function clearSignature(string $technicianId): void
+    {
+        ApDb::get()->update('ap_technicians', ['signature_file_id' => null, 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$technicianId]);
     }
 
     /** Attach an uploaded file (registration, certificate) to a technician. */

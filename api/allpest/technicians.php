@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-/** Admin API: technicians and officers. GET ?view=1 (profiles with status) | ?documents=1&technician_id= | ?list=technicians|officers|expiring ; POST action=save|add_document|create_technician|add_officer|attach_file. */
+/** Admin API: technicians and officers. GET ?view=1 (profiles with status) | ?documents=1&technician_id= | ?list=technicians|officers|expiring ; POST action=save|add_document|create_technician|add_officer|attach_file|set_signature (file = photo/scan, or png = drawn data URL)|clear_signature. */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApTechnicians'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApUploads', 'ApSignatureImage', 'ApSigning', 'ApTechnicians'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 header('Content-Type: application/json');
 $db = NuDatabase::getInstance();
@@ -42,6 +42,24 @@ switch ((string)($in['action'] ?? '')) {
         break;
     case 'attach_file':
         ApTechnicians::attachFile((string)($in['technician_id'] ?? ''), (string)($in['file_id'] ?? ''), (string)($in['label'] ?? ''));
+        echo json_encode(['ok' => true]);
+        break;
+    case 'set_signature':
+        $tid = (string)($in['technician_id'] ?? '');
+        if (isset($_FILES['file']) && is_uploaded_file((string)($_FILES['file']['tmp_name'] ?? ''))) {
+            if ((int)$_FILES['file']['error'] !== UPLOAD_ERR_OK) { throw new InvalidArgumentException('The upload failed. Try a smaller picture.'); }
+            $png = ApSignatureImage::fromPhoto((string)file_get_contents($_FILES['file']['tmp_name']));
+        } elseif (($in['png'] ?? '') !== '') {
+            try { $png = ApSigning::checkedPng((string)$in['png']); } catch (ApSigningRefused $e) { throw new InvalidArgumentException($e->getMessage()); }
+        } else {
+            throw new InvalidArgumentException('Choose a picture or draw the signature first.');
+        }
+        ApUploads::configure($db, null);
+        $fid = ApTechnicians::setSignature($tid, $png, (string)($_SESSION['nu_user_id'] ?? 'unknown'), substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255));
+        echo json_encode(['file_id' => $fid]);
+        break;
+    case 'clear_signature':
+        ApTechnicians::clearSignature((string)($in['technician_id'] ?? ''));
         echo json_encode(['ok' => true]);
         break;
     default: http_response_code(400); echo json_encode(['error' => 'Unknown action']);
