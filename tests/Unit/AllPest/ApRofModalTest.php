@@ -129,6 +129,7 @@ final class ApRofModalTest extends TestCase
         $this->assertTrue(!str_contains($bb, 'stated_volume_m3'), 'Section B no longer carries the stated volume');
         $c = substr($s, $b, strpos($s, 'function tpost') - $b);
         foreach (["action: 'precheck'", 'm_inc', 'm_chl', 'm_eq', 'm_fc', 'm_sv', 'm_h', 'Save and calculate', 'm_suitable', 'm_heaters'] as $n) { $this->assertTrue(str_contains($c, $n), "Section C modal has $n"); }
+        foreach (['eqCard', 'make_model', 'serial_no', 'location', 'last_calibrated_on', 'next_audit_due', 'S/N', 'ap-eq'] as $n) { $this->assertTrue(str_contains($c . $this->src('assets/css/allpest-studio.css'), $n), "Section C equipment list shows $n"); }
         $w = $this->src('assets/js/allpest/rof.js');
         $this->assertTrue(!str_contains($w, "action: 'precheck'") && str_contains($w, 'goC'), 'the workspace no longer collects the check inputs');
         $this->assertTrue(!str_contains($s . $w, 'locked_calc') , 'no lock mode added');
