@@ -97,7 +97,20 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.pages')) {
   });
   [f, t].forEach(function (e) { e.addEventListener('change', function () { mark('custom'); }); });
   document.getElementById('rp-go').addEventListener('click', show);
-  function out(kind) { if (!f.value || !t.value || f.value > t.value) { say('Choose a valid date range.', true); return; } say('Preparing your ' + (kind === 'pdf' ? 'PDF' : 'Excel file') + '. It downloads in a moment.'); location.href = api + '?' + q() + '&' + kind + '=1'; }
+  function out(kind) {
+    if (!f.value || !t.value || f.value > t.value) { say('Choose a valid date range.', true); return; }
+    var what = kind === 'pdf' ? 'PDF' : 'Excel file', magic = kind === 'pdf' ? '%PDF' : 'PK';
+    say('Preparing your ' + what + '...');
+    fetch(api + '?' + q() + '&' + kind + '=1', {credentials: 'same-origin'}).then(function (r) {
+      if (!r.ok) { return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'Could not prepare the ' + what + '.'); }); }
+      var m = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
+      return r.blob().then(function (blob) { return blob.slice(0, 4).text().then(function (h) {
+        if (h.indexOf(magic) !== 0) { throw new Error('The server did not send a valid ' + what + '. Please try again, or tell support.'); }
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = m ? m[1] : 'report'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); say('Your ' + what + ' is ready.');
+      }); });
+    }).catch(function (e) { say(e.message || 'Could not download.', true); });
+  }
   document.getElementById('rp-pdf').addEventListener('click', function () { out('pdf'); });
   document.getElementById('rp-xl').addEventListener('click', function () { out('xlsx'); });
   var r0 = range('month'); f.value = iso(r0[0]); t.value = iso(r0[1]); mark('month'); show();

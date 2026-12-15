@@ -102,4 +102,24 @@ final class ApReportHubTest extends TestCase
         $this->assertTrue(str_contains($this->src('core/allpest/ApForms.php'), "'allpest_reports' => ['Reports'"));
         $this->assertTrue(str_contains($this->src('assets/js/nubuilder-next.js'), "'allpest_reports'"));
     }
+
+    public function testDownloadsAreSentCleanAndAFailureIsNeverSavedAsAFile(): void
+    {
+        require_once dirname(__DIR__, 3) . '/core/allpest/ApDownload.php';
+        $h = ApDownload::headers('abcd', 'application/pdf', 'My report 1.pdf');
+        $this->assertContains('Content-Length: 4', $h);
+        $this->assertContains('X-Content-Type-Options: nosniff', $h);
+        $this->assertContains('Content-Encoding: identity', $h);
+        $this->assertTrue(str_contains(implode("\n", $h), 'filename="My report 1.pdf"'));
+        foreach (['api/allpest/report_hub.php', 'api/allpest/ops_report.php'] as $f) {
+            $a = $this->src($f);
+            $this->assertTrue(str_contains($a, 'ApDownload::sendBuilt'), "$f builds the file before sending any download headers");
+            $this->assertFalse(str_contains($a, "header('Content-Disposition"), "$f leaves headers to ApDownload");
+        }
+        foreach (['modules/allpest_reports/allpest_reports.php', 'modules/allpest_ops_report/allpest_ops_report.php'] as $f) {
+            $m = $this->src($f);
+            $this->assertTrue(str_contains($m, "indexOf(magic) !== 0"), "$f checks the file before saving it");
+            $this->assertFalse(str_contains($m, 'location.href'), "$f does not navigate away to download");
+        }
+    }
 }
