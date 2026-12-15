@@ -25,7 +25,13 @@ final class ApFormsTest extends TestCase
     private function fieldNames(array $layout): array
     {
         $out = [];
-        foreach ($layout as $node) { foreach (($node['children'] ?? [$node]) as $f) { if (isset($f['name'])) { $out[] = $f['name']; } } }
+        $walk = function (array $nodes) use (&$walk, &$out): void {
+            foreach ($nodes as $f) {
+                if (isset($f['name'])) { $out[] = $f['name']; }
+                if (isset($f['children'])) { $walk($f['children']); }
+            }
+        };
+        $walk($layout);
         return $out;
     }
 
@@ -228,5 +234,37 @@ final class ApFormsTest extends TestCase
         ApForms::provisionPublicShare($this->db, 1, '123e4567-e89b-12d3-a456-426614174000', '');
         $by = (string)$this->db->fetchOne('SELECT fs_created_by AS c FROM nu_form_shares')['c'];
         $this->assertTrue(strlen($by) <= 32, 'the studio column is VARCHAR(32)');
+    }
+
+    public function testRequestFormIsGroupedWithLabelsAboveAndNoTruncatedLabels(): void
+    {
+        $layout = ApForms::definitions()['ap_requests']['layout'];
+        $groups = array_values(array_filter($layout, fn ($n) => ($n['type'] ?? '') === 'group'));
+        $this->assertSame(['Request', 'Customer', 'Site', 'Notes'], array_map(fn ($g) => $g['label'], array_slice($groups, 0, 4)));
+        $style = array_values(array_filter($layout, fn ($n) => ($n['type'] ?? '') === '_form_style'));
+        $this->assertSame('top', $style[0]['label_align']);
+        $names = $this->fieldNames($layout);
+        foreach (['reference', 'job_type', 'status', 'requested_date', 'customer_name', 'customer_email', 'customer_phone', 'customer_tin', 'customer_address', 'site_town', 'site_address', 'notes', 'container_list'] as $n) { $this->assertContains($n, $names); }
+        $walk = function (array $nodes) use (&$walk): void {
+            foreach ($nodes as $f) {
+                if (isset($f['label']) && ($f['type'] ?? '') !== 'group') { $this->assertLessThanOrEqual(34, strlen((string)$f['label']), 'label too long to sit above a field: ' . $f['label']); }
+                if (isset($f['children'])) { $walk($f['children']); }
+            }
+        };
+        $walk($layout);
+    }
+
+    public function testRequiredFieldsAndDefaultsSurviveTheRegrouping(): void
+    {
+        $byName = [];
+        $walk = function (array $nodes) use (&$walk, &$byName): void { foreach ($nodes as $f) { if (isset($f['name'])) { $byName[$f['name']] = $f; } if (isset($f['children'])) { $walk($f['children']); } } };
+        $walk(ApForms::definitions()['ap_requests']['layout']);
+        $this->assertTrue($byName['customer_name']['required']);
+        $this->assertTrue($byName['customer_email']['required']);
+        $this->assertSame('fumigation', $byName['job_type']['default_value']);
+        $this->assertTrue($byName['job_type']['readonly']);
+        $this->assertTrue($byName['container_list']['readonly']);
+        $this->assertSame('ap_staff_request_ref', $byName['reference']['sequence_code']);
+        $this->assertSame('consignments', $byName['consignments']['name']);
     }
 }
