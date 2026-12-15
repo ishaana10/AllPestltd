@@ -10,7 +10,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.pages')) {
 $who = trim(explode(' ', trim((string)($_SESSION['nu_name'] ?? $_SESSION['nu_username'] ?? '')))[0] ?? '');
 ?>
 <style>
-.apd{--g1:#16a34a;--g2:#0f766e;--g3:#0e7490;--ink:#0f2a1c;--mut:#5b6f63;--line:#e3ebe6;--card:#fff;--bad:#dc2626;--warn:#d97706;--info:#0e7490;--ok:#16a34a;color:var(--ink);max-width:1280px;margin:0 auto}
+.apd{--g1:#16a34a;--g2:#0f766e;--g3:#0e7490;--ink:#0f2a1c;--mut:#5b6f63;--line:#e3ebe6;--card:#fff;--bad:#dc2626;--warn:#d97706;--info:#0e7490;--ok:#16a34a;color:var(--ink);width:100%;max-width:none;margin:0}
 .apd *{box-sizing:border-box}
 .apd h2{font-size:15px;font-weight:700;margin:0;letter-spacing:.01em}
 .apd .hero{position:relative;overflow:hidden;border-radius:20px;padding:26px 28px;color:#fff;background:linear-gradient(120deg,#0b3d2a 0%,#0f766e 55%,#0e7490 100%);box-shadow:0 18px 40px rgba(15,118,110,.28)}
@@ -56,7 +56,9 @@ $who = trim(explode(' ', trim((string)($_SESSION['nu_name'] ?? $_SESSION['nu_use
 .apd .seg button{all:unset;cursor:pointer;padding:5px 12px;border-radius:99px;font-size:12.5px;font-weight:700;color:var(--mut)}
 .apd .seg button[aria-pressed="true"]{background:#fff;color:var(--g2);box-shadow:0 1px 4px rgba(15,42,28,.15)}
 .apd .seg button:focus-visible{outline:2px solid var(--g2)}
-.apd .chart{position:relative;height:230px}
+.apd .chart{position:relative;height:230px;flex:1 1 auto;min-height:230px;overflow:hidden}
+.apd .card.chartcard{display:flex;flex-direction:column}
+@media(min-width:1500px){.apd .tiles{grid-template-columns:repeat(6,minmax(0,1fr))}.apd .tile .val{font-size:27px}.apd .grid2{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 .apd .bar{transform-origin:bottom;animation:apd-grow .7s cubic-bezier(.2,.8,.2,1) both}
 @keyframes apd-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .apd .tip{position:absolute;pointer-events:none;z-index:3;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;color:#fff;background:#0f2a1c;white-space:nowrap;opacity:0;transform:translate(-50%,-110%);transition:opacity .12s}
@@ -113,7 +115,7 @@ $who = trim(explode(' ', trim((string)($_SESSION['nu_name'] ?? $_SESSION['nu_use
   <div id="apd-err"></div>
   <div class="tiles" id="apd-tiles"></div>
   <div class="grid2">
-    <div class="card">
+    <div class="card chartcard">
       <div class="card-h"><h2>Last six months</h2>
         <div class="seg" id="apd-seg" role="group" aria-label="Chart measure"><button type="button" data-m="containers" aria-pressed="true">Containers</button><button type="button" data-m="treatments" aria-pressed="false">Treatments</button><button type="button" data-m="revenue" aria-pressed="false">Revenue</button></div>
       </div>
@@ -178,7 +180,7 @@ $who = trim(explode(' ', trim((string)($_SESSION['nu_name'] ?? $_SESSION['nu_use
     });
   }
   function drawChart() {
-    var box0 = $('apd-chart'), rows = data.months, W = Math.max(280, box0.clientWidth || 640), H = Math.max(180, box0.clientHeight || 230), padL = 44, padB = 28, padT = 14, vals = rows.map(function (r) { return r[measure]; }), max = Math.max.apply(null, vals.concat([measure === 'revenue' ? 100 : 4]));
+    var box0 = $('apd-chart'), rows = data.months, W = Math.max(280, box0.clientWidth || 640), H = Math.max(180, Math.min(box0.clientHeight || 230, 520)), padL = 44, padB = 28, padT = 14, vals = rows.map(function (r) { return r[measure]; }), max = Math.max.apply(null, vals.concat([measure === 'revenue' ? 100 : 4]));
     var step = Math.pow(10, Math.floor(Math.log10(max))) / 2, nice = Math.ceil(max / (step * 4)) * step * 4; max = nice;   // four equal gridline steps
     var bw = (W - padL - 10) / rows.length, g = '', fillId = 'bg' + measure;
     for (var i = 0; i <= 4; i++) { var y = padT + (H - padT - padB) * (1 - i / 4), v = max * i / 4; g += '<line x1="' + padL + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#e8efea" stroke-width="1"/><text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#6b7f73">' + (measure === 'revenue' ? nf(v / 1000, v >= 1000 ? 0 : 1) + (v ? 'k' : '') : nf(v, 0)) + '</text>'; }
