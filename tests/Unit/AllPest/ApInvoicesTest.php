@@ -273,15 +273,23 @@ final class ApInvoicesTest extends TestCase
         $this->assertSame($id, ApInvoices::raiseNow($this->reqId));   // a second click finds the same invoice
     }
 
-    public function testRequestAndRofScreensShowTheInvoiceStateWithARaiseButton(): void
+    public function testOneSharedInvoiceLineIsUsedByTheWorkspaceTheRecordAndTheBoard(): void
     {
-        $api = (string)file_get_contents(dirname(__DIR__, 3) . '/api/allpest/invoices.php');
+        $root = dirname(__DIR__, 3) . '/';
+        $api = (string)file_get_contents($root . 'api/allpest/invoices.php');
         $this->assertTrue(str_contains($api, "'readiness'") && str_contains($api, 'raiseNow'));
+        $line = (string)file_get_contents($root . 'assets/js/allpest/invoice_line.js');
+        foreach (['window.apInvoiceLine', 'Invoice not raised yet', 'Raise invoice', 'readiness=', 'raise_now'] as $n) { $this->assertTrue(str_contains($line, $n), "shared invoice line has $n"); }
         foreach (['modules/allpest_board/allpest_board.php', 'modules/allpest_rof/allpest_rof.php'] as $f) {
-            $m = (string)file_get_contents(dirname(__DIR__, 3) . '/' . $f);
-            foreach (['Invoice not raised yet', 'Raise invoice', 'readiness='] as $n) { $this->assertTrue(str_contains($m, $n), "$f has $n"); }
+            $m = (string)file_get_contents($root . $f);
+            $this->assertTrue(str_contains($m, 'invoice_line.js') && str_contains($m, 'apInvoiceLine'), "$f uses the shared line");
+            $this->assertTrue(!str_contains($m, 'function invoiceLine'), "$f no longer carries its own copy");
         }
-        $rof = (string)file_get_contents(dirname(__DIR__, 3) . '/core/allpest/ApRof.php');
+        $work = (string)file_get_contents($root . 'modules/allpest_work/allpest_work.php');
+        $this->assertTrue(str_contains($work, 'id="s_inv"') && str_contains($work, 'invoice_line.js'), 'the technician workspace has an Invoice step');
+        $rofjs = (string)file_get_contents($root . 'assets/js/allpest/rof.js');
+        $this->assertTrue(str_contains($rofjs, 'apInvoiceLine') && str_contains($rofjs, 'T.request_id') && str_contains($rofjs, 'comes after'), 'the workspace explains the step before the record is closed');
+        $rof = (string)file_get_contents($root . 'core/allpest/ApRof.php');
         $this->assertTrue(str_contains($rof, "'request_id' => \$t['request_id']"), 'the record carries its request id');
     }
 
