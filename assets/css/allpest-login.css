@@ -1,44 +1,46 @@
-/* All Pest sign-in page: three drifting gradient glows over a deep green base, a faint pest-control symbol
-   pattern, and a frosted-glass sign-in card. */
+/* All Pest sign-in page: deep green base, a fine dot grid, three soft gradient glows and a clean white card. */
 .nu-login {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   flex-direction: column;
-  gap: 20px;
-  background-color: #062014;
-  background-image:
-    url("../img/allpest-login-pattern.svg"),
-    linear-gradient(155deg, #062014 0%, #0e3d27 55%, #135a37 100%);
-  background-repeat: repeat, no-repeat;
-  background-size: 260px 260px, cover;
+  gap: 22px;
+  background: linear-gradient(160deg, #03120c 0%, #072a1d 50%, #0a3a2b 100%);
 }
 .nu-login > * { position: relative; z-index: 1; }
 
-/* three gradient glows: leaf green, teal, warm amber */
+/* a fine dot grid that fades out toward the edges */
+.nu-login::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, .16) 1px, transparent 1.4px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, #000 15%, transparent 78%);
+  mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, #000 15%, transparent 78%);
+}
+
+/* three soft gradient glows (emerald, teal, lime) that blend into the dark base */
 .nu-login-bg { position: absolute !important; inset: 0; z-index: 0 !important; pointer-events: none; overflow: hidden; }
-.nu-orb { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .75; will-change: transform; }
+.nu-orb { position: absolute; border-radius: 50%; filter: blur(90px); mix-blend-mode: screen; will-change: transform; }
 .nu-orb-1 {
-  width: 52vmax; height: 52vmax; left: -14vmax; top: -16vmax;
-  background: radial-gradient(circle at 35% 35%, #4ade80 0%, #16a34a 45%, transparent 72%);
-  animation: nu-drift-1 22s ease-in-out infinite alternate;
+  width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; opacity: .75;
+  background: radial-gradient(circle, #10b981 0%, rgba(16, 185, 129, 0) 68%);
+  animation: nu-drift-1 28s ease-in-out infinite alternate;
 }
 .nu-orb-2 {
-  width: 46vmax; height: 46vmax; right: -14vmax; top: 10vh;
-  background: radial-gradient(circle at 60% 40%, #2dd4bf 0%, #0e7490 48%, transparent 72%);
-  animation: nu-drift-2 26s ease-in-out infinite alternate;
+  width: 42vmax; height: 42vmax; right: -12vmax; bottom: -16vmax; opacity: .7;
+  background: radial-gradient(circle, #06b6d4 0%, rgba(6, 182, 212, 0) 68%);
+  animation: nu-drift-2 34s ease-in-out infinite alternate;
 }
 .nu-orb-3 {
-  width: 40vmax; height: 40vmax; left: 18vw; bottom: -22vmax;
-  background: radial-gradient(circle at 50% 50%, #fbbf24 0%, #d97706 42%, transparent 70%);
-  opacity: .55;
-  animation: nu-drift-3 30s ease-in-out infinite alternate;
+  width: 30vmax; height: 30vmax; right: 12vw; top: -10vmax; opacity: .4;
+  background: radial-gradient(circle, #a3e635 0%, rgba(163, 230, 53, 0) 68%);
+  animation: nu-drift-3 40s ease-in-out infinite alternate;
 }
-@keyframes nu-drift-1 { to { transform: translate(14vmax, 10vmax) scale(1.18); } }
-@keyframes nu-drift-2 { to { transform: translate(-12vmax, 12vmax) scale(.9); } }
-@keyframes nu-drift-3 { to { transform: translate(10vmax, -12vmax) scale(1.2); } }
+@keyframes nu-drift-1 { to { transform: translate(8vmax, 6vmax) scale(1.1); } }
+@keyframes nu-drift-2 { to { transform: translate(-7vmax, -5vmax) scale(1.08); } }
+@keyframes nu-drift-3 { to { transform: translate(-6vmax, 8vmax) scale(1.15); } }
 
-/* frosted-glass card with its own light palette, so text stays readable on any theme */
+/* clean white card with its own light palette, so text stays readable on any theme */
 .nu-login-card {
   --text-primary: #0f2a1c;
   --text-secondary: #3c5a49;
@@ -48,11 +50,9 @@
   max-width: 410px;
   padding: 40px 34px 34px;
   border-radius: 22px;
-  background: rgba(255, 255, 255, .86);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, .55);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, .42), 0 2px 10px rgba(0, 0, 0, .2), inset 0 1px 0 rgba(255, 255, 255, .7);
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, .6);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 32px 80px rgba(0, 0, 0, .5), 0 0 90px rgba(16, 185, 129, .16);
   animation: nu-card-in .6s cubic-bezier(.2, .8, .2, 1) both;
 }
 @keyframes nu-card-in { from { opacity: 0; transform: translateY(18px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -68,7 +68,7 @@
 .nu-login-card .nu-field label { color: #274a36; }
 .nu-login-card .nu-input {
   padding: 12px 14px; border-radius: 12px; font-size: 15px;
-  background: rgba(255, 255, 255, .9); border: 1.5px solid rgba(15, 42, 28, .14);
+  background: #f6faf7; border: 1.5px solid rgba(15, 42, 28, .14);
   transition: border-color .15s, box-shadow .15s, background .15s;
 }
 .nu-login-card .nu-input:hover { border-color: rgba(22, 163, 74, .5); }
@@ -105,9 +105,8 @@
 .nu-login-foot a:hover, .nu-login-foot a:focus-visible { color: #fde68a; }
 
 @media (max-width: 480px) {
-  .nu-login { background-size: 200px 200px, cover; }
   .nu-login-card { padding: 30px 22px 26px !important; border-radius: 18px !important; }
-  .nu-orb { filter: blur(44px); }
+  .nu-orb { filter: blur(60px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .nu-orb, .nu-login-card { animation: none; }
