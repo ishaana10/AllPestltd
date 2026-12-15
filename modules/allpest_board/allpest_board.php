@@ -125,7 +125,7 @@ $e = fn ($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
       if (r.status === 'cancelled') { return '<div class="ap-steps-off">This request was cancelled.</div>'; }
       var names = ['Received', 'Confirmed', 'Scheduled', 'In progress', 'Completed', 'Invoiced'], at = {'new': 1, confirmed: 2, scheduled: 3, in_progress: 4}, n = at[r.status];
       if (r.status === 'completed') { n = r.invoice_status === 'posted' ? 7 : 6; }
-      return '<ol class="ap-steps" aria-label="Request progress">' + names.map(function (t, i) { var k = i + 1, st = n > k ? 'done' : (n === k ? 'now' : 'todo'); return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span><span class="lbl">' + t + '</span></li>'; }).join('') + '</ol>';
+      return '<ol class="ap-steps" aria-label="Request progress">' + names.map(function (t, i) { var k = i + 1, st = n > k ? 'done' : (n === k ? 'now' : 'todo'); return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span><span class="stl">' + t + '</span></li>'; }).join('') + '</ol>';
     }
     h += steps(r);
     function dd(l, v) { return v ? '<div><dt>' + l + '</dt><dd>' + esc(v) + '</dd></div>' : ''; }

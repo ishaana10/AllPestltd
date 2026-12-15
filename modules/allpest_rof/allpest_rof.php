@@ -172,6 +172,10 @@ window.apLoadModal = function () {
     var edit = function (sec, label) { return dis ? '' : ' <button type="button" class="ap-btn alt noprint" ' + EDIT_ATTR[sec] + '>' + (label || 'Edit') + '</button>'; };
     var targets = {commodity: 'Commodity', container: 'Container', packaging: 'Packaging', other: 'Other'};
     h += '<h2>' + esc(d.title) + '</h2>' + (dis ? '<p class="ap-alert">This record is signed and read-only.</p>' : '<p class="ap-muted noprint">Use the Edit buttons to change a section. Everything stays editable until the record is signed.</p>');
+    var stages = ['Pre-check', 'Gas applied', 'Exposure', 'Ventilation', 'Closed', 'Signed'], at = {planned: 1, prechecked: 2, dosed: 3, exposure: 3, ventilating: 4, closed: 6}, sn = d.locked ? 7 : at[d.status];
+    if (sn) {
+      h += '<ol class="ap-steps noprint" aria-label="Treatment progress">' + stages.map(function (t, i) { var k = i + 1, st = sn > k ? 'done' : (sn === k ? 'now' : 'todo'); return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span><span class="stl">' + t + '</span></li>'; }).join('') + '</ol>';
+    }
     h += '<table><tr><th class="sec" colspan="2"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section A: Fumigator in charge</th></tr><tr>' + lbl('Full name', v(A.full_name)) + lbl('Accreditation number', v(A.accreditation_no)) + '</tr></table>';
     h += '<table><tr><th class="sec" colspan="2"><button type="button" class="ap-fold noprint" data-fold aria-label="Minimise or expand this section">&#9662;</button> Section B: Job details' + edit('B') + '</th></tr><tr>' + lbl('Treatment provider ID', v(B.provider_id)) + lbl('Client name / details', '<span style="white-space:pre-line">' + v(B.client) + '</span>') + '</tr>' +
       '<tr>' + lbl('Job identification number (this record)', v(B.job_no)) + lbl('Description of consignment', '<span style="white-space:pre-line">' + v(B.description) + '</span>') + '</tr>' +
