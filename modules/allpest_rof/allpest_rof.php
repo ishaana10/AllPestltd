@@ -355,7 +355,17 @@ window.apLoadModal = function () {
       var enclosure = stated
         ? doc.B.containers.map(function (c) { return fld('Volume stated on ' + v(c.container_no) + ' (m3)', '<input class="m_sv" data-id="' + esc(c.id) + '" type="number" step="any" inputmode="decimal" value="' + v(c.stated_volume_m3) + '"' + (gate ? '' : ' disabled') + '>'); }).join('')
         : '<div class="ap-grid">' + dim('m_h', 'Height (m)', C.height_m) + dim('m_d', 'Width / depth (m)', C.width_m) + dim('m_l', 'Length (m)', C.length_m) + '</div>';
-      var eq = EQL.map(function (e) { return '<label style="display:block"><input type="checkbox" class="m_eq" value="' + esc(e.id) + '"' + (chosen.indexOf(e.id) >= 0 ? ' checked' : '') + (gate ? '' : ' disabled') + ' style="width:auto;min-height:0"> ' + esc(e.kind) + ' - ' + esc(e.name) + '</label>'; }).join('');
+      function eqCard(e) {
+        var bits = [];
+        if (e.make_model) { bits.push(esc(e.make_model)); }
+        bits.push('S/N ' + (e.serial_no ? esc(e.serial_no) : 'not recorded'));
+        if (e.location) { bits.push(esc(e.location)); }
+        var cal = [];
+        if (e.last_calibrated_on) { cal.push('Calibrated ' + esc(String(e.last_calibrated_on).slice(0, 10))); }
+        if (e.next_audit_due) { cal.push('due ' + esc(String(e.next_audit_due).slice(0, 10))); }
+        return '<label class="ap-eq"><input type="checkbox" class="m_eq" value="' + esc(e.id) + '"' + (chosen.indexOf(e.id) >= 0 ? ' checked' : '') + (gate ? '' : ' disabled') + '><span><strong>' + esc(e.name) + '</strong> <em>' + esc(e.kind) + '</em><small>' + bits.join(' &middot; ') + '</small>' + (cal.length ? '<small>' + cal.join(', ') + '</small>' : '') + '</span></label>';
+      }
+      var eq = EQL.length ? EQL.map(eqCard).join('') : '<p class="ap-muted">No equipment is in service. Add it under Equipment.</p>';
       var result = C.volume_m3 != null ? '<p class="ap-muted">Last calculation: volume ' + v(C.volume_m3) + ' m3 &middot; dose rate used ' + v(C.dose_rate_used) + ' g/m3 &middot; calculated dose ' + v(C.calculated_dose_g) + ' g &middot; forecast low ' + v(C.forecast_min_c) + ' &deg;C</p>' : '';
       var encOpts = Object.keys(encs).map(function (k) { return '<option value="' + k + '"' + (k === C.enclosure_type ? ' selected' : '') + '>' + esc(encs[k]) + '</option>'; }).join('');
       var change = !gate ? '' : '<h3>Where the gas is applied</h3><p class="ap-muted">Found something different on site, for example a container that has to be sheeted? Change it here before gassing starts. The pre-treatment check is then done again.</p>' +
