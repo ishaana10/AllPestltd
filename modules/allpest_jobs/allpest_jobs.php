@@ -37,6 +37,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
 
   <dialog id="j-dlg">
     <h2 id="j-title">Add job</h2>
+    <div id="j-steps"></div>
     <div id="j-req" class="jb-req" hidden></div>
     <div class="ap-grid">
       <label class="ap-field"><span>Service</span><select id="j-service"><option value="spraying">Spraying</option><option value="misting">Misting</option><option value="fogging">Fogging</option></select></label>
@@ -214,6 +215,13 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     if (sel) { $('j-tech').value = sel; }
     if (!opts.is_admin && opts.technicians.length === 1) { $('j-tech').value = opts.technicians[0].id; }
   }
+  function jobSteps(job) {
+    if (!job) { return ''; }
+    if (job.status === 'cancelled' || job.status === 'declined') { return '<div class="ap-steps-off">This job was ' + esc(job.status) + '.</div>'; }
+    var names = ['Requested', 'Accepted', 'Work done', 'Invoiced'], n = {requested: 1, open: 3}[job.status];
+    if (job.status === 'completed') { n = job.invoice_id && job.invoice_status === 'posted' ? 5 : 4; }
+    return '<ol class="ap-steps" aria-label="Job progress">' + names.map(function (t, i) { var k = i + 1, st = n > k ? 'done' : (n === k ? 'now' : 'todo'); return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span><span class="lbl">' + t + '</span></li>'; }).join('') + '</ol>';
+  }
   function openForm(job) {
     editing = job || null; picked = 0; dsay('');
     FIELDS.forEach(function (id) { $(id).value = ''; }); $('j-found').innerHTML = ''; $('j-photos').value = '';
@@ -221,6 +229,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     $('j-date').value = job && job.job_date ? job.job_date : new Date().toISOString().slice(0, 10);
     var review = !!job && job.status === 'requested', edit = !!job && (job.status === 'open' || job.status === 'completed'), done = !!job && job.status === 'completed';
     $('j-title').textContent = review ? 'Review request ' + job.job_no : edit ? (done ? 'Edit completed job ' : 'Edit job ') + job.job_no : 'Add job';
+    $('j-steps').innerHTML = jobSteps(job);
     $('j-custbox').hidden = !!job; $('j-photobox').hidden = review;
     $('j-techwrap').hidden = edit; techSelect(job ? job.technician_id : '');
     ['j-service', 'j-site', 'j-qty', 'j-unit', 'j-q20', 'j-q40'].forEach(function (id) { $(id).disabled = done; });

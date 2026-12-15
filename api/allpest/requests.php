@@ -21,6 +21,8 @@ try {
             $id = (string)$_GET['id'];
             $req = $db->fetchOne('SELECT * FROM ap_requests WHERE id = ?', [$id]);
             if (!$req) { http_response_code(404); echo json_encode(['error' => 'Not found']); exit; }
+            $inv = $db->fetchOne('SELECT status FROM ap_invoices WHERE request_id = ?', [$id]);
+            $req['invoice_status'] = $inv ? (string)$inv['status'] : null;
             $req['consignments'] = $db->fetchAll('SELECT c.*, tc.treatment_id FROM ap_consignments c LEFT JOIN ap_treatment_containers tc ON tc.consignment_id = c.id WHERE c.request_id = ? ORDER BY c.container_no', [$id]);
             $req['treatments'] = $db->fetchAll('SELECT id, rof_type, status, technician_id, scheduled_start FROM ap_treatments WHERE request_id = ? ORDER BY scheduled_start', [$id]);
             foreach ($req['treatments'] as &$tr) {
