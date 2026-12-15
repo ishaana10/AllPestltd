@@ -152,6 +152,20 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.pages')) {
     if (!state[code]) { var r = range('month'); state[code] = {range: cur.has_period ? 'all' : '', vals: {}}; }
     drawTabs(); drawFilters(); load();
   }
+  function save(url, what, magic) {
+    say('Preparing your ' + what + '...');
+    fetch(url, {credentials: 'same-origin'}).then(function (r) {
+      if (!r.ok) { return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'Could not prepare the ' + what + '.'); }); }
+      var cd = r.headers.get('Content-Disposition') || '', m = /filename="([^"]+)"/.exec(cd);
+      return r.blob().then(function (blob) {
+        return blob.slice(0, 4).text().then(function (h) {
+          if (h.indexOf(magic) !== 0) { throw new Error('The server did not send a valid ' + what + '. Please try again, or tell support.'); }
+          var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = m ? m[1] : 'report'; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); say('Your ' + what + ' is ready.');
+        });
+      });
+    }).catch(function (e) { say(e.message || 'Could not download.', true); });
+  }
   function ready() { var s = st(); if (s.vals.from && s.vals.to && s.vals.from > s.vals.to) { say('The From date must not be after the To date.', true); return false; } return true; }
   tabsEl.addEventListener('click', function (ev) { var b = ev.target.closest('[data-code]'); if (b) { pick(b.dataset.code); } });
   tabsEl.addEventListener('keydown', function (ev) {
@@ -175,7 +189,7 @@ if (!ApAccess::can((string)($_SESSION['nu_user_id'] ?? ''), 'admin.pages')) {
     if (b.id === 'rh-ftoggle') { bar.classList.toggle('open'); drawFilters(); return; }
     if (!ready()) { return; }
     if (b.id === 'rh-go') { load(); }
-    if (b.id === 'rh-pdf' || b.id === 'rh-xl') { say('Preparing your ' + (b.id === 'rh-pdf' ? 'PDF' : 'Excel file') + '. It downloads in a moment.'); location.href = query(b.id === 'rh-pdf' ? '&pdf=1' : '&xlsx=1'); }
+    if (b.id === 'rh-pdf' || b.id === 'rh-xl') { save(query(b.id === 'rh-pdf' ? '&pdf=1' : '&xlsx=1'), b.id === 'rh-pdf' ? 'PDF' : 'Excel file', b.id === 'rh-pdf' ? '%PDF' : 'PK'); }
   });
   fetch(api + '?tabs=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (t) { if (!Array.isArray(t) || !t.length) { throw new Error('none'); } tabs = t; pick(t[0].code); }).catch(function () { box.innerHTML = ''; say('Could not load the reports.', true); });
 })();

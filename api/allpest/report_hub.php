@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Admin API: the Reports hub. GET tabs=1 -> the tabs and their filters ; GET report=<code>&from&to&<filters> -> rows ; &pdf=1 / &xlsx=1 -> the full report as a file. */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApDashboard', 'ApReportHub'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApDashboard', 'ApDownload', 'ApReportHub'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 $db = NuDatabase::getInstance();
 ApSchema::ensure($db);
@@ -18,17 +18,7 @@ try {
     http_response_code(422); header('Content-Type: application/json'); echo json_encode(['error' => $e->getMessage()]); exit;
 }
 $name = preg_replace('/[^A-Za-z0-9]+/', '-', $r['tab']) . '-' . date('Y-m-d');
-if (!empty($_GET['pdf'])) {
-    header('Content-Type: application/pdf');
-    header('Content-Disposition: attachment; filename="' . $name . '.pdf"');
-    echo ApReportHub::pdf($r);
-    exit;
-}
-if (!empty($_GET['xlsx'])) {
-    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    header('Content-Disposition: attachment; filename="' . $name . '.xlsx"');
-    echo ApReportHub::xlsx($r);
-    exit;
-}
+if (!empty($_GET['pdf'])) { ApDownload::sendBuilt(static fn () => ApReportHub::pdf($r), 'application/pdf', $name . '.pdf'); }
+if (!empty($_GET['xlsx'])) { ApDownload::sendBuilt(static fn () => ApReportHub::xlsx($r), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $name . '.xlsx'); }
 header('Content-Type: application/json');
 echo json_encode($r);
