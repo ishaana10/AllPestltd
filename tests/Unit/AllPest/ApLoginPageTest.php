@@ -19,20 +19,15 @@ final class ApLoginPageTest extends TestCase
         $this->assertTrue(str_contains($v, 'rel="noopener noreferrer"'), 'the outside link cannot reach back into the page');
     }
 
-    public function testBackdropIsOurOwnArtworkAndIsLoadedOnTheSignInPage(): void
+    public function testBackdropIsLoadedOnTheSignInPage(): void
     {
         $css = $this->src('assets/css/allpest-login.css');
-        $this->assertTrue(str_contains($css, 'allpest-login-pattern.svg'));
         $this->assertTrue(str_contains($css, '.nu-login'));
         $this->assertTrue(str_contains($css, '.nu-login-foot'));
                 $this->assertTrue(substr_count($this->src('views/login.php'), 'nu-orb nu-orb-') === 3, 'three gradient glows');
-        $this->assertTrue(str_contains($css, 'backdrop-filter'), 'frosted card');
+        $this->assertTrue(str_contains($css, 'mix-blend-mode: screen'), 'glows blend into the base');
         $this->assertTrue(str_contains($css, 'prefers-reduced-motion: reduce'), 'motion respects the setting');
         $this->assertTrue(str_contains($this->src('index.php'), 'assets/css/allpest-login.css'));
-        $svg = $this->src('assets/img/allpest-login-pattern.svg');
-        $dom = new DOMDocument();
-        $this->assertTrue($dom->loadXML($svg) !== false, 'the artwork is valid SVG');
-        $this->assertFalse(stripos($svg, '<script') !== false || stripos($svg, 'http://') !== false && !str_contains($svg, 'www.w3.org'), 'no scripts or outside references');
     }
 
     public function testForgotPasswordSitsBelowTheSignInButton(): void
