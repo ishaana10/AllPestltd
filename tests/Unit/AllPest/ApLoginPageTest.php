@@ -31,6 +31,17 @@ final class ApLoginPageTest extends TestCase
         $this->assertTrue(str_contains($this->src('index.php'), 'assets/css/allpest-login.css'));
     }
 
+    public function testLogoFlashAndMistEffects(): void
+    {
+        $v = $this->src('views/login.php');
+        $css = $this->src('assets/css/allpest-login.css');
+        $this->assertTrue(str_contains($v, 'class="nu-logo-flash"'), 'logo is wrapped for the flash');
+        $this->assertTrue(str_contains($v, '$customAppLogo') && str_contains($v, 'class="nu-custom-logo"'), 'the saved logo is still used');
+        $this->assertTrue(substr_count($v, 'class="nu-mist-') === 3, 'three mist layers');
+        $this->assertTrue(str_contains($css, '@keyframes nu-logo-flash') && str_contains($css, '@keyframes nu-mist-a'));
+        $this->assertTrue(str_contains($css, '.nu-logo-flash::after { display: none; }'), 'flash is off for reduced motion');
+    }
+
     public function testForgotPasswordSitsBelowTheSignInButton(): void
     {
         $v = $this->src('views/login.php');
