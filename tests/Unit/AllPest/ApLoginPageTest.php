@@ -42,6 +42,14 @@ final class ApLoginPageTest extends TestCase
         $this->assertTrue(str_contains($css, '.nu-logo-flash::after { display: none; }'), 'flash is off for reduced motion');
     }
 
+    public function testSignInButtonHasShimmerGlowAndPressEffects(): void
+    {
+        $css = $this->src('assets/css/allpest-login.css');
+        $this->assertTrue(str_contains($css, '@keyframes nu-btn-shine') && str_contains($css, '@keyframes nu-btn-glow'));
+        $this->assertTrue(str_contains($css, ':active'), 'press-down effect');
+        $this->assertTrue(str_contains($css, 'button[type="submit"].nu-btn::after { display: none; }'), 'shimmer off for reduced motion');
+    }
+
     public function testForgotPasswordSitsBelowTheSignInButton(): void
     {
         $v = $this->src('views/login.php');

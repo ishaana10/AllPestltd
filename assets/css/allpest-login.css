@@ -99,6 +99,28 @@
 .nu-login-card .nu-btn-primary:focus-visible,
 .nu-login-card button[type="submit"].nu-btn:focus-visible { outline: 3px solid rgba(251, 191, 36, .8); outline-offset: 2px; }
 
+/* Sign In button: a light shimmer, a slow glow pulse, a lift on hover and a press-down on click */
+.nu-login-card .nu-btn-primary,
+.nu-login-card button[type="submit"].nu-btn { position: relative; overflow: hidden; background-size: 160% 100%; animation: nu-btn-glow 3.2s ease-in-out infinite; }
+.nu-login-card .nu-btn-primary::after,
+.nu-login-card button[type="submit"].nu-btn::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -45%; width: 32%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .45), transparent);
+  transform: skewX(-20deg); pointer-events: none;
+  animation: nu-btn-shine 3.6s ease-in-out 1.6s infinite;
+}
+.nu-login-card .nu-btn-primary:hover,
+.nu-login-card button[type="submit"].nu-btn:hover { background-position: 100% 0; }
+.nu-login-card .nu-btn-primary:hover::after,
+.nu-login-card button[type="submit"].nu-btn:hover::after { animation-duration: 1.2s; animation-delay: 0s; }
+.nu-login-card .nu-btn-primary:active,
+.nu-login-card button[type="submit"].nu-btn:active { transform: translateY(1px) scale(.985); filter: brightness(.96); }
+@keyframes nu-btn-shine { 0% { left: -45%; } 40%, 100% { left: 125%; } }
+@keyframes nu-btn-glow {
+  0%, 100% { box-shadow: 0 10px 24px rgba(15, 118, 110, .34), inset 0 1px 0 rgba(255, 255, 255, .25); }
+  50%      { box-shadow: 0 12px 32px rgba(20, 184, 166, .62), inset 0 1px 0 rgba(255, 255, 255, .3); }
+}
+
 .nu-login-forgot { text-align: center; margin-top: 16px; }
 .nu-login-forgot a { font-size: 13px; font-weight: 600; color: #0f766e; text-decoration: none; }
 .nu-login-forgot a:hover, .nu-login-forgot a:focus-visible { text-decoration: underline; color: #115e59; }
@@ -118,4 +140,6 @@
 @media (prefers-reduced-motion: reduce) {
   .nu-login-card, .nu-mist span, .nu-logo-flash::after { animation: none; }
   .nu-logo-flash::after { display: none; }
+  .nu-login-card .nu-btn-primary, .nu-login-card button[type="submit"].nu-btn { animation: none; }
+  .nu-login-card .nu-btn-primary::after, .nu-login-card button[type="submit"].nu-btn::after { display: none; }
 }
