@@ -469,8 +469,8 @@ final class ApInvoicesTest extends TestCase
         $root = dirname(__DIR__, 3);
         $mod = (string)file_get_contents($root . '/modules/allpest_invoices/allpest_invoices.php');
         $api = (string)file_get_contents($root . '/api/allpest/invoices.php');
-        foreach (['Post to ERPX', 'Verify charges', 'Reopen for changes', 'api/allpest/invoices.php'] as $needle) { $this->assertTrue(str_contains($mod, $needle), $needle); }
-        foreach (["'verify'", "'post'", "'update'", "'reopen'", "'admin.invoices'"] as $needle) { $this->assertTrue(str_contains($api, $needle), $needle); }
+        foreach (['Send to ERPX', 'Approve and send to ERPX', 'Reopen for changes', 'api/allpest/invoices.php'] as $needle) { $this->assertTrue(str_contains($mod, $needle), $needle); }
+        foreach (["'verify'", "'post'", "'approve'", "'update'", "'reopen'", "'admin.invoices'"] as $needle) { $this->assertTrue(str_contains($api, $needle), $needle); }
         $this->assertTrue(isset(ApForms::moduleEntries()['allpest_invoices']));
         $this->assertFalse(str_contains($mod, 'alert('));
         $settings = (string)file_get_contents($root . '/api/allpest/settings.php') . (string)file_get_contents($root . '/modules/allpest_settings/allpest_settings.php');
@@ -644,5 +644,51 @@ final class ApInvoicesTest extends TestCase
         $this->raise();
         $this->assertSame('posted', $this->inv()['status']);
         $this->assertCount(1, $this->sent);
+    }
+
+    public function testApproveSavesChecksAndPostsInOneStep(): void
+    {
+        $this->treatment('general', ['pass', 'fail']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        ApInvoices::setClient(new ApErpxClient('https://erp.test', 'k', $this->http()));
+        ApInvoices::approve($id, ['notes' => 'Checked by finance', 'discount' => '5'], 'fin1');
+        $i = $this->inv();
+        $this->assertSame('posted', $i['status']);
+        $this->assertSame('Checked by finance', $i['notes']);
+        $this->assertSame('fin1', $i['verified_by']);
+        $this->assertSame('fin1', $i['posted_by']);
+        $this->assertCount(1, $this->erpxPosts());
+    }
+
+    public function testApproveStopsAtTheFirstProblemAndKeepsTheEditsAsADraft(): void
+    {
+        $id = $this->draftWithCustomer('', '');
+        $this->db->update('ap_requests', ['erpx_party_id' => null], 'id = ?', [$this->reqId]);
+        ApInvoices::setClient(new ApErpxClient('https://erp.test', 'k', $this->http()));
+        $msg = '';
+        try { ApInvoices::approve($id, ['notes' => 'kept'], 'fin1'); } catch (InvalidArgumentException $e) { $msg = $e->getMessage(); }
+        $this->assertStringContainsString('email address or TIN', $msg);
+        $this->assertSame('draft', $this->inv()['status']);
+        $this->assertSame('kept', $this->inv()['notes']);
+        $this->assertCount(0, $this->erpxPosts());
+    }
+
+    public function testApproveOnAnAlreadyVerifiedInvoiceJustPostsIt(): void
+    {
+        $id = $this->verified();
+        ApInvoices::setClient(new ApErpxClient('https://erp.test', 'k', $this->http()));
+        ApInvoices::approve($id, [], 'fin2');
+        $this->assertSame('posted', $this->inv()['status']);
+    }
+
+    public function testNextStepNamesWhatToDoForEachStage(): void
+    {
+        $this->assertSame('check', ApInvoices::nextStep(['status' => 'draft', 'sent_at' => null])['key']);
+        $this->assertSame('post', ApInvoices::nextStep(['status' => 'verified', 'sent_at' => null])['key']);
+        $this->assertSame('wait', ApInvoices::nextStep(['status' => 'posting', 'sent_at' => null, 'last_error' => null])['key']);
+        $this->assertSame('fix', ApInvoices::nextStep(['status' => 'posting', 'sent_at' => null, 'last_error' => 'ERPX down'])['key']);
+        $this->assertSame('email', ApInvoices::nextStep(['status' => 'posted', 'sent_at' => null])['key']);
+        $this->assertSame('done', ApInvoices::nextStep(['status' => 'posted', 'sent_at' => '2099-01-05 00:00:00'])['key']);
     }
 }

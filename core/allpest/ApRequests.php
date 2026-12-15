@@ -11,6 +11,7 @@ require_once __DIR__ . '/ApUploads.php';
 require_once __DIR__ . '/ApTechnicians.php';
 require_once __DIR__ . '/ApFijiTowns.php';
 require_once __DIR__ . '/ApAudit.php';
+require_once __DIR__ . '/ApErpxCatalog.php';
 require_once __DIR__ . '/ApLookups.php';
 require_once __DIR__ . '/ApTreatments.php';
 
@@ -475,6 +476,31 @@ final class ApRequests
         if (!$set) { return; }
         $db->update('ap_consignments', $set, 'id = ?', [$consignmentId]);
         ApAudit::request('request.container_edited', (string)$db->fetchOne('SELECT request_id FROM ap_consignments WHERE id = ?', [$consignmentId])['request_id'], ['consignment' => $consignmentId, 'fields' => array_keys($set), 'by' => $userId]);
+    }
+
+    /** Match a request to a customer in the saved ERPX copy: their name, email, TIN, phone and address are copied over (blank ERPX fields keep what the request already has) and the ERPX id is remembered so the invoice bills that customer. */
+    public static function linkCustomer(string $requestId, int $erpxId, string $userId): void
+    {
+        $db = ApDb::get();
+        if (!$db->fetchOne('SELECT id FROM ap_requests WHERE id = ?', [$requestId])) { throw new InvalidArgumentException('Unknown request.'); }
+        $c = ApErpxCatalog::customer($erpxId);
+        if (!$c) { throw new InvalidArgumentException('That customer is not in the saved ERPX list. Sync from ERPX and try again.'); }
+        $set = ['customer_name' => self::clip($c['name'], 200), 'erpx_party_id' => $erpxId];
+        foreach (['email' => ['customer_email', 200], 'tin' => ['customer_tin', 50], 'phone' => ['customer_phone', 50], 'address' => ['customer_address', 2000]] as $from => [$to, $n]) {
+            $v = self::clip($c[$from] ?? '', $n);
+            if ($v !== '') { $set[$to] = $v; }
+        }
+        $db->update('ap_requests', $set, 'id = ?', [$requestId]);
+        ApAudit::request('request.customer_linked', $requestId, ['erpx_party_id' => $erpxId, 'by' => $userId]);
+    }
+
+    /** Forget the ERPX match only; the customer details on the request stay as they are. */
+    public static function unlinkCustomer(string $requestId, string $userId): void
+    {
+        $db = ApDb::get();
+        if (!$db->fetchOne('SELECT id FROM ap_requests WHERE id = ?', [$requestId])) { throw new InvalidArgumentException('Unknown request.'); }
+        $db->update('ap_requests', ['erpx_party_id' => null, 'erpx_tenant_id' => null], 'id = ?', [$requestId]);
+        ApAudit::request('request.customer_unlinked', $requestId, ['by' => $userId]);
     }
 
     private static function looksLikePdf(string $tmp): bool

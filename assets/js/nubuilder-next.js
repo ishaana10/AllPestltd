@@ -246,7 +246,7 @@ window.NuApp = {
     'procedures',
     'customer_requests',
     'projects','cloud_storage',
-    'allpest','allpest_work','allpest_board','allpest_rof','allpest_settings','allpest_stock','allpest_equipment','allpest_technicians','allpest_schedules','allpest_officers','allpest_invoices','allpest_certificates','allpest_records','allpest_jobs','allpest_gas','allpest_ops_report','allpest_reports','allpest_dashboard',
+    'allpest','allpest_work','allpest_board','allpest_rof','allpest_settings','allpest_stock','allpest_equipment','allpest_technicians','allpest_schedules','allpest_officers','allpest_invoices','allpest_customers','allpest_certificates','allpest_records','allpest_jobs','allpest_gas','allpest_ops_report','allpest_reports','allpest_dashboard',
     'system_demo_files'
   ]),
 

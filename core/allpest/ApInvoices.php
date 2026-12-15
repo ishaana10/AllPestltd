@@ -305,6 +305,40 @@ final class ApInvoices
         self::recalc($invoiceId);
     }
 
+    /**
+     * The one button on a draft: save the edits, check the invoice (customer identifiable, every line priced) and post it to ERPX.
+     * Stops at the first problem with a message; the edits are kept and the invoice stays a draft. An invoice already verified is just posted.
+     */
+    public static function approve(string $invoiceId, array $in, string $userId): void
+    {
+        $inv = ApDb::get()->fetchOne('SELECT status FROM ap_invoices WHERE id = ?', [$invoiceId]);
+        if (!$inv) { throw new InvalidArgumentException('Unknown invoice.'); }
+        if ($inv['status'] === 'draft') {
+            self::update($invoiceId, $in);
+            self::verify($invoiceId, $userId);
+        }
+        self::post($invoiceId, $userId);
+    }
+
+    /**
+     * What a person should do with this invoice next, in plain words (the invoice screen shows it as the single highlighted step).
+     * @param array<string,mixed> $inv an ap_invoices row
+     * @return array{key:string,step:int,title:string,text:string}
+     */
+    public static function nextStep(array $inv): array
+    {
+        $status = (string)($inv['status'] ?? 'draft');
+        $sent = !empty($inv['sent_at']);
+        if ($status === 'draft') { return ['key' => 'check', 'step' => 1, 'title' => 'Check the invoice', 'text' => 'Look over who is billed and the charges. Change anything that is wrong, then approve it. Approving sends it to ERPX.']; }
+        if ($status === 'verified') { return ['key' => 'post', 'step' => 2, 'title' => 'Send it to ERPX', 'text' => 'The invoice is checked. Post it to ERPX so it appears in the accounts.']; }
+        if (in_array($status, ['posting', 'sending'], true)) {
+            if (!empty($inv['last_error'])) { return ['key' => 'fix', 'step' => 2, 'title' => 'ERPX did not accept it yet', 'text' => 'It is tried again automatically. If the message below does not clear, fix what it names (usually the customer) and try again.']; }
+            return ['key' => 'wait', 'step' => 2, 'title' => 'Sending to ERPX', 'text' => 'This takes a moment. Nothing more to do; it retries by itself if ERPX is busy.'];
+        }
+        if ($status === 'posted' && !$sent) { return ['key' => 'email', 'step' => 3, 'title' => 'Email it to the customer', 'text' => 'It is in ERPX. Send the customer their invoice by email.']; }
+        return ['key' => 'done', 'step' => 4, 'title' => 'All done', 'text' => 'Posted to ERPX and emailed to the customer.'];
+    }
+
     /** Admins see every invoice; a technician only those of requests they have a treatment on. */
     public static function visibleTo(string $userId, string $requestId): bool
     {

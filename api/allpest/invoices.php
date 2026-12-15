@@ -23,6 +23,9 @@ function ap_invoice_full($db, array $inv): array
     $inv['lines'] = $db->fetchAll('SELECT * FROM ap_invoice_lines WHERE invoice_id = ? ORDER BY sort_no', [$inv['id']]);
     $r = $db->fetchOne('SELECT reference FROM ap_requests WHERE id = ?', [$inv['request_id']]);
     $inv['reference'] = $r['reference'] ?? '';
+    $inv['next'] = ApInvoices::nextStep($inv);
+    $pid = $db->fetchOne('SELECT erpx_party_id FROM ap_requests WHERE id = ?', [$inv['request_id']]);
+    $inv['erpx_party_id'] = $pid && $pid['erpx_party_id'] !== null ? (int)$pid['erpx_party_id'] : null;
     return $inv;
 }
 
@@ -51,7 +54,7 @@ try {
             exit;
         }
         $mine = $isAdmin ? '' : ' WHERE EXISTS (SELECT 1 FROM ap_treatments t JOIN ap_technicians k ON k.id = t.technician_id WHERE t.request_id = i.request_id AND k.user_id = ?)';
-        echo json_encode($db->fetchAll('SELECT i.id, i.invoice_no, i.status, i.invoice_date, i.customer_name, i.total, i.erpx_invoice_no, i.last_error, i.attempts, i.sent_at, r.reference, r.job_type FROM ap_invoices i JOIN ap_requests r ON r.id = i.request_id' . $mine . ' ORDER BY i.created_at DESC LIMIT 1000', $isAdmin ? [] : [$user]));
+        echo json_encode(array_map(static function (array $r): array { $r['next'] = ApInvoices::nextStep($r); return $r; }, $db->fetchAll('SELECT i.id, i.invoice_no, i.status, i.invoice_date, i.customer_name, i.total, i.erpx_invoice_no, i.last_error, i.attempts, i.sent_at, r.reference, r.job_type FROM ap_invoices i JOIN ap_requests r ON r.id = i.request_id' . $mine . ' ORDER BY i.created_at DESC LIMIT 1000', $isAdmin ? [] : [$user])));
         exit;
     }
     $in = json_decode((string)file_get_contents('php://input'), true) ?: $_POST;
@@ -79,6 +82,7 @@ try {
         case 'verify': ApInvoices::verify($id, $user); break;
         case 'reopen': ApInvoices::reopen($id, $user); break;
         case 'post': ApInvoices::post($id, $user); break;
+        case 'approve': ApInvoices::approve($id, $in, $user); break;
         default: http_response_code(400); echo json_encode(['error' => 'Unknown action']); exit;
     }
     echo json_encode(ap_invoice_full($db, $db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$id])));

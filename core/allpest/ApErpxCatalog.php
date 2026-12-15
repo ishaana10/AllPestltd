@@ -112,4 +112,13 @@ final class ApErpxCatalog
         foreach ($rows as &$r) { $r['erpx_id'] = (int)$r['erpx_id']; }
         return $rows;
     }
+
+    /** One saved customer by its ERPX id, or null. @return array<string,mixed>|null */
+    public static function customer(int $erpxId): ?array
+    {
+        $r = ApDb::get()->fetchOne('SELECT erpx_id, party_code, name, email, tin, phone, address FROM ap_erpx_parties WHERE conn_key = ? AND erpx_id = ?', [self::connKey(), $erpxId]);
+        if (!$r) { return null; }
+        $r['erpx_id'] = (int)$r['erpx_id'];
+        return $r;
+    }
 }

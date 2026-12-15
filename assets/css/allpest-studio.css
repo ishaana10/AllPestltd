@@ -160,3 +160,5 @@
 .ap-scope dialog#inv[open] .ap-table th{white-space:nowrap}
 .ap-scope dialog#inv[open] .ap-table td input.d{min-width:140px}
 .ap-scope dialog#inv[open] .ap-table td input{min-height:36px;padding:6px 8px}
+.ap-scope dialog[open]>.ap-table{width:calc(100% - 52px)}
+@media(max-width:720px){.ap-scope dialog[open]>.ap-table{width:calc(100% - 32px);display:block;overflow-x:auto}}
