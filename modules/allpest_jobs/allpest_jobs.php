@@ -119,7 +119,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   var STATUSES = [['all', 'All'], ['requested', 'Requested'], ['open', 'Open'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
   var UNITS = {m2: 'm²', visit: 'visit(s)', '20ft': '× 20ft', '40ft': '× 40ft'};
   function qtyText(r) { return r.unit === 'mixed' ? (r.qty_20ft || 0) + ' × 20ft + ' + (r.qty_40ft || 0) + ' × 40ft' : esc(r.qty) + ' ' + (UNITS[r.unit] || ''); }
-  var INV = {draft: 'Draft - finance has not checked it', verified: 'Verified - ready to post to ERPX', posting: 'Posting to ERPX (will retry)', sending: 'Posting to ERPX', posted: 'Posted to ERPX'};
+  var INV = {draft: 'Draft - finance has not checked it', verified: 'Verified - ready to post to ERPX', posting: 'Posting to ERPX (will retry)', sending: 'Posting to ERPX', posted: 'Posted to ERPX', in_erpx: 'In ERPX as a draft - finance finishes it there'};
   function money(v) { return (parseFloat(v) || 0).toFixed(2); }
   function $(id) { return document.getElementById(id); }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -219,7 +219,7 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
     if (!job) { return ''; }
     if (job.status === 'cancelled' || job.status === 'declined') { return '<div class="ap-steps-off">This job was ' + esc(job.status) + '.</div>'; }
     var names = ['Requested', 'Accepted', 'Work done', 'Invoiced'], n = {requested: 1, open: 3}[job.status];
-    if (job.status === 'completed') { n = job.invoice_id && job.invoice_status === 'posted' ? 5 : 4; }
+    if (job.status === 'completed') { n = job.invoice_id && (job.invoice_status === 'posted' || job.invoice_status === 'in_erpx') ? 5 : 4; }
     return '<ol class="ap-steps" aria-label="Job progress">' + names.map(function (t, i) { var k = i + 1, st = n > k ? 'done' : (n === k ? 'now' : 'todo'); return '<li class="' + st + '"' + (st === 'now' ? ' aria-current="step"' : '') + '><span class="dot">' + (st === 'done' ? '&#10003;' : k) + '</span><span class="stl">' + t + '</span></li>'; }).join('') + '</ol>';
   }
   function openForm(job) {
@@ -302,12 +302,13 @@ try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) 
   function openInvoice(id) {
     $('i-title').textContent = 'Invoice'; $('i-body').textContent = 'Loading…'; $('i-btns').innerHTML = '<button class="ap-btn alt" type="button" data-i="close">Close</button>'; $('i-dlg').showModal();
     fetch('api/allpest/invoices.php?id=' + encodeURIComponent(id), {credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Could not open the invoice.'); } return j; }); }).then(function (v) {
-      $('i-title').innerHTML = 'Invoice ' + esc(v.invoice_no) + ' <span class="jb-tag ' + (v.status === 'posted' ? 'completed' : 'requested') + '">' + esc(INV[v.status] || v.status) + '</span>';
+      $('i-title').innerHTML = 'Invoice ' + esc(v.invoice_no) + ' <span class="jb-tag ' + (v.status === 'posted' || v.status === 'in_erpx' ? 'completed' : 'requested') + '">' + esc(INV[v.status] || v.status) + '</span>';
       var h = '<p>' + esc(v.customer_name) + (v.customer_tin ? ' &middot; TIN ' + esc(v.customer_tin) : '') + '<br><span class="ap-muted">Job ' + esc(v.reference) + ' &middot; dated ' + esc(v.invoice_date) + ' &middot; due ' + esc(v.due_date || '') + '</span></p>' +
         '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Description</th><th>Qty</th><th>Price</th><th>Amount</th></tr>' +
         (v.lines || []).map(function (l) { return '<tr><td>' + esc(l.description) + '</td><td>' + esc(parseFloat(l.qty)) + '</td><td>' + money(l.unit_price) + '</td><td>' + money(l.amount) + '</td></tr>'; }).join('') +
         '</table></div><p style="text-align:right">Subtotal ' + money(v.subtotal) + '<br>Tax (' + esc(parseFloat(v.tax_rate) || 0) + '%) ' + money(v.tax_amount) + '<br><strong>Total ' + money(v.total) + '</strong></p>';
-      if (v.status === 'posted') { h += '<p>ERPX invoice <strong>' + esc(v.erpx_invoice_no) + '</strong>, posted ' + esc(v.posted_at || '') + '.</p>'; }
+      if (v.status === 'in_erpx') { h += '<p>ERPX invoice <strong>' + esc(v.erpx_invoice_no) + '</strong> is in ERPX as a draft. Finance checks it, posts it and emails the customer there.</p>'; }
+      else if (v.status === 'posted') { h += '<p>ERPX invoice <strong>' + esc(v.erpx_invoice_no) + '</strong>, posted ' + esc(v.posted_at || '') + '.</p>'; }
       else { h += '<p class="ap-muted">' + (v.status === 'draft' ? 'Finance checks the prices, then posts it to ERPX from the Invoices page.' : 'It is on its way to ERPX.') + '</p>'; }
       if (v.last_error) { h += '<p style="color:#b91c1c">ERPX said: ' + esc(v.last_error) + '</p>'; }
       h += '<p class="ap-muted">' + (v.sent_at ? 'Emailed to ' + esc(v.sent_to || 'the customer') + ' on ' + esc(String(v.sent_at).slice(0, 16)) + ' UTC.' : 'Not emailed to the customer yet.') + '</p>';
