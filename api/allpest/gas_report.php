@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Admin API: gas usage report. GET from, to (YYYY-MM-DD) -> JSON rows ; &xlsx=1 -> Excel download in the environment's layout. */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApGasReport'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApSettings', 'ApGasReport', 'ApCache'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; }
 
 $db = NuDatabase::getInstance();
 ApSchema::ensure($db);
@@ -20,4 +20,4 @@ if (!empty($_GET['xlsx'])) {
     exit;
 }
 header('Content-Type: application/json');
-echo json_encode(ApGasReport::rows($from, $to));
+echo json_encode(ApCache::view('gas', ['from' => $from, 'to' => $to], static fn () => ApGasReport::rows($from, $to), !empty($_GET['fresh'])));
