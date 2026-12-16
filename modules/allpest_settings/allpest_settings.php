@@ -13,7 +13,6 @@ $fields = [
         ['erpx.product.perishable', 'ERPX product code: perishable fumigation', 'text'], ['erpx.product.spraying', 'ERPX product code: spraying', 'text'], ['erpx.product.misting', 'ERPX product code: misting', 'text'], ['erpx.product.fogging', 'ERPX product code: fogging', 'text'], ['erpx.product.spraying_20ft', 'ERPX product code: spraying per 20ft container', 'text'], ['erpx.product.spraying_40ft', 'ERPX product code: spraying per 40ft container', 'text'], ['erpx.product.misting_20ft', 'ERPX product code: misting per 20ft container', 'text'], ['erpx.product.misting_40ft', 'ERPX product code: misting per 40ft container', 'text'], ['erpx.product.fogging_20ft', 'ERPX product code: fogging per 20ft container', 'text'], ['erpx.product.fogging_40ft', 'ERPX product code: fogging per 40ft container', 'text'], ['erpx.tax_rate', 'Tax rate (%)', 'text'], ['invoice.mode', 'Send invoices to ERPX', 'mode'], ['invoice.auto_email', 'Email the invoice PDF to the customer', 'emailwhen']],
     'Invoice PDF (same layout as NuvisERPX)' => [['invoice.company_tin', 'Company TIN', 'text'], ['invoice.vat_no', 'VAT registration no.', 'text'], ['invoice.currency', 'Currency (e.g. FJD)', 'text'], ['invoice.label_color', 'Invoice colour (e.g. #1e3a8a)', 'text'],
         ['invoice.bank_details', 'How to pay (bank details)', 'text'], ['invoice.footer_notes', 'Footer text', 'text']],
-    'Redis cache (optional)' => [['redis.enabled', 'Use Redis (1 = on, 0 = off)', 'text'], ['redis.host', 'Redis address (usually 127.0.0.1)', 'text'], ['redis.port', 'Redis port (shown on the Redis page of your hosting panel)', 'text'], ['redis.password', 'Redis password', 'password'], ['redis.db', 'Redis database number (default 0)', 'text']],
     'Fogging certificates' => [['jobcert.prefix', 'Certificate number prefix (default AP-FO-)', 'text'], ['jobcert.next', 'Next certificate number (e.g. 71 gives AP-FO-071). Logo and company details above are printed on every certificate.', 'text']],
     'Photos' => [['photos.per_page', 'Photos to a page in the PDF made from uploaded photos (jobs, records and customer requests). Staff can change it for a single upload.', 'perpage']],
     'Public request form limits' => [['intake_limit_ip', 'Requests per hour from one network address (default 30)', 'text'], ['intake_limit_email', 'Requests per hour for one customer email (default 5)', 'text'], ['intake_limit_portal', 'Requests per hour for one signed-in portal customer (default 20)', 'text']],
@@ -27,7 +26,6 @@ $tabs = [
     'certificates' => ['Certificates', 'Numbering, wording, photos and stock alerts.', ['Fogging certificates', 'Certificates and stock', 'Photos']],
     'requests'     => ['Requests and lists', 'The public request form, the automatic forecast and the dropdown choices.', ['Public request form limits', 'Automatic forecast', '@lists']],
     'setup'        => ['Setup', 'Create or repair the forms and menu.', ['@setup']],
-    'developer'    => ['Developer', 'Technical settings for whoever looks after the server.', ['Redis cache (optional)', '@redis']],
 ];
 $field = function (string $k, string $label, string $type): void { ?>
       <label class="ap-field"><span><?php echo htmlspecialchars($label); ?></span>
@@ -53,12 +51,6 @@ $special = [
     <p class="ap-muted">A saved copy of your ERPX customers and product prices. Invoices use it, so billing carries on if ERPX is unreachable. It refreshes when you press the button.</p>
     <p id="sync-info" class="ap-muted"></p>
     <button class="ap-btn" id="sync-now" type="button">Sync from ERPX</button></div>
-<?php },
-    '@redis' => function (): void { ?>
-  <div class="ap-card"><h2>Check Redis</h2>
-    <p class="ap-muted">Redis is optional. It makes busy screens faster, and the app works the same without it. Fill in the details above, then press the button. It tells you what works and what does not.</p>
-    <button class="ap-btn" id="rd-test" type="button">Test Redis</button>
-    <div id="rd-out" role="status" aria-live="polite" style="margin-top:10px"></div></div>
 <?php },
     '@lists' => function (): void { ?>
   <div class="ap-card"><h2>Dropdown lists</h2>
@@ -160,15 +152,6 @@ $special = [
     }).catch(function () { document.getElementById('rd-list').textContent = 'Could not run the check.'; });
   }
   document.getElementById('rd-again').addEventListener('click', rdLoad); rdLoad();
-  document.getElementById('rd-test').onclick = function () {
-    var out = document.getElementById('rd-out'), b = this, e = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
-    b.disabled = true; out.textContent = 'Testing…';
-    fetch('api/allpest/redis.php', {method: 'POST', body: new URLSearchParams({action: 'test'}), credentials: 'same-origin'}).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Failed'); } return j; }); }).then(function (j) {
-      b.disabled = false;
-      var head = '<p><strong style="color:' + (j.ok ? '#14532d' : (j.state === 'off' ? '#475569' : '#b91c1c')) + '">' + e(j.message) + '</strong>' + (j.ok && j.memory ? ' <span class="ap-muted">Memory used: ' + e(j.memory) + '</span>' : '') + '</p>';
-      out.innerHTML = head + (j.steps && j.steps.length ? '<table class="ap-table">' + j.steps.map(function (s) { return '<tr><td style="width:34px;font-size:18px;color:' + (s.ok ? '#14532d' : '#b45309') + '">' + (s.ok ? '&#10003;' : '&#9888;') + '</td><td><strong>' + e(s.label) + '</strong><div class="ap-muted">' + e(s.detail) + '</div></td></tr>'; }).join('') + '</table>' : '');
-    }).catch(function (er) { b.disabled = false; out.innerHTML = '<span style="color:#b91c1c">' + e(er.message) + '</span>'; });
-  };
   var si = document.getElementById('sync-info');
   function syncInfo(j) { si.textContent = j.last_sync ? 'Last synced ' + j.last_sync + ' UTC: ' + j.customers + ' customers, ' + j.products + ' products.' + (j.last_error ? ' Last attempt failed: ' + j.last_error : '') : 'Not synced yet.' + (j.last_error ? ' ' + j.last_error : ''); }
   fetch('api/allpest/erpx_catalog.php', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(syncInfo).catch(function () {});
