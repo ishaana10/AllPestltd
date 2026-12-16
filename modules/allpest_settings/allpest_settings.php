@@ -26,7 +26,8 @@ $tabs = [
     'invoicing'    => ['Invoicing', 'The link to NuvisERPX and how invoices look.', ['Invoicing (NuvisERPX)', '@sync', 'Invoice PDF (same layout as NuvisERPX)']],
     'certificates' => ['Certificates', 'Numbering, wording, photos and stock alerts.', ['Fogging certificates', 'Certificates and stock', 'Photos']],
     'requests'     => ['Requests and lists', 'The public request form, the automatic forecast and the dropdown choices.', ['Public request form limits', 'Automatic forecast', '@lists']],
-    'setup'        => ['Setup', 'Create or repair the forms and menu.', ['@setup', 'Redis cache (optional)', '@redis']],
+    'setup'        => ['Setup', 'Create or repair the forms and menu.', ['@setup']],
+    'developer'    => ['Developer', 'Technical settings for whoever looks after the server.', ['Redis cache (optional)', '@redis']],
 ];
 $field = function (string $k, string $label, string $type): void { ?>
       <label class="ap-field"><span><?php echo htmlspecialchars($label); ?></span>

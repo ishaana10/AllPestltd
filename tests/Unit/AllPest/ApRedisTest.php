@@ -143,4 +143,33 @@ final class ApRedisTest extends TestCase
         $r = (string)file_get_contents(dirname(__DIR__, 3) . '/core/allpest/ApReadiness.php');
         $this->assertTrue(str_contains($r, "'redis'"), 'readiness lists Redis once it is switched on');
     }
+
+    public function testViewCacheKeepsEachRangeAndFilterApartAndCanBeSkipped(): void
+    {
+        $this->on();
+        $this->srv->needsPassword = 's3cret-pw';
+        ApRedis::reset();
+        $n = 0;
+        $calc = function () use (&$n) { return ['n' => ++$n]; };
+        $this->assertSame(['n' => 1], ApCache::view('ops', ['from' => '2026-01-01', 'to' => '2026-01-31'], $calc));
+        $this->assertSame(['n' => 1], ApCache::view('ops', ['to' => '2026-01-31', 'from' => '2026-01-01'], $calc), 'same range in another order is the same view');
+        $this->assertSame(['n' => 2], ApCache::view('ops', ['from' => '2026-02-01', 'to' => '2026-02-28'], $calc), 'another range is its own view');
+        $this->assertSame(['n' => 3], ApCache::view('ops', ['from' => '2026-01-01', 'to' => '2026-01-31'], $calc, true), 'fresh skips the saved copy');
+        $this->assertSame(['n' => 3], ApCache::view('ops', ['from' => '2026-01-01', 'to' => '2026-01-31'], $calc), 'and refreshes it');
+    }
+
+    public function testReportsAndHomeScreensUseTheViewCacheButDownloadsStayFresh(): void
+    {
+        $root = dirname(__DIR__, 3) . '/api/allpest/';
+        foreach (['home' => "ApCache::view('home'", 'ops_report' => "ApCache::view('ops'", 'gas_report' => "ApCache::view('gas'", 'report_hub' => "ApCache::view('hub'"] as $f => $needle) {
+            $src = (string)file_get_contents($root . $f . '.php');
+            $this->assertTrue(str_contains($src, $needle), "$f.php caches its screen view");
+            $this->assertTrue(str_contains($src, 'ApCache'), "$f.php loads the cache");
+        }
+        $ops = (string)file_get_contents($root . 'ops_report.php');
+        $this->assertTrue(strpos($ops, 'pdf') < strpos($ops, "ApCache::view('ops'") || str_contains($ops, 'ApOperationsReport::data($from, $to)'), 'downloads read the data directly');
+        $m = (string)file_get_contents(dirname(__DIR__, 3) . '/modules/allpest_settings/allpest_settings.php');
+        $this->assertTrue(str_contains($m, "'developer'") && str_contains($m, 'Developer'), 'Redis lives on a Developer tab');
+        $this->assertTrue(!str_contains($m, "['@setup', 'Redis cache (optional)', '@redis']"), 'and no longer on the Setup tab');
+    }
 }

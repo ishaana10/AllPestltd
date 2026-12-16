@@ -24,6 +24,18 @@ final class ApCache
         return $v;
     }
 
+    /** Seconds a screen view is kept. Short, so numbers never look stale for long. */
+    public const VIEW_TTL = 30;
+
+    /** A report or dashboard screen: kept for VIEW_TTL seconds per name and set of filters (the order of the filters does not matter). $fresh skips the saved copy and refreshes it. @template T @param array<string,mixed> $params @param callable():T $compute @return T */
+    public static function view(string $name, array $params, callable $compute, bool $fresh = false)
+    {
+        $norm = static function ($v) use (&$norm) { if (is_array($v)) { ksort($v); return array_map($norm, $v); } return $v; };
+        $key = 'view:' . $name . ':' . sha1((string)json_encode($norm($params)));
+        if ($fresh) { self::forget($key); }
+        return self::remember($key, self::VIEW_TTL, $compute);
+    }
+
     public static function forget(string $key): void
     {
         $r = ApRedis::connect();
