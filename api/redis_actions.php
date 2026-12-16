@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__) . '/core/Cache.php';
 require_once dirname(__DIR__) . '/core/RedisConfig.php';
+require_once dirname(__DIR__) . '/core/allpest/ApRedis.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -24,7 +25,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 $action = (string)($_GET['action'] ?? $input['action'] ?? '');
 
 // State-changing calls must be POST + JSON (blocks cross-site form posts).
-$readOnly = ['get_redis_status', 'get_config', 'persistence_info'];
+$readOnly = ['get_redis_status', 'get_config'];
 if ($action !== '' && !in_array($action, $readOnly, true)) {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') rd_out(['success' => false, 'error' => 'POST required'], 405);
     if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') === false) rd_out(['success' => false, 'error' => 'JSON body required'], 415);
@@ -32,13 +33,10 @@ if ($action !== '' && !in_array($action, $readOnly, true)) {
 
 $cfg = NuRedisConfig::get();
 
-/** Live client from the saved config (even when "enabled" is off) for diagnostics. */
-function rd_client(array $cfg): array { return NuRedisConfig::connect($cfg); }
-
 switch ($action) {
     case 'get_config':
-        rd_out(['success' => true, 'config' => NuRedisConfig::publicView($cfg), 'presets' => NuRedisConfig::presets(),
-                'extension' => extension_loaded('redis'), 'home' => NuRedisConfig::home(), 'file_writable' => is_writable(dirname(NuRedisConfig::file()))]);
+        rd_out(['success' => true, 'config' => NuRedisConfig::publicView($cfg),
+                'extension' => extension_loaded('redis'), 'file_writable' => is_writable(dirname(NuRedisConfig::file()))]);
 
     case 'save_config':
         try {
@@ -46,47 +44,26 @@ switch ($action) {
         } catch (Throwable $e) {
             rd_out(['success' => false, 'error' => $e->getMessage()]);
         }
-        NuRedisConfig::touchStartFlag($saved);
-        rd_audit('redis_settings_save', 'Redis settings changed', ['enabled' => $saved['enabled'], 'scheme' => $saved['scheme'], 'prefix' => $saved['prefix']]);
+        rd_audit('redis_settings_save', 'Redis settings changed', ['enabled' => $saved['enabled'], 'host' => $saved['host'], 'port' => $saved['port']]);
         rd_out(['success' => true, 'message' => 'Redis settings saved.', 'config' => NuRedisConfig::publicView($saved)]);
 
-    case 'test_config':
-        // Try the values in the form without saving them (password: blank = use the saved one)
+    case 'check':
+        // Walk through the values in the form (saved or not) step by step. A blank password means "use the saved one". The password is never sent back.
         $try = is_array($input['config'] ?? null) ? $input['config'] : [];
-        $merged = $cfg;
-        foreach (array_keys(NuRedisConfig::defaults()) as $k) {
-            if (!array_key_exists($k, $try) || $k === 'password') continue;
-            $merged[$k] = $try[$k];
-        }
-        if (isset($try['password']) && $try['password'] !== '' && $try['password'] !== '********') $merged['password'] = (string)$try['password'];
-        $merged = NuRedisConfig::normalize($merged);
-        $t0 = microtime(true);
-        [$cl, $err] = rd_client($merged);
-        if (!$cl) rd_out(['success' => false, 'error' => $err]);
-        try {
-            $info = $cl->info();
-            $k = $merged['prefix'] . 'selftest:' . bin2hex(random_bytes(4));
-            $cl->setex($k, 10, 'ok');
-            $ok = $cl->get($k) === 'ok';
-            $cl->del($k);
-            $ms = round((microtime(true) - $t0) * 1000, 1);
-            rd_out(['success' => $ok, 'latency_ms' => $ms, 'version' => $info['redis_version'] ?? '?',
-                    'message' => $ok ? "Connected to Redis {$info['redis_version']} and read/write succeeded ({$ms} ms)." : 'Connected, but a write could not be read back.']);
-        } catch (Throwable $e) {
-            rd_out(['success' => false, 'error' => $e->getMessage()]);
-        }
+        $pw = isset($try['password']) && $try['password'] !== '' && $try['password'] !== '********' ? (string)$try['password'] : (string)$cfg['password'];
+        $host = trim((string)($try['host'] ?? $cfg['host']));
+        $port = (int)($try['port'] ?? $cfg['port']);
+        $db = (int)($try['database'] ?? $cfg['database']);
+        if ($host !== '' && !preg_match('#^[A-Za-z0-9._:-]{1,200}$#', $host)) rd_out(['ok' => false, 'state' => 'error', 'message' => 'The address is a name or number like 127.0.0.1.', 'steps' => [], 'version' => '', 'memory' => '']);
+        if ($port < 1 || $port > 65535) rd_out(['ok' => false, 'state' => 'error', 'message' => 'The port is a number from 1 to 65535. It is on the Redis page of your hosting panel.', 'steps' => [], 'version' => '', 'memory' => '']);
+        rd_out(ApRedis::check(['host' => $host !== '' ? $host : '127.0.0.1', 'port' => $port, 'password' => $pw, 'db' => max(0, $db)]));
 
     case 'get_redis_status':
-        NuRedisConfig::touchStartFlag($cfg);   // lets host-managed daemons (A2 Hosting) start on demand
-        $isSock = $cfg['scheme'] === 'unix';
-        $sock = NuRedisConfig::socketPath($cfg);
         $cache = NuCache::getInstance();
         $connected = $cache->isEnabled();
         $res = [
             'success' => true, 'enabled' => $cfg['enabled'], 'redis_extension' => extension_loaded('redis'),
-            'scheme' => $cfg['scheme'], 'preset' => $cfg['preset'],
-            'socket_path' => $isSock ? $sock : ($cfg['host'] . ':' . $cfg['port']),
-            'socket_exists' => $isSock ? file_exists($sock) : null,
+            'endpoint' => $cfg['host'] . ':' . $cfg['port'],
             'is_connected' => $connected, 'persistent' => $cfg['persistent'], 'use_for_sessions' => $cfg['use_for_sessions'],
             'prefix' => $cfg['prefix'], 'last_error' => $connected ? '' : ($cache->lastError() ?: ($cfg['enabled'] ? '' : 'Redis is switched off in the settings.')),
             'used_memory' => 'N/A', 'redis_version' => 'N/A', 'cached_keys_count' => 0, 'active_sessions_count' => 0, 'keys_sample' => [],
@@ -122,43 +99,9 @@ switch ($action) {
         $ms = round((microtime(true) - $t0) * 1000, 2);
         rd_out($v === 'ok' ? ['success' => true, 'latency_ms' => $ms, 'message' => "SET/GET/DEL successful. Latency: {$ms} ms"] : ['success' => false, 'error' => 'Redis write verification failed.']);
 
-    case 'persistence_info':
-        [$cl, $err] = rd_client($cfg);
-        if (!$cl) rd_out(['success' => false, 'error' => $err]);
-        try {
-            $p = $cl->info('persistence'); $s = $cl->info('server');
-            $aof = ($p['aof_enabled'] ?? 0) == 1;
-            $save = ''; try { $sv = $cl->config('GET', 'save'); $save = is_array($sv) ? (string)(reset($sv) ?: '') : ''; } catch (Throwable $e) { $save = 'n/a (CONFIG disabled by host)'; }
-            rd_out(['success' => true, 'aof_enabled' => $aof, 'rdb_last_save' => isset($p['rdb_last_save_time']) ? date('Y-m-d H:i:s', (int)$p['rdb_last_save_time']) : null,
-                    'rdb_last_status' => $p['rdb_last_bgsave_status'] ?? null, 'changes_since_save' => $p['rdb_changes_since_last_save'] ?? null,
-                    'save_policy' => $save, 'dir' => $s['config_file'] ?? '', 'uptime_days' => $s['uptime_in_days'] ?? null]);
-        } catch (Throwable $e) { rd_out(['success' => false, 'error' => $e->getMessage()]); }
-
-    case 'bgsave':
-        [$cl, $err] = rd_client($cfg);
-        if (!$cl) rd_out(['success' => false, 'error' => $err]);
-        try { $cl->bgsave(); rd_out(['success' => true, 'message' => 'Background save started (data written to disk).']); }
-        catch (Throwable $e) { rd_out(['success' => false, 'error' => 'Host does not allow BGSAVE: ' . $e->getMessage()]); }
-
-    case 'set_persistence':
-        [$cl, $err] = rd_client($cfg);
-        if (!$cl) rd_out(['success' => false, 'error' => $err]);
-        try {
-            $aof = !empty($input['aof']);
-            $cl->config('SET', 'appendonly', $aof ? 'yes' : 'no');
-            $cl->config('SET', 'save', '900 1 300 10 60 10000');
-            rd_out(['success' => true, 'message' => 'Persistence updated for the running server' . ($aof ? ' (append-only file on)' : '') . '. If the host restarts Redis from its own config, set the same options there.']);
-        } catch (Throwable $e) { rd_out(['success' => false, 'error' => 'The Redis server refused the change (often disabled on shared hosting): ' . $e->getMessage()]); }
-
-    case 'start_redis_daemon':
-        $f = NuRedisConfig::touchStartFlag($cfg);
-        rd_out($f ? ['success' => true, 'message' => "Start flag created at {$f}. The host will start Redis shortly."]
-                  : ['success' => false, 'error' => 'No start-flag file is configured (Developer Settings > Redis > Start flag file), or it is not writable.']);
-
     case 'toggle_redis_config':
         try { $saved = NuRedisConfig::save(['enabled' => !empty($input['enable'])]); }
         catch (Throwable $e) { rd_out(['success' => false, 'error' => $e->getMessage()]); }
-        NuRedisConfig::touchStartFlag($saved);
         rd_out(['success' => true, 'message' => 'Redis ' . ($saved['enabled'] ? 'enabled' : 'disabled') . '.']);
 
     case 'flush_cache':

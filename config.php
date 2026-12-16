@@ -53,8 +53,7 @@ require_once NU_ROOT . '/core/SecurityHeaders.php';
 // ─── Redis ────────────────────────────────────────────────────────────────────
 $nuConfig['redis'] = [
     'enabled'     => false, // Set true in config.local.php or env when active
-    'scheme'      => 'unix',
-    'path'        => '', // empty = $HOME/.redis/redis.sock; manage everything under Developer Settings > Redis
+    // Host, port, password and database: manage them under Admin Tools > Developer Settings > Redis
     'host'        => '127.0.0.1',
     'port'        => 6379,
     'password'    => '',

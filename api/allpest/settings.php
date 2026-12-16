@@ -13,7 +13,7 @@ ApDb::set($db);
 ApAccess::guard('admin.settings');
 
 const AP_SETTING_KEYS = ['company_name', 'company_address', 'company_phone', 'company_email', 'company_website', 'treatment_provider_id', 'staff_email', 'default_site_lat', 'default_site_lng', 'country_code', 'intake_limit_ip', 'intake_limit_email', 'intake_limit_portal', 'erpx.portal_secret', 'invoice.mode', 'invoice.auto_email', 'erpx.base_url', 'erpx.api_key', 'erpx.product.general', 'erpx.product.perishable', 'erpx.product.spraying', 'erpx.product.misting', 'erpx.product.fogging', 'erpx.product.spraying_20ft', 'erpx.product.spraying_40ft', 'erpx.product.misting_20ft', 'erpx.product.misting_40ft', 'erpx.product.fogging_20ft', 'erpx.product.fogging_40ft',
-    'erpx.tax_rate', 'invoice.company_tin', 'invoice.vat_no', 'invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'certificate_admin_verify', 'certificate_target', 'certificate_additional_declarations', 'stock.low_threshold_g', 'photos.per_page', 'jobcert.prefix', 'jobcert.next', 'redis.enabled', 'redis.host', 'redis.port', 'redis.password', 'redis.db'];
+    'erpx.tax_rate', 'invoice.company_tin', 'invoice.vat_no', 'invoice.bank_details', 'invoice.footer_notes', 'invoice.label_color', 'invoice.currency', 'certificate_admin_verify', 'certificate_target', 'certificate_additional_declarations', 'stock.low_threshold_g', 'photos.per_page', 'jobcert.prefix', 'jobcert.next'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['logo'])) {
     $b = ApBranding::load();
@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['logo'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $out = [];
     foreach (AP_SETTING_KEYS as $k) { $out[$k] = (string)ApSettings::get($k, ''); }
-    foreach (['erpx.api_key', 'erpx.portal_secret', 'redis.password'] as $secretKey) { if (($out[$secretKey] ?? '') !== '') { $out[$secretKey] = str_repeat('*', 8); } }
+    foreach (['erpx.api_key', 'erpx.portal_secret'] as $secretKey) { if (($out[$secretKey] ?? '') !== '') { $out[$secretKey] = str_repeat('*', 8); } }
     $out['has_logo'] = ApBranding::load()['logo_path'] ? '1' : '';
     echo json_encode(['settings' => $out, 'reminders' => ApReminders::due(new DateTimeImmutable('now', new DateTimeZone('UTC')))]);
     exit;
@@ -51,15 +51,11 @@ if (($_POST['action'] ?? '') === 'install') {
 $k = (string)($_POST['key'] ?? '');
 if (!in_array($k, AP_SETTING_KEYS, true)) { http_response_code(422); echo json_encode(['error' => 'Unknown setting']); exit; }
 $v = trim((string)($_POST['value'] ?? ''));
-if (in_array($k, ['erpx.api_key', 'erpx.portal_secret', 'redis.password'], true) && $v === str_repeat('*', 8)) { echo json_encode(['ok' => true]); exit; }
+if (in_array($k, ['erpx.api_key', 'erpx.portal_secret'], true) && $v === str_repeat('*', 8)) { echo json_encode(['ok' => true]); exit; }
 if ($k === 'invoice.mode' && !in_array($v, ['auto', 'reviewed'], true)) { http_response_code(422); echo json_encode(['error' => 'Mode must be auto or reviewed']); exit; }
 if (in_array($k, ['staff_email', 'company_email'], true) && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) { http_response_code(422); echo json_encode(['error' => 'Not a valid email address']); exit; }
 if ($k === 'invoice.label_color' && $v !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Colour is like #1e3a8a']); exit; }
 if ($k === 'erpx.tax_rate' && !preg_match('/^\d{1,3}(\.\d{1,2})?$/', $v)) { http_response_code(422); echo json_encode(['error' => 'Tax rate is a percentage like 15 or 12.5']); exit; }
-if ($k === 'redis.enabled' && !in_array($v, ['', '0', '1'], true)) { http_response_code(422); echo json_encode(['error' => 'Redis is 1 (on) or 0 (off)']); exit; }
-if ($k === 'redis.host' && $v !== '' && !preg_match('#^[A-Za-z0-9._:/-]{1,200}$#', $v)) { http_response_code(422); echo json_encode(['error' => 'The Redis address is a name or number like 127.0.0.1']); exit; }
-if ($k === 'redis.port' && $v !== '' && !(ctype_digit($v) && (int)$v >= 1 && (int)$v <= 65535)) { http_response_code(422); echo json_encode(['error' => 'Port is a number from 1 to 65535']); exit; }
-if ($k === 'redis.db' && $v !== '' && !(ctype_digit($v) && (int)$v <= 63)) { http_response_code(422); echo json_encode(['error' => 'Database is a number from 0 to 63']); exit; }
 if ($k === 'photos.per_page' && !in_array($v, ['4', '6', '8', '10'], true)) { http_response_code(422); echo json_encode(['error' => 'Choose 4, 6, 8 or 10 photos to a page']); exit; }
 if ($k === 'jobcert.next' && !preg_match('/^[1-9]\d{0,5}$/', $v)) { http_response_code(422); echo json_encode(['error' => 'The next certificate number is a whole number such as 71']); exit; }
 if ($k === 'jobcert.prefix' && !preg_match('/^[A-Za-z0-9:\/\- ]{0,10}$/', $v)) { http_response_code(422); echo json_encode(['error' => 'The prefix is up to 10 letters, digits or : / -']); exit; }

@@ -57,10 +57,10 @@ final class ApReadiness
         if ($last !== '') { try { $fresh = ($now->getTimestamp() - (new DateTimeImmutable($last, new DateTimeZone('UTC')))->getTimestamp()) <= 86400; } catch (Throwable $x) { $fresh = false; } }
         $items[] = self::one('worker', 'Scheduled job (cron) is running', $fresh, $last !== '' ? 'Last ran ' . $last . ' UTC' . ($fresh ? '' : '. It should run at least daily.') : 'It has never run. Without it there are no alert emails, reminders or invoice retries.', 'Server cron: php cron/allpest_worker.php');
         $items[] = self::one('ghostscript', 'Ghostscript (shrinks photo PDFs)', self::gs(), self::gs() ? 'Found' : 'Not found on the server. Photo PDFs will be large.', 'Ask the host to install ghostscript');
-        if ($get('redis.enabled') === '1') {   // optional: only listed once it is switched on
-            require_once __DIR__ . '/ApRedis.php';
+        require_once __DIR__ . '/ApRedis.php';
+        if (ApRedis::enabled()) {   // optional: only listed once it is switched on in Developer Settings
             $rd = ApRedis::check();
-            $items[] = self::one('redis', 'Redis cache is working', $rd['ok'], $rd['message'], 'Settings > Setup > Test Redis');
+            $items[] = self::one('redis', 'Redis cache is working', $rd['ok'], $rd['message'], 'Admin Tools > Developer Settings > Redis > Test Redis');
         }
         $done = count(array_filter($items, static fn ($i) => $i['ok']));
         return ['items' => $items, 'done' => $done, 'total' => count($items)];

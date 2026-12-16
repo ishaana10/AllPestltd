@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/ApSettings.php';
+require_once dirname(__DIR__) . '/RedisConfig.php';
 
 /**
- * Optional Redis connection. Settings: redis.enabled (1 = on), redis.host, redis.port, redis.password, redis.db.
+ * Optional Redis connection. The details come from Admin Tools > Developer Settings > Redis (the platform's own Redis config), so there is one place to set them.
  * Redis only ever speeds things up: connect() never throws and returns null when Redis is off or unreachable, so the app works the same without it.
  */
 final class ApRedis
@@ -16,25 +16,32 @@ final class ApRedis
     private static ?bool $ext = null;
     private static ?object $client = null;
     private static bool $tried = false;
+    /** @var array<string,mixed>|null */
+    private static ?array $config = null;
 
     public static function useFactory(?callable $f): void { self::$factory = $f; }
     public static function useExtension(?bool $loaded): void { self::$ext = $loaded; }
+    public static function useConfig(?array $c): void { self::$config = $c; }
     public static function reset(): void { self::$client = null; self::$tried = false; }
 
-    public static function enabled(): bool { return trim((string)ApSettings::get('redis.enabled', '')) === '1'; }
+    public static function enabled(): bool { return !empty(self::raw()['enabled']); }
 
     public static function extensionLoaded(): bool { return self::$ext ?? (extension_loaded('redis') && class_exists('Redis')); }
+
+    /** @return array<string,mixed> */
+    private static function raw(): array { return self::$config ?? NuRedisConfig::get(); }
 
     /** @return array{host:string,port:int,password:string,db:int} */
     public static function config(): array
     {
-        $host = trim((string)ApSettings::get('redis.host', ''));
-        $port = (int)trim((string)ApSettings::get('redis.port', ''));
+        $r = self::raw();
+        $host = trim((string)($r['host'] ?? ''));
+        $port = (int)($r['port'] ?? 0);
         return [
             'host' => $host !== '' ? $host : '127.0.0.1',
             'port' => $port > 0 ? $port : 6379,
-            'password' => (string)ApSettings::get('redis.password', ''),
-            'db' => max(0, (int)trim((string)ApSettings::get('redis.db', '0'))),
+            'password' => (string)($r['password'] ?? ''),
+            'db' => max(0, (int)($r['database'] ?? 0)),
         ];
     }
 
@@ -65,13 +72,15 @@ final class ApRedis
 
     /**
      * Walk through the connection step by step and say in plain words what is wrong. The password is never included.
+     * With no argument it checks the saved settings (and says "off" when Redis is off); with {host,port,password,db} it checks those values, saved or not.
+     * @param array{host:string,port:int,password:string,db:int}|null $values
      * @return array{ok:bool,state:string,message:string,steps:array<int,array{label:string,ok:bool,detail:string}>,version:string,memory:string}
      */
-    public static function check(): array
+    public static function check(?array $values = null): array
     {
         $out = ['ok' => false, 'state' => 'off', 'message' => 'Redis is switched off. The app works without it.', 'steps' => [], 'version' => '', 'memory' => ''];
-        if (!self::enabled()) { return $out; }
-        $c = self::config();
+        if ($values === null && !self::enabled()) { return $out; }
+        $c = $values ?? self::config();
         $labels = ['PHP Redis extension', 'Reach the server', 'Log in', 'Answer a ping', 'Save and read back a value'];
         $steps = array_map(static fn ($l) => ['label' => $l, 'ok' => false, 'detail' => 'Not tested'], $labels);
         $out['steps'] = $steps;
