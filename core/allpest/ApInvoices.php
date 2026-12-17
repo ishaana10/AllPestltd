@@ -378,7 +378,7 @@ final class ApInvoices
             if (!empty($inv['last_error'])) { return ['key' => 'fix', 'step' => 2, 'title' => 'ERPX did not accept it yet', 'text' => 'It is tried again automatically. If the message below does not clear, fix what it names (usually the customer) and try again.']; }
             return ['key' => 'wait', 'step' => 2, 'title' => 'Sending to ERPX', 'text' => 'This takes a moment. Nothing more to do; it retries by itself if ERPX is busy.'];
         }
-        if ($status === 'in_erpx') { return ['key' => 'erpx', 'step' => 2, 'title' => 'With finance in ERPX', 'text' => 'It is in ERPX as a draft. Finance checks it there, posts it and emails the customer. Nothing more to do here.']; }
+        if ($status === 'in_erpx') { return ['key' => 'erpx', 'step' => 2, 'title' => 'With finance in ERPX', 'text' => 'It is in ERPX as a draft. Finance checks it there, posts it and emails the customer. If they change the charges, the amounts here follow. Nothing more to do here.']; }
         if ($status === 'posted' && !$sent && self::mode() === 'erpx_draft') { return ['key' => 'done', 'step' => 4, 'title' => 'Posted in ERPX', 'text' => 'Finance posted it in ERPX and sends it to the customer from there.']; }
         if ($status === 'posted' && !$sent) { return ['key' => 'email', 'step' => 3, 'title' => 'Email it to the customer', 'text' => 'It is in ERPX. Send the customer their invoice by email.']; }
         return ['key' => 'done', 'step' => 4, 'title' => 'All done', 'text' => 'Posted to ERPX and emailed to the customer.'];
@@ -564,25 +564,68 @@ final class ApInvoices
         ]);
     }
 
-    /** Has finance posted this invoice in ERPX yet? Moves in_erpx to posted when ERPX no longer calls it a draft. ERPX being unreachable changes nothing. @return bool true when it changed */
+    /**
+     * One look at the invoice in ERPX. Copies accounts' changes to the amounts and lines here (keeping what was first raised in adjusted_from),
+     * and moves in_erpx to posted once ERPX no longer calls it a draft. ERPX being unreachable, or sending no amounts, changes nothing.
+     * @return bool true when anything here changed
+     */
     public static function refreshFromErpx(string $invoiceId): bool
     {
         $db = ApDb::get();
         $inv = $db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
         if (!$inv || $inv['status'] !== 'in_erpx' || empty($inv['erpx_invoice_id'])) { return false; }
         try {
-            $st = self::client()->invoiceStatus((int)$inv['erpx_invoice_id']);
-        } catch (Throwable $e) {
+            $e = self::client()->invoice((int)$inv['erpx_invoice_id']);
+        } catch (Throwable $ex) {
             return false;
         }
-        if ($st === '' || $st === 'draft' || $st === 'cancelled') { return false; }
+        $st = strtolower((string)($e['status'] ?? ''));
+        if ($st === 'cancelled') { return false; }
+        $changed = self::mirrorAmounts($inv, $e);
+        if ($st === '' || $st === 'draft') { return $changed; }
         $now = self::now()->format('Y-m-d H:i:s');
-        if ($db->update('ap_invoices', ['status' => 'posted', 'posted_at' => $now, 'updated_at' => $now], "id = ? AND status = 'in_erpx'", [$invoiceId]) !== 1) { return false; }
+        if ($db->update('ap_invoices', ['status' => 'posted', 'posted_at' => $now, 'updated_at' => $now], "id = ? AND status = 'in_erpx'", [$invoiceId]) !== 1) { return $changed; }
         ApAudit::request('invoice.posted', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'erpx_invoice_no' => $inv['erpx_invoice_no'], 'by' => 'ERPX']);
         return true;
     }
 
-    /** The worker's check of every invoice waiting in ERPX as a draft. @return int invoices now posted in ERPX */
+    /** Take ERPX's totals and lines when accounts changed them. @param array<string,mixed> $inv @param array<string,mixed> $e @return bool */
+    private static function mirrorAmounts(array $inv, array $e): bool
+    {
+        $items = $e['items'] ?? null;
+        if (!isset($e['total']) || !is_array($items) || $items === []) { return false; }
+        $db = ApDb::get();
+        $total = self::dec($e['total']);
+        $lines = $db->fetchAll('SELECT * FROM ap_invoice_lines WHERE invoice_id = ? ORDER BY sort_no', [$inv['id']]);
+        $same = self::toCents(self::dec($inv['total'])) === self::toCents(self::dec($total)) && count($lines) === count($items);
+        foreach ($lines as $i => $l) {
+            if (!$same) { break; }
+            $it = $items[$i];
+            $same = self::toCents(self::dec($l['amount'])) === self::toCents(self::dec(self::dec(($it['amount'] ?? 0))))
+                && self::toCents(self::dec($l['unit_price'])) === self::toCents(self::dec(self::dec(($it['unit_price'] ?? 0))));
+        }
+        if ($same) { return false; }
+        $now = self::now()->format('Y-m-d H:i:s');
+        $upd = ['subtotal' => self::dec(($e['subtotal'] ?? 0)), 'tax_amount' => self::dec(($e['tax_amount'] ?? 0)), 'discount' => self::dec(($e['discount'] ?? 0)), 'total' => $total, 'updated_at' => $now];
+        if ($inv['adjusted_from'] === null || $inv['adjusted_from'] === '') { $upd['adjusted_from'] = self::dec($inv['total']); }
+        if (count($lines) === count($items)) {
+            foreach ($lines as $i => $l) {
+                $it = $items[$i];
+                $db->update('ap_invoice_lines', ['qty' => self::dec(($it['qty'] ?? 1)), 'unit_price' => self::dec(($it['unit_price'] ?? 0)), 'tax_amount' => self::dec(($it['tax_amount'] ?? 0)), 'amount' => self::dec(($it['amount'] ?? 0))], 'id = ?', [$l['id']]);
+            }
+        } else {
+            $db->delete('ap_invoice_lines', 'invoice_id = ?', [$inv['id']]);
+            foreach (array_values($items) as $i => $it) {
+                $db->insert('ap_invoice_lines', ['id' => ApId::uuid(), 'invoice_id' => $inv['id'], 'sort_no' => $i + 1, 'description' => mb_substr((string)($it['description'] ?? '') !== '' ? (string)$it['description'] : (string)($it['item_name'] ?? 'Charge'), 0, 255),
+                    'qty' => self::dec(($it['qty'] ?? 1)), 'unit_price' => self::dec(($it['unit_price'] ?? 0)), 'tax_amount' => self::dec(($it['tax_amount'] ?? 0)), 'amount' => self::dec(($it['amount'] ?? 0))]);
+            }
+        }
+        $db->update('ap_invoices', $upd, 'id = ?', [$inv['id']]);
+        ApAudit::request('invoice.adjusted_in_erpx', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'was' => $inv['total'], 'now' => $total]);
+        return true;
+    }
+
+    /** The worker's check of every invoice waiting in ERPX as a draft. @return int invoices that changed here (posted, or amounts adjusted) */
     public static function syncFromErpx(): int
     {
         $n = 0;

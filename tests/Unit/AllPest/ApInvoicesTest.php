@@ -23,6 +23,8 @@ final class ApInvoicesTest extends TestCase
     private bool $erpxDown = false;
     private string $price = '120.00';
     private string $erpxStatus = 'draft';
+    /** @var array<string,mixed> what ERPX returns for the invoice besides its status (totals and items), when accounts has changed it */
+    private array $erpxData = [];
 
     /** @var array<int,array{to:string,subject:string,body:string,attachments:array}> */
     private array $sent = [];
@@ -75,7 +77,7 @@ final class ApInvoicesTest extends TestCase
                 if ($this->timeoutAfterCreate) { $this->timeoutAfterCreate = false; throw new RuntimeException('timeout after create'); }
                 return ['status' => $dup ? 200 : 201, 'body' => json_encode(['status' => 'success', 'invoice_id' => $this->byRef[$ref], 'invoice_no' => 'INV-' . $this->byRef[$ref]] + ($dup ? ['duplicate' => true] : []))];
             }
-            if ($method === 'GET' && str_contains($url, 'invoices.php')) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => ['id' => (int)($q['id'] ?? 0), 'status' => $this->erpxStatus]])]; }
+            if ($method === 'GET' && str_contains($url, 'invoices.php')) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => ['id' => (int)($q['id'] ?? 0), 'status' => $this->erpxStatus] + $this->erpxData])]; }
             if ($method === 'PATCH') { return ['status' => 200, 'body' => json_encode(['status' => 'success'])]; }
             return ['status' => 404, 'body' => '{}'];
         };
@@ -874,5 +876,60 @@ final class ApInvoicesTest extends TestCase
         }
         $st = (string)file_get_contents($root . '/api/allpest/settings.php');
         $this->assertTrue(str_contains($st, "'erpx_draft'"), 'the release setting accepts the new way');
+    }
+
+    private function accountsAdjust(): void
+    {
+        $this->erpxData = ['subtotal' => '100.00', 'tax_amount' => '15.00', 'discount' => '0.00', 'total' => '115.00', 'items' => [
+            ['item_name' => 'Fumigation', 'description' => 'Fumigation, 1 container (adjusted by accounts)', 'qty' => '1.00', 'unit_price' => '100.00', 'tax_rate' => '15.00', 'tax_amount' => '15.00', 'amount' => '115.00']]];
+    }
+
+    public function testWhenAccountsChangesTheDraftInErpxTheAmountsAndLinesHereFollow(): void
+    {
+        $this->erpxDraftMode();
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        $this->assertSame(138.0, (float)$this->inv()['total']);
+        $this->accountsAdjust();
+        $this->assertSame(true, ApInvoices::refreshFromErpx($id));
+        $inv = $this->inv();
+        $this->assertSame('in_erpx', $inv['status'], 'still a draft in ERPX');
+        $this->assertSame(115.0, (float)$inv['total']);
+        $this->assertSame(100.0, (float)$inv['subtotal']);
+        $this->assertSame(15.0, (float)$inv['tax_amount']);
+        $this->assertSame(138.0, (float)$inv['adjusted_from'], 'what All Pest first raised is kept so staff can see it was adjusted');
+        $lines = $this->lines();
+        $this->assertSame(1, count($lines));
+        $this->assertSame(100.0, (float)$lines[0]['unit_price']);
+        $this->assertSame(115.0, (float)$lines[0]['amount']);
+        $this->assertSame(false, ApInvoices::refreshFromErpx($id), 'nothing new in ERPX');
+        $this->assertSame(138.0, (float)$this->inv()['adjusted_from']);
+    }
+
+    public function testTheAmountsAreAlsoTakenWhenItIsPostedAndERPXSendsNoAmountsChangesNothing(): void
+    {
+        $this->erpxDraftMode();
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        $this->erpxStatus = 'unpaid';
+        $this->accountsAdjust();
+        $this->assertSame(true, ApInvoices::refreshFromErpx($id));
+        $inv = $this->inv();
+        $this->assertSame('posted', $inv['status']);
+        $this->assertSame(115.0, (float)$inv['total']);
+        $this->assertSame(138.0, (float)$inv['adjusted_from']);
+        // an ERPX reply with no amounts (older server) must not blank the invoice
+        $this->db->update('ap_invoices', ['status' => 'in_erpx'], 'id = ?', [$id]);
+        $this->erpxData = [];
+        $this->assertSame(true, ApInvoices::refreshFromErpx($id));
+        $this->assertSame(115.0, (float)$this->inv()['total']);
+    }
+
+    public function testStaffSeeThatAccountsAdjustedTheInvoice(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $this->assertTrue(str_contains((string)file_get_contents($root . '/modules/allpest_invoices/allpest_invoices.php'), 'adjusted_from'));
     }
 }
