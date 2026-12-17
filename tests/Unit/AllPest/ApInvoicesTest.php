@@ -22,6 +22,7 @@ final class ApInvoicesTest extends TestCase
     private bool $failNext = false;
     private bool $erpxDown = false;
     private string $price = '120.00';
+    private string $erpxStatus = 'draft';
 
     /** @var array<int,array{to:string,subject:string,body:string,attachments:array}> */
     private array $sent = [];
@@ -74,6 +75,7 @@ final class ApInvoicesTest extends TestCase
                 if ($this->timeoutAfterCreate) { $this->timeoutAfterCreate = false; throw new RuntimeException('timeout after create'); }
                 return ['status' => $dup ? 200 : 201, 'body' => json_encode(['status' => 'success', 'invoice_id' => $this->byRef[$ref], 'invoice_no' => 'INV-' . $this->byRef[$ref]] + ($dup ? ['duplicate' => true] : []))];
             }
+            if ($method === 'GET' && str_contains($url, 'invoices.php')) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => ['id' => (int)($q['id'] ?? 0), 'status' => $this->erpxStatus]])]; }
             if ($method === 'PATCH') { return ['status' => 200, 'body' => json_encode(['status' => 'success'])]; }
             return ['status' => 404, 'body' => '{}'];
         };
@@ -754,5 +756,123 @@ final class ApInvoicesTest extends TestCase
         $this->assertSame('fix', ApInvoices::nextStep(['status' => 'posting', 'sent_at' => null, 'last_error' => 'ERPX down'])['key']);
         $this->assertSame('email', ApInvoices::nextStep(['status' => 'posted', 'sent_at' => null])['key']);
         $this->assertSame('done', ApInvoices::nextStep(['status' => 'posted', 'sent_at' => '2099-01-05 00:00:00'])['key']);
+    }
+
+    // ---- ERPX draft flow: raised when every record is closed, kept as a DRAFT in ERPX; finance verifies, posts and emails there ----
+
+    private function erpxDraftMode(): void { ApSettings::set('invoice.mode', 'erpx_draft'); ApSettings::set('invoice.auto_email', 'generated'); }
+
+    /** @return array<int,array<string,mixed>> the bodies sent to POST invoices.php */
+    private function invoicePosts(): array
+    {
+        $out = [];
+        foreach ($this->calls as $c) { if ($c['method'] === 'POST' && str_contains($c['url'], 'invoices.php')) { $out[] = json_decode((string)$c['body'], true); } }
+        return $out;
+    }
+
+    public function testErpxDraftIsTheDefaultWay(): void
+    {
+        $this->db->query("DELETE FROM ap_settings WHERE setting_key = 'invoice.mode'");
+        $this->assertSame('erpx_draft', ApInvoices::mode());
+        ApSettings::set('invoice.mode', 'auto');
+        $this->assertSame('auto', ApInvoices::mode());
+    }
+
+    public function testWhenTheLastRecordClosesTheInvoiceGoesIntoErpxAsADraftAndIsNeitherPostedNorEmailed(): void
+    {
+        $this->erpxDraftMode();
+        $this->treatment('perishable', ['pass', 'pass']);
+        $this->raise();
+        $inv = $this->inv();
+        $this->assertSame('in_erpx', $inv['status']);
+        $this->assertSame(101, (int)$inv['erpx_invoice_id']);
+        $posts = $this->invoicePosts();
+        $this->assertSame(1, count($posts));
+        $this->assertSame('draft', $posts[0]['status'], 'ERPX keeps it as a draft for finance');
+        $this->assertSame(2, count($posts[0]['items']));
+        $this->assertSame([], $this->sent, 'finance emails it from ERPX, not this app');
+        foreach ($this->calls as $c) { $this->assertTrue($c['method'] !== 'PATCH', 'nothing posts it'); }
+        $this->assertSame('erpx', ApInvoices::nextStep($inv)['key']);
+    }
+
+    public function testNothingGoesToErpxWhileARecordOfTheRequestIsStillOpen(): void
+    {
+        $this->erpxDraftMode();
+        $this->treatment('perishable', ['pass']);
+        $this->treatment('perishable', ['pass'], 'dosed');
+        $this->raise();
+        $this->assertTrue(!$this->db->fetchOne('SELECT id FROM ap_invoices WHERE request_id = ?', [$this->reqId]));
+        $this->assertSame([], $this->invoicePosts());
+    }
+
+    public function testACustomerERPXCannotTellApartStaysALocalDraftWithTheReason(): void
+    {
+        $this->erpxDraftMode();
+        $this->db->update('ap_requests', ['customer_email' => '', 'customer_tin' => ''], 'id = ?', [$this->reqId]);
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $inv = $this->inv();
+        $this->assertSame('draft', $inv['status']);
+        $this->assertSame([], $this->invoicePosts());
+        $this->assertTrue(str_contains((string)$inv['last_error'], "customer's real email address or TIN"), 'finance sees what to fix');
+    }
+
+    public function testWhenErpxIsDownTheDraftIsQueuedAndStillGoesAsADraftLater(): void
+    {
+        $this->erpxDraftMode();
+        ApSettings::set('price.cache.FUM-PER', '120.00');   // the saved ERPX price list still prices it while ERPX is unreachable
+        $this->erpxDown = true;
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $this->assertSame('posting', $this->inv()['status']);
+        $this->erpxDown = false;
+        $this->now += 7200;
+        ApInvoices::setClient(new ApErpxClient('https://erp.test', 'k', $this->http()));
+        ApInvoices::retryPending();
+        $this->assertSame('in_erpx', $this->inv()['status']);
+        $posts = $this->invoicePosts();
+        $this->assertSame('draft', end($posts)['status']);
+    }
+
+    public function testOnceFinanceHasPostedItInErpxThisAppShowsItAsPostedAndNeverEmailsIt(): void
+    {
+        $this->erpxDraftMode();
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $id = (string)$this->inv()['id'];
+        $this->assertSame(false, ApInvoices::refreshFromErpx($id), 'still a draft in ERPX: nothing changes');
+        $this->assertSame('in_erpx', $this->inv()['status']);
+        $this->erpxStatus = 'unpaid';
+        $this->assertSame(true, ApInvoices::refreshFromErpx($id));
+        $inv = $this->inv();
+        $this->assertSame('posted', $inv['status']);
+        $this->assertTrue(!empty($inv['posted_at']));
+        $this->assertSame([], $this->sent);
+        $this->assertSame('done', ApInvoices::nextStep($inv)['key']);
+        $this->assertSame(false, ApInvoices::refreshFromErpx($id), 'already posted');
+    }
+
+    public function testTheWorkerChecksInvoicesWaitingInErpxAndAnErpxProblemNeverBreaksIt(): void
+    {
+        $this->erpxDraftMode();
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $this->erpxStatus = 'paid';
+        $this->assertSame(1, ApInvoices::syncFromErpx());
+        $this->assertSame('posted', $this->inv()['status']);
+        $this->db->update('ap_invoices', ['status' => 'in_erpx'], 'request_id = ?', [$this->reqId]);
+        $this->erpxDown = true;
+        $this->assertSame(0, ApInvoices::syncFromErpx());
+        $this->assertSame('in_erpx', $this->inv()['status']);
+    }
+
+    public function testTheInvoiceScreensKnowTheNewStage(): void
+    {
+        $root = dirname(__DIR__, 3);
+        foreach (['modules/allpest_invoices/allpest_invoices.php', 'modules/allpest_jobs/allpest_jobs.php', 'assets/js/allpest/invoice_line.js'] as $f) {
+            $this->assertTrue(str_contains((string)file_get_contents($root . '/' . $f), 'in_erpx'), "$f shows the In ERPX stage");
+        }
+        $st = (string)file_get_contents($root . '/api/allpest/settings.php');
+        $this->assertTrue(str_contains($st, "'erpx_draft'"), 'the release setting accepts the new way');
     }
 }

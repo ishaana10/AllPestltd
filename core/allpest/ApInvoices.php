@@ -13,7 +13,10 @@ require_once __DIR__ . '/ApUploads.php';
 require_once __DIR__ . '/ApInvoicePdf.php';
 
 /**
- * One local invoice per request (ap_invoices + ap_invoice_lines), laid out like a NuvisERPX invoice. Created as a draft when the last
+ * One local invoice per request (ap_invoices + ap_invoice_lines), laid out like a NuvisERPX invoice. Created when the last
+ * ROF closes. Default way (invoice.mode = erpx_draft): it goes into ERPX as a DRAFT straight away (status in_erpx) and finance verifies, posts and emails it
+ * there; this app only watches for it to be posted (syncFromErpx). Older ways, kept as options: auto / reviewed, where it is created as a draft here and
+ * finance checks it here too. In the older ways:
  * ROF closes; finance edits and verifies it; a finance click posts it to ERPX. States: draft -> verified -> posting -> posted
  * (posting = sent by finance but ERPX has not accepted it yet; the worker retries with backoff). Posting never throws on ERPX trouble.
  * Money is handled as integer cents. ERPX prices are cached so an invoice can still be raised while ERPX is down.
@@ -29,6 +32,13 @@ final class ApInvoices
     /** @var callable|null fn(string $to, string $subject, string $htmlBody, array $attachments): void  (throws on failure) */
     private static $mailer = null;
     public static function setMailer(?callable $m): void { self::$mailer = $m; }
+
+    /** How invoices are released. erpx_draft (default): straight into ERPX as a draft, finance finishes it there. reviewed: finance checks and posts here. auto: posted without a check. */
+    public static function mode(): string
+    {
+        $m = (string)ApSettings::get('invoice.mode', 'erpx_draft');
+        return in_array($m, ['auto', 'reviewed', 'erpx_draft'], true) ? $m : 'erpx_draft';
+    }
 
     private static function now(): DateTimeImmutable
     {
@@ -224,18 +234,20 @@ final class ApInvoices
     }
 
     /**
-     * "Push to ERPX automatically" (setting invoice.mode = auto; the default "reviewed" leaves it to finance): verify and post a new draft straight away. Only when a person would also
+     * Send a new invoice to ERPX straight away (invoice.mode erpx_draft = as a draft for finance to finish there; auto = posted; reviewed does nothing here). Only when a person would also
      * be allowed to: every line priced, customer identifiable. Otherwise the draft waits for finance. ERPX being down is fine: the invoice
      * is queued and the worker finishes it.
      */
     private static function autoPost(string $invoiceId): void
     {
-        if (ApSettings::get('invoice.mode', 'reviewed') !== 'auto') { return; }
+        $mode = self::mode();
+        if ($mode === 'reviewed') { return; }
         try {
             self::verify($invoiceId, 'system');
             self::post($invoiceId, 'system');
         } catch (InvalidArgumentException $e) {
-            // not ready (no price, or the customer cannot be told apart in ERPX): stays a draft for finance
+            // not ready (no price, or the customer cannot be told apart in ERPX): stays a draft for finance, with the reason shown on it
+            ApDb::get()->update('ap_invoices', ['last_error' => substr($e->getMessage(), 0, 500)], "id = ? AND status = 'draft'", [$invoiceId]);
         } catch (Throwable $e) {
             error_log('[allpest auto-post] ' . $e->getMessage());
         }
@@ -248,6 +260,7 @@ final class ApInvoices
      */
     private static function autoEmail(string $invoiceId, string $moment): void
     {
+        if (self::mode() === 'erpx_draft') { return; }   // finance emails it from ERPX
         $mode = (string)ApSettings::get('invoice.auto_email', '0');
         $wanted = $mode === 'generated' || ($moment === 'posted' && in_array($mode, ['1', 'posted'], true));
         $inv = ApDb::get()->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
@@ -365,6 +378,8 @@ final class ApInvoices
             if (!empty($inv['last_error'])) { return ['key' => 'fix', 'step' => 2, 'title' => 'ERPX did not accept it yet', 'text' => 'It is tried again automatically. If the message below does not clear, fix what it names (usually the customer) and try again.']; }
             return ['key' => 'wait', 'step' => 2, 'title' => 'Sending to ERPX', 'text' => 'This takes a moment. Nothing more to do; it retries by itself if ERPX is busy.'];
         }
+        if ($status === 'in_erpx') { return ['key' => 'erpx', 'step' => 2, 'title' => 'With finance in ERPX', 'text' => 'It is in ERPX as a draft. Finance checks it there, posts it and emails the customer. Nothing more to do here.']; }
+        if ($status === 'posted' && !$sent && self::mode() === 'erpx_draft') { return ['key' => 'done', 'step' => 4, 'title' => 'Posted in ERPX', 'text' => 'Finance posted it in ERPX and sends it to the customer from there.']; }
         if ($status === 'posted' && !$sent) { return ['key' => 'email', 'step' => 3, 'title' => 'Email it to the customer', 'text' => 'It is in ERPX. Send the customer their invoice by email.']; }
         return ['key' => 'done', 'step' => 4, 'title' => 'All done', 'text' => 'Posted to ERPX and emailed to the customer.'];
     }
@@ -491,7 +506,7 @@ final class ApInvoices
         $db = ApDb::get();
         $inv = $db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
         if (!$inv) { throw new InvalidArgumentException('Unknown invoice.'); }
-        if (in_array($inv['status'], ['posting', 'sending', 'posted'], true)) { return; }
+        if (in_array($inv['status'], ['posting', 'sending', 'posted', 'in_erpx'], true)) { return; }
         if ($inv['status'] !== 'verified') { throw new InvalidArgumentException('Only a verified invoice can be posted to ERPX.'); }
         $now = self::now()->format('Y-m-d H:i:s');
         if ($db->update('ap_invoices', ['status' => 'posting', 'posted_by' => $userId, 'next_attempt_at' => null, 'updated_at' => $now], "id = ? AND status = 'verified'", [$invoiceId]) !== 1) { return; }
@@ -509,9 +524,15 @@ final class ApInvoices
         $inv = $db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
         try {
             $erpx = self::send($inv);
-            $db->update('ap_invoices', ['status' => 'posted', 'erpx_invoice_id' => $erpx['id'], 'erpx_invoice_no' => $erpx['invoice_no'], 'posted_at' => $now, 'last_error' => null, 'next_attempt_at' => null, 'updated_at' => $now], 'id = ?', [$invoiceId]);
-            ApAudit::request('invoice.posted', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'erpx_invoice_no' => $erpx['invoice_no']]);
-            self::autoEmail($invoiceId, 'posted');
+            if (self::mode() === 'erpx_draft') {
+                // In ERPX as a draft. Finance verifies, posts and emails it there.
+                $db->update('ap_invoices', ['status' => 'in_erpx', 'erpx_invoice_id' => $erpx['id'], 'erpx_invoice_no' => $erpx['invoice_no'], 'last_error' => null, 'next_attempt_at' => null, 'updated_at' => $now], 'id = ?', [$invoiceId]);
+                ApAudit::request('invoice.sent_as_erpx_draft', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'erpx_invoice_no' => $erpx['invoice_no']]);
+            } else {
+                $db->update('ap_invoices', ['status' => 'posted', 'erpx_invoice_id' => $erpx['id'], 'erpx_invoice_no' => $erpx['invoice_no'], 'posted_at' => $now, 'last_error' => null, 'next_attempt_at' => null, 'updated_at' => $now], 'id = ?', [$invoiceId]);
+                ApAudit::request('invoice.posted', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'erpx_invoice_no' => $erpx['invoice_no']]);
+                self::autoEmail($invoiceId, 'posted');
+            }
         } catch (Throwable $e) {
             $attempts = (int)$inv['attempts'] + 1;
             $delay = min(21600, 60 * (2 ** ($attempts - 1)));
@@ -539,8 +560,36 @@ final class ApInvoices
         return $client->createInvoice([
             'party_id' => $partyId, 'invoice_date' => $inv['invoice_date'], 'due_date' => $inv['due_date'],
             'subtotal' => self::dec($inv['subtotal']), 'tax_amount' => self::dec($inv['tax_amount']), 'discount' => self::dec($inv['discount']), 'total' => self::dec($inv['total']),
-            'notes' => trim((string)$inv['notes'] . ' [' . $inv['invoice_no'] . ']'), 'external_ref' => $req['reference'], 'status' => 'unpaid', 'items' => $items,
+            'notes' => trim((string)$inv['notes'] . ' [' . $inv['invoice_no'] . ']'), 'external_ref' => $req['reference'], 'status' => self::mode() === 'erpx_draft' ? 'draft' : 'unpaid', 'items' => $items,
         ]);
+    }
+
+    /** Has finance posted this invoice in ERPX yet? Moves in_erpx to posted when ERPX no longer calls it a draft. ERPX being unreachable changes nothing. @return bool true when it changed */
+    public static function refreshFromErpx(string $invoiceId): bool
+    {
+        $db = ApDb::get();
+        $inv = $db->fetchOne('SELECT * FROM ap_invoices WHERE id = ?', [$invoiceId]);
+        if (!$inv || $inv['status'] !== 'in_erpx' || empty($inv['erpx_invoice_id'])) { return false; }
+        try {
+            $st = self::client()->invoiceStatus((int)$inv['erpx_invoice_id']);
+        } catch (Throwable $e) {
+            return false;
+        }
+        if ($st === '' || $st === 'draft' || $st === 'cancelled') { return false; }
+        $now = self::now()->format('Y-m-d H:i:s');
+        if ($db->update('ap_invoices', ['status' => 'posted', 'posted_at' => $now, 'updated_at' => $now], "id = ? AND status = 'in_erpx'", [$invoiceId]) !== 1) { return false; }
+        ApAudit::request('invoice.posted', (string)$inv['request_id'], ['invoice_no' => $inv['invoice_no'], 'erpx_invoice_no' => $inv['erpx_invoice_no'], 'by' => 'ERPX']);
+        return true;
+    }
+
+    /** The worker's check of every invoice waiting in ERPX as a draft. @return int invoices now posted in ERPX */
+    public static function syncFromErpx(): int
+    {
+        $n = 0;
+        foreach (ApDb::get()->fetchAll("SELECT id FROM ap_invoices WHERE status = 'in_erpx' ORDER BY created_at") as $r) {
+            if (self::refreshFromErpx((string)$r['id'])) { $n++; }
+        }
+        return $n;
     }
 
     /** Retry postings whose backoff has elapsed (and any send abandoned by a crashed process). @return int invoices now posted */

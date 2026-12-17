@@ -84,6 +84,13 @@ final class ApErpxClient
         return ['id' => (int)$d['invoice_id'], 'invoice_no' => (string)$d['invoice_no'], 'duplicate' => !empty($d['duplicate'])];
     }
 
+    /** What ERPX currently calls this invoice (draft, unpaid, paid, ...). */
+    public function invoiceStatus(int $id): string
+    {
+        $d = $this->call('GET', '/api/v1/invoices.php?id=' . $id);
+        return strtolower((string)(($d['data']['status'] ?? '')));
+    }
+
     public function releaseInvoice(int $id): void
     {
         $this->call('PATCH', '/api/v1/invoices.php?id=' . $id, ['status' => 'unpaid']);
