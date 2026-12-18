@@ -22,7 +22,7 @@ final class ApSchema
             'jobs' => ['photo_ids' => 'TEXT NULL', 'photos_pdf_file_id' => 'CHAR(36) NULL', 'customer_qty' => 'VARCHAR(40) NULL', 'vessel' => 'VARCHAR(200) NULL', 'container_nos' => 'TEXT NULL', 'qty_20ft' => 'INT NULL', 'qty_40ft' => 'INT NULL'],
             'job_certs' => ['container_nos' => 'TEXT NULL', 'content_sha256' => 'CHAR(64) NULL'],
             'requests' => ['photos_pdf_file_id' => 'CHAR(36) NULL', 'extra_pdf_ids' => 'TEXT NULL', 'container_list' => 'TEXT NULL', 'site_town' => 'VARCHAR(60) NULL', 'erpx_party_id' => 'INT NULL', 'erpx_tenant_id' => 'INT NULL'],
-            'invoices' => ['sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
+            'invoices' => ['adjusted_from' => 'DECIMAL(12,2) NULL', 'sent_at' => 'DATETIME NULL', 'sent_to' => 'VARCHAR(200) NULL', 'sent_by' => 'VARCHAR(64) NULL'],
             'consignments' => ['port_of_loading' => 'VARCHAR(100) NULL', 'movement' => 'VARCHAR(20) NULL', 'purpose' => 'VARCHAR(30) NULL', 'stated_volume_m3' => 'DECIMAL(10,3) NULL', 'container_size' => 'VARCHAR(10) NULL'],
             // Record of fumigation fields the methodology templates ask for (section B and C of the ROF).
             // The officer stamps the certificate PDF in Acrobat and uploads it back; the QR page reads these.
