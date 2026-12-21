@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
 require_once dirname(__DIR__, 2) . '/core/allpest/ApAccess.php';
+require_once dirname(__DIR__, 2) . '/core/allpest/ApFijiTowns.php';
 $uid = (string)($_SESSION['nu_user_id'] ?? '');
 $perPageNow = 10;
 try { foreach (['ApId', 'ApDb', 'ApSettings', 'ApUploads', 'ApPhotoPdf'] as $c) { require_once dirname(__DIR__, 2) . "/core/allpest/$c.php"; } $perPageNow = ApPhotoPdf::configured(); } catch (Throwable $e) { $perPageNow = 10; }
@@ -149,7 +150,7 @@ window.apLoadModal = function () {
   }
   var FOLDED = {};   // which sections are minimised, kept while the record is open
   var EDIT_ATTR = {B: 'data-edit="B"', C: 'data-edit="C"', D: 'data-edit="D"', R: 'data-edit="R"', T: 'data-edit="T"', V: 'data-edit="V"', S: 'data-edit="S"', O: 'data-edit="O"', X: 'data-edit="X"', P: 'data-edit="P"', K: 'data-edit="K"'};
-  var LISTS = {countries: [], movement: [], purpose: []};
+  var LISTS = {countries: [], movement: [], purpose: []}, FJ_TOWNS = <?php echo json_encode(ApFijiTowns::names()); ?>;
   function loadLists() {
     return fetch('api/allpest/lookups_public.php').then(function (r) { return r.json(); }).then(function (j) { LISTS = {countries: j.countries || [], movement: j.movement || [], purpose: j.purpose || []}; }).catch(function () {});
   }
@@ -340,8 +341,8 @@ window.apLoadModal = function () {
     }).join('');
     window.ApModal.open({title: 'Section B: Job details', saveLabel: 'Save section B', body:
       fld('Description of consignment', '<textarea id="m_desc" rows="2">' + v(B.description) + '</textarea>') +
-      fld('Street address', '<input id="m_street" value="' + v(B.street) + '">') + fld('Suburb / town / city', '<input id="m_suburb" value="' + v(B.suburb) + '">') +
-      '<div class="ap-grid">' + fld('Country', countrySelect('m_country', B.country)) + fld('Postcode', '<input id="m_post" value="' + v(B.postcode) + '">') + '</div>' +
+      fld('Street address', '<input id="m_street" value="' + v(B.street) + '">') + fld('Suburb / town / city', '<input id="m_suburb" list="fjTowns" value="' + v(B.suburb) + '"><datalist id="fjTowns">' + FJ_TOWNS.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>') +
+      '<div class="ap-grid">' + fld('Country', countrySelect('m_country', B.country || 'Fiji')) + fld('Postcode', '<input id="m_post" value="' + v(B.postcode) + '">') + '</div>' +
       '<p><strong>Target of fumigation</strong><br>' + tg('commodity', 'Commodity') + tg('container', 'Container') + tg('packaging', 'Packaging') + tg('other', 'Other') + '</p>' + fld('If other, describe', '<input id="m_tother" value="' + v(B.target_other) + '">') +
       '<h3>Container lines</h3>' + lines,
       onSave: function () {

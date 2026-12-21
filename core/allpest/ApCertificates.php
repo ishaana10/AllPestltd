@@ -211,7 +211,7 @@ final class ApCertificates
             'targets' => array_values(array_filter(explode(',', (string)($t['target_of_fumigation'] ?? '')))), 'target_other' => (string)($t['target_other'] ?? ''),
             'enclosure_type' => (string)$t['enclosure_type'], 'enclosure_other' => (string)($t['enclosure_other'] ?? ''), 'fumigation_type' => (string)$t['fumigation_type'],
             'place' => (string)$req['site_address'],
-            'place_parts' => ['street' => (string)($t['loc_street'] ?? '') !== '' ? (string)$t['loc_street'] : (string)$req['site_address'], 'suburb' => (string)($t['loc_suburb'] ?? ''), 'country' => (string)($t['loc_country'] ?? ''), 'postcode' => (string)($t['loc_postcode'] ?? '')],
+            'place_parts' => ['street' => (string)($t['loc_street'] ?? '') !== '' ? (string)$t['loc_street'] : (string)$req['site_address'], 'suburb' => (string)($t['loc_suburb'] ?? '') !== '' ? (string)$t['loc_suburb'] : (string)($req['site_town'] ?? ''), 'country' => (string)($t['loc_country'] ?? '') !== '' ? (string)$t['loc_country'] : 'Fiji', 'postcode' => (string)($t['loc_postcode'] ?? '')],
             'accreditation_no' => (string)(($techRow['accreditation_no'] ?? '') !== '' ? $techRow['accreditation_no'] : ($techRow['registration_no'] ?? '')),
             'additional_declarations' => (string)ApSettings::get('certificate_additional_declarations', ''),
             'schedule' => ['name' => (string)$sched['name'], 'dose_rate' => self::dec($sched['dose_rate']), 'exposure_hours' => self::dec($sched['exposure_hours']), 'min_temp_c' => self::dec($sched['min_temp_c'], 1)],

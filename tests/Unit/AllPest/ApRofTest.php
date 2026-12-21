@@ -200,4 +200,24 @@ final class ApRofTest extends TestCase
         $this->assertStringContainsString("\$('pick').hidden = true; \$('bar').hidden = false;", $ui);
         $this->assertStringContainsString('b_back', $ui);
     }
+    public function testThePlaceOfFumigationStartsAsFijiAndTheTownOfTheRequestUnlessTheTechnicianSavedSomethingElse(): void
+    {
+        $req = $this->db->fetchOne('SELECT request_id FROM ap_treatments WHERE id = ?', [$this->tid])['request_id'];
+        $this->db->update('ap_requests', ['site_town' => 'Nadi'], 'id = ?', [$req]);
+        $b = ApRof::document($this->tid)['B'];
+        $this->assertSame('Nadi', $b['suburb']);
+        $this->assertSame('Fiji', $b['country']);
+        ApRof::saveDetails($this->tid, ['loc_suburb' => 'Suva', 'loc_country' => 'Samoa'], 'u1');
+        $b = ApRof::document($this->tid)['B'];
+        $this->assertSame('Suva', $b['suburb'], 'what the technician saved wins');
+        $this->assertSame('Samoa', $b['country']);
+    }
+
+    public function testTheFormOffersTheFijiTownsForThePlaceOfFumigation(): void
+    {
+        $m = (string)file_get_contents(dirname(__DIR__, 3) . '/modules/allpest_rof/allpest_rof.php');
+        $this->assertTrue(str_contains($m, 'ApFijiTowns::names()'), 'the town list comes from the same Fiji list as the request form');
+        $this->assertTrue(str_contains($m, 'list="fjTowns"') || str_contains($m, "list=\\\"fjTowns"), 'the town box suggests them');
+        $this->assertTrue(str_contains($m, "B.country || 'Fiji'"), 'the country starts as Fiji');
+    }
 }
