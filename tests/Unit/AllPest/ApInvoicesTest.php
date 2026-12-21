@@ -22,6 +22,8 @@ final class ApInvoicesTest extends TestCase
     private bool $failNext = false;
     private bool $erpxDown = false;
     private string $price = '120.00';
+    private string $productName = '';
+    private int $productCalls = 0;
     private string $erpxStatus = 'draft';
     /** @var array<string,mixed> what ERPX returns for the invoice besides its status (totals and items), when accounts has changed it */
     private array $erpxData = [];
@@ -69,7 +71,7 @@ final class ApInvoicesTest extends TestCase
             if ($this->failNext) { $this->failNext = false; throw new RuntimeException('timeout'); }
             $b = $body !== null ? json_decode($body, true) : [];
             if (str_contains($url, 'parties.php')) { return ['status' => 201, 'body' => json_encode(['status' => 'success', 'id' => 7, 'party_code' => 'CUST-1', 'created' => true])]; }
-            if (str_contains($url, 'products.php')) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => [['product_code' => (string)($q['code'] ?? 'x'), 'selling_price' => $this->price]]])]; }
+            if (str_contains($url, 'products.php')) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => [['product_code' => (string)($q['code'] ?? 'x'), 'selling_price' => $this->price] + ($this->productName !== '' ? ['name' => $this->productName, 'unit' => 'container'] : [])]])]; }
             if ($method === 'POST' && str_contains($url, 'invoices.php')) {
                 $ref = $b['external_ref'];
                 $dup = isset($this->byRef[$ref]);
@@ -979,4 +981,52 @@ final class ApInvoicesTest extends TestCase
         $this->assertTrue(str_contains($mod, "'invoice.edit'"), 'the screen shows the edit and approve controls to them');
     }
 
+
+    // ---- invoice lines and prices come from the ERPX products, with a saved local copy for when ERPX is unreachable ----
+
+    public function testLinesUseTheErpxProductNameAndPriceAndGoToErpxUnderThatName(): void
+    {
+        $this->erpxDraftMode();
+        $this->productName = 'Methyl bromide fumigation - perishable';
+        $this->treatment('perishable', ['pass', 'pass']);
+        $this->raiseAndApprove();
+        $lines = $this->lines();
+        $this->assertTrue(str_starts_with((string)$lines[0]['description'], 'Methyl bromide fumigation - perishable - container'), 'the ERPX product name leads the line');
+        $this->assertSame(120.0, (float)$lines[0]['unit_price']);
+        $posts = $this->invoicePosts();
+        $this->assertSame('Methyl bromide fumigation - perishable', $posts[0]['items'][0]['item_name'], 'ERPX shows its own product name');
+    }
+
+    public function testWhenErpxIsUnreachableTheSavedProductNameAndPriceAreUsed(): void
+    {
+        ApErpxCatalog::remember('FUM-PER', 'Perishable fumigation (saved)', '95.00', 'container');
+        $this->erpxDown = true;
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $l = $this->lines()[0];
+        $this->assertSame(95.0, (float)$l['unit_price']);
+        $this->assertTrue(str_starts_with((string)$l['description'], 'Perishable fumigation (saved) - container'));
+    }
+
+    public function testASavedNameIsNotWipedByAPriceOnlyRefresh(): void
+    {
+        ApErpxCatalog::remember('FUM-PER', 'Perishable fumigation', '95.00', 'container');
+        ApErpxCatalog::remember('FUM-PER', '', '99.00');
+        $p = ApErpxCatalog::product('FUM-PER');
+        $this->assertSame('Perishable fumigation', $p['name']);
+        $this->assertSame(99.0, (float)$p['selling_price']);
+    }
+
+    public function testTheProductCopyRefreshesByItselfWhenOldAndNotBefore(): void
+    {
+        $this->productName = 'Fumigation';
+        $client = new ApErpxClient('https://erp.test', 'k', $this->http());
+        $this->assertTrue(ApErpxCatalog::syncIfStale(3600, $client) !== null, 'never synced: do it');
+        $before = count($this->calls);
+        $this->assertSame(null, ApErpxCatalog::syncIfStale(3600, $client), 'fresh: leave it');
+        $this->assertSame($before, count($this->calls));
+        ApSettings::set('erpx.last_sync', gmdate('Y-m-d H:i:s', time() - 7200));
+        $this->assertTrue(ApErpxCatalog::syncIfStale(3600, $client) !== null, 'two hours old: do it');
+        $this->assertTrue(str_contains((string)file_get_contents(dirname(__DIR__, 3) . '/cron/allpest_worker.php'), 'syncIfStale'), 'the worker runs it');
+    }
 }

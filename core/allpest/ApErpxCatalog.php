@@ -82,9 +82,27 @@ final class ApErpxCatalog
     }
 
     /** A price just read live from ERPX is kept, so the next invoice can use it while ERPX is down. */
-    public static function remember(string $code, string $name, string $price): void
+    public static function remember(string $code, string $name, string $price, string $unit = ''): void
     {
-        self::putProduct(self::connKey(), $code, $name, '', number_format((float)$price, 2, '.', ''), self::now());
+        $old = self::product($code);
+        self::putProduct(self::connKey(), $code, $name !== '' ? $name : (string)($old['name'] ?? ''), $unit !== '' ? $unit : (string)($old['unit'] ?? ''), number_format((float)$price, 2, '.', ''), self::now());
+    }
+
+    /** The saved copy of one ERPX product (name, unit, selling_price), or null. @return array<string,mixed>|null */
+    public static function product(string $code): ?array
+    {
+        $r = ApDb::get()->fetchOne('SELECT product_code, name, unit, selling_price FROM ap_erpx_products WHERE conn_key = ? AND LOWER(product_code) = LOWER(?)', [self::connKey(), $code]);
+        return $r ?: null;
+    }
+
+    /** Refresh the copy when it was never made or is older than $maxAgeSeconds (the worker calls this). Null when it was fresh enough and nothing was done. @return array{products:int,customers:int,error:?string}|null */
+    public static function syncIfStale(int $maxAgeSeconds, ?ApErpxClient $client = null): ?array
+    {
+        if ((string)ApSettings::get('erpx.base_url', '') === '' || (string)ApSettings::get('erpx.api_key', '') === '') { return null; }
+        $last = (string)ApSettings::get('erpx.last_sync', '');
+        $t = $last !== '' ? strtotime($last . ' UTC') : false;
+        if ($t !== false && time() - $t < $maxAgeSeconds) { return null; }
+        return self::sync($client);
     }
 
     public static function price(string $code): ?string
