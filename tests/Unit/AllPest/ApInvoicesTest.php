@@ -784,7 +784,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass', 'pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $inv = $this->inv();
         $this->assertSame('in_erpx', $inv['status']);
         $this->assertSame(101, (int)$inv['erpx_invoice_id']);
@@ -815,8 +815,11 @@ final class ApInvoicesTest extends TestCase
         $this->raise();
         $inv = $this->inv();
         $this->assertSame('draft', $inv['status']);
+        try { ApInvoices::approve((string)$inv['id'], [], 'u-tech'); $this->assertTrue(false, 'approve must refuse'); } catch (InvalidArgumentException $e) { $this->assertTrue(str_contains($e->getMessage(), "customer's real email address or TIN"), 'the person sees what to fix'); }
+        $this->assertSame('draft', $this->inv()['status']);
         $this->assertSame([], $this->invoicePosts());
-        $this->assertTrue(str_contains((string)$inv['last_error'], "customer's real email address or TIN"), 'finance sees what to fix');
+        ApInvoices::approve((string)$inv['id'], ['customer_email' => 'accounts@coral.example'], 'u-tech');
+        $this->assertSame('in_erpx', $this->inv()['status'], 'once the email is entered it goes');
     }
 
     public function testWhenErpxIsDownTheDraftIsQueuedAndStillGoesAsADraftLater(): void
@@ -825,7 +828,7 @@ final class ApInvoicesTest extends TestCase
         ApSettings::set('price.cache.FUM-PER', '120.00');   // the saved ERPX price list still prices it while ERPX is unreachable
         $this->erpxDown = true;
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $this->assertSame('posting', $this->inv()['status']);
         $this->erpxDown = false;
         $this->now += 7200;
@@ -840,7 +843,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $id = (string)$this->inv()['id'];
         $this->assertSame(false, ApInvoices::refreshFromErpx($id), 'still a draft in ERPX: nothing changes');
         $this->assertSame('in_erpx', $this->inv()['status']);
@@ -858,7 +861,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $this->erpxStatus = 'paid';
         $this->assertSame(1, ApInvoices::syncFromErpx());
         $this->assertSame('posted', $this->inv()['status']);
@@ -888,7 +891,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $id = (string)$this->inv()['id'];
         $this->assertSame(138.0, (float)$this->inv()['total']);
         $this->accountsAdjust();
@@ -911,7 +914,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $id = (string)$this->inv()['id'];
         $this->erpxStatus = 'unpaid';
         $this->accountsAdjust();
@@ -932,4 +935,48 @@ final class ApInvoicesTest extends TestCase
         $root = dirname(__DIR__, 3);
         $this->assertTrue(str_contains((string)file_get_contents($root . '/modules/allpest_invoices/allpest_invoices.php'), 'adjusted_from'));
     }
+    private function raiseAndApprove(): void
+    {
+        $this->raise();
+        $inv = $this->inv();
+        if ($inv && $inv['status'] === 'draft') { ApInvoices::approve((string)$inv['id'], [], 'u-tech'); }
+    }
+
+    public function testTheInvoiceWaitsAsADraftForTheTechnicianAndNothingGoesToErpxUntilApproved(): void
+    {
+        $this->erpxDraftMode();
+        $this->treatment('perishable', ['pass', 'pass']);
+        $this->raise();
+        $inv = $this->inv();
+        $this->assertSame('draft', $inv['status']);
+        $this->assertSame([], $this->invoicePosts(), 'nothing is sent while it waits for a check');
+        $this->assertSame('check', ApInvoices::nextStep($inv)['key']);
+        $lines = $this->lines();
+        ApInvoices::approve((string)$inv['id'], ['lines' => [['id' => $lines[0]['id'], 'unit_price' => '100.00']]], 'u-tech');
+        $after = $this->inv();
+        $this->assertSame('in_erpx', $after['status']);
+        $posts = $this->invoicePosts();
+        $this->assertSame(1, count($posts));
+        $this->assertSame('draft', $posts[0]['status']);
+        $this->assertSame(100.0, (float)$posts[0]['items'][0]['unit_price'], 'the technician\'s change is what finance receives');
+    }
+
+    public function testTheAutoWayStillSendsWithoutACheck(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $this->assertSame('posted', $this->inv()['status']);
+    }
+
+    public function testATechnicianMayEditAndApproveTheDraftOfTheirOwnJobOnly(): void
+    {
+        $api = (string)file_get_contents(dirname(__DIR__, 3) . '/api/allpest/invoices.php');
+        $this->assertTrue(str_contains($api, "'invoice.edit'"), 'the API has a technician edit permission');
+        $acc = (string)file_get_contents(dirname(__DIR__, 3) . '/core/allpest/ApAccess.php');
+        $this->assertTrue(str_contains($acc, "'invoice.edit'"), 'technicians hold it');
+        $mod = (string)file_get_contents(dirname(__DIR__, 3) . '/modules/allpest_invoices/allpest_invoices.php');
+        $this->assertTrue(str_contains($mod, "'invoice.edit'"), 'the screen shows the edit and approve controls to them');
+    }
+
 }

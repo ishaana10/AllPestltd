@@ -33,7 +33,7 @@ final class ApInvoices
     private static $mailer = null;
     public static function setMailer(?callable $m): void { self::$mailer = $m; }
 
-    /** How invoices are released. erpx_draft (default): straight into ERPX as a draft, finance finishes it there. reviewed: finance checks and posts here. auto: posted without a check. */
+    /** How invoices are released. erpx_draft (default): a person checks it here, then Approve puts it into ERPX as a draft and finance finishes it there. reviewed: finance checks and posts here. auto: posted without a check. */
     public static function mode(): string
     {
         $m = (string)ApSettings::get('invoice.mode', 'erpx_draft');
@@ -234,14 +234,14 @@ final class ApInvoices
     }
 
     /**
-     * Send a new invoice to ERPX straight away (invoice.mode erpx_draft = as a draft for finance to finish there; auto = posted; reviewed does nothing here). Only when a person would also
-     * be allowed to: every line priced, customer identifiable. Otherwise the draft waits for finance. ERPX being down is fine: the invoice
+     * Only the 'auto' way sends a new invoice on its own (posted to ERPX, no check). In erpx_draft and reviewed a person looks the invoice over first:
+     * it waits here as a draft, the technician or finance corrects it and presses Approve (which sends it to ERPX as a draft). Only when a person would also
+     * be allowed to: every line priced, customer identifiable. Otherwise the draft waits with the reason. ERPX being down is fine: the invoice
      * is queued and the worker finishes it.
      */
     private static function autoPost(string $invoiceId): void
     {
-        $mode = self::mode();
-        if ($mode === 'reviewed') { return; }
+        if (self::mode() !== 'auto') { return; }
         try {
             self::verify($invoiceId, 'system');
             self::post($invoiceId, 'system');
@@ -372,7 +372,7 @@ final class ApInvoices
     {
         $status = (string)($inv['status'] ?? 'draft');
         $sent = !empty($inv['sent_at']);
-        if ($status === 'draft') { return ['key' => 'check', 'step' => 1, 'title' => 'Check the invoice', 'text' => 'Look over who is billed and the charges. Change anything that is wrong, then approve it. Approving sends it to ERPX.']; }
+        if ($status === 'draft') { return ['key' => 'check', 'step' => 1, 'title' => 'Check the invoice', 'text' => 'Look over who is billed and the charges. Change anything that is wrong, then approve it. Approving sends it to ERPX' . (self::mode() === 'erpx_draft' ? ' as a draft for finance.' : '.')]; }
         if ($status === 'verified') { return ['key' => 'post', 'step' => 2, 'title' => 'Send it to ERPX', 'text' => 'The invoice is checked. Post it to ERPX so it appears in the accounts.']; }
         if (in_array($status, ['posting', 'sending'], true)) {
             if (!empty($inv['last_error'])) { return ['key' => 'fix', 'step' => 2, 'title' => 'ERPX did not accept it yet', 'text' => 'It is tried again automatically. If the message below does not clear, fix what it names (usually the customer) and try again.']; }
