@@ -5,7 +5,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/ApTestDb.php';
 require_once dirname(__DIR__, 3) . '/core/SecurityGate.php';
-foreach (['ApId', 'ApSchema', 'ApDb', 'ApAccess', 'ApSettings', 'ApErpxClient', 'ApInvoices'] as $c) {
+foreach (['ApId', 'ApSchema', 'ApDb', 'ApAccess', 'ApSettings', 'ApErpxClient', 'ApInvoices', 'ApTechnicians', 'ApTreatments'] as $c) {
     require_once dirname(__DIR__, 3) . "/core/allpest/$c.php";
 }
 
@@ -146,5 +146,58 @@ final class ApAccessTest extends TestCase
         $this->assertTrue(ApInvoices::visibleTo('u-tech1', $req));
         $this->assertFalse(ApInvoices::visibleTo('u-tech1', $other), "a technician does not see other technicians' customers");
         $this->assertTrue(ApInvoices::visibleTo('u-admin', $other));
+    }
+    // ---- a fumigation started by one technician can be finished by another ----
+
+    private function ready(string $techId): void { $this->db->update('ap_technicians', ['status' => 'active', 'registration_expiry' => '2099-12-31'], 'id = ?', [$techId]); }
+
+    public function testTheTechnicianInChargeCanHandTheRecordOverAndTheOtherTechnicianTakesItOn(): void
+    {
+        $this->ready($this->tech1); $this->ready($this->tech2);
+        $events = [];
+        ApTreatments::setAuditor(function (string $a, string $id, array $d) use (&$events): void { $events[] = [$a, $d]; });
+        $this->assertFalse(ApAccess::can('u-tech2', 'treatment.record', $this->mine));
+        ApTreatments::handOver($this->mine, $this->tech2, 'u-tech1');
+        $this->assertTrue(ApAccess::can('u-tech2', 'treatment.record', $this->mine), 'the second technician can now record and close it');
+        $this->assertFalse(ApAccess::can('u-tech1', 'treatment.record', $this->mine), 'the first no longer edits it');
+        $this->assertSame('treatment.handover', $events[0][0]);
+        $this->assertSame($this->tech1, $events[0][1]['from']);
+        $this->assertSame($this->tech2, $events[0][1]['to']);
+        $this->assertSame('u-tech1', $events[0][1]['by']);
+        $req = $this->db->fetchOne('SELECT request_id FROM ap_treatments WHERE id = ?', [$this->mine])['request_id'];
+        $this->assertTrue(ApInvoices::visibleTo('u-tech2', $req), 'and the invoice of the job');
+        $this->assertFalse(ApInvoices::visibleTo('u-tech1', $req));
+        ApTreatments::setAuditor(null);
+    }
+
+    public function testFinanceCanReassignAndOnlyTheTechnicianInChargeOrFinanceMayHandOver(): void
+    {
+        $this->ready($this->tech1); $this->ready($this->tech2);
+        try { ApTreatments::handOver($this->mine, $this->tech2, 'u-tech2'); $this->assertTrue(false, 'someone else may not take it'); } catch (InvalidArgumentException $e) { $this->assertTrue(str_contains($e->getMessage(), 'in charge'), $e->getMessage()); }
+        try { ApTreatments::handOver($this->mine, $this->tech2, 'u-other'); $this->assertTrue(false); } catch (InvalidArgumentException $e) { $this->assertTrue(true); }
+        ApTreatments::handOver($this->mine, $this->tech2, 'u-admin');
+        $this->assertTrue(ApAccess::can('u-tech2', 'treatment.record', $this->mine));
+    }
+
+    public function testHandOverNeedsAnActiveRegisteredTechnicianAnOpenRecordAndADifferentPerson(): void
+    {
+        $this->ready($this->tech1);
+        foreach ([[$this->tech2, 'registration'], [$this->tech1, 'different'], ['no-such-tech', 'not found']] as [$to, $why]) {
+            try { ApTreatments::handOver($this->mine, $to, 'u-tech1'); $this->assertTrue(false, $why); } catch (InvalidArgumentException $e) { $this->assertTrue(true); }
+        }
+        $this->ready($this->tech2);
+        $this->db->update('ap_treatments', ['locked_at' => '2099-01-02 00:00:00'], 'id = ?', [$this->mine]);
+        try { ApTreatments::handOver($this->mine, $this->tech2, 'u-tech1'); $this->assertTrue(false, 'locked'); } catch (ApLockedException $e) { $this->assertTrue(true); }
+        $this->assertTrue(ApAccess::can('u-tech1', 'treatment.record', $this->mine), 'nothing moved');
+    }
+
+    public function testTheHandoverIsOnTheRecordScreenAndTechniciansCanListWhoToHandTo(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $api = (string)file_get_contents($root . '/api/allpest/treatments.php');
+        $this->assertTrue(str_contains($api, "'handover'") && str_contains($api, 'handOver('), 'POST action handover');
+        $this->assertTrue(str_contains($api, "['handover_list']") || str_contains($api, "handover_list"), 'a technician can list the technicians to hand to');
+        $ui = (string)file_get_contents($root . '/modules/allpest_work/allpest_work.php') . (string)file_get_contents($root . '/assets/js/allpest/rof.js');
+        $this->assertTrue(str_contains($ui, 'Hand over'), 'a Hand over button');
     }
 }
