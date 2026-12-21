@@ -33,7 +33,7 @@ final class ApInvoices
     private static $mailer = null;
     public static function setMailer(?callable $m): void { self::$mailer = $m; }
 
-    /** How invoices are released. erpx_draft (default): straight into ERPX as a draft, finance finishes it there. reviewed: finance checks and posts here. auto: posted without a check. */
+    /** How invoices are released. erpx_draft (default): a person checks it here, then Approve puts it into ERPX as a draft and finance finishes it there. reviewed: finance checks and posts here. auto: posted without a check. */
     public static function mode(): string
     {
         $m = (string)ApSettings::get('invoice.mode', 'erpx_draft');
@@ -84,18 +84,24 @@ final class ApInvoices
         return sprintf('AP-INV-%s-%05d', $year, $last ? (int)substr((string)$last['invoice_no'], -5) + 1 : 1);
     }
 
-    /** ERPX price for a product code as cents. A live price is kept in the local ERPX copy; when ERPX is unreachable that copy (or the older price cache) is used, else 0 (finance enters it). */
-    private static function priceFor(string $code): int
+    /**
+     * An ERPX product as the invoice needs it: price in cents and the name ERPX gives it. Read live when ERPX answers (and saved); when it does not, the saved
+     * copy (or the older price cache) is used, else price 0 and no name (the person enters the price).
+     * @return array{cents:int,name:string}
+     */
+    private static function productFor(string $code): array
     {
-        if ($code === '') { return 0; }
+        if ($code === '') { return ['cents' => 0, 'name' => '']; }
         try {
-            $price = self::client()->productPrice($code);
+            $row = self::client()->product($code);
+            $price = (string)$row['selling_price'];
             $cents = self::toCents($price);
-            ApErpxCatalog::remember($code, '', $price);
-            return $cents;
+            ApErpxCatalog::remember($code, trim((string)($row['name'] ?? '')), $price, trim((string)($row['unit'] ?? '')));
+            return ['cents' => $cents, 'name' => trim((string)($row['name'] ?? ''))];
         } catch (Throwable $e) {
-            $saved = ApErpxCatalog::price($code) ?? (string)ApSettings::get('price.cache.' . $code, '');
-            return $saved === '' ? 0 : self::toCents($saved);
+            $saved = ApErpxCatalog::product($code);
+            $price = $saved ? (string)$saved['selling_price'] : (string)ApSettings::get('price.cache.' . $code, '');
+            return ['cents' => $price === '' ? 0 : self::toCents($price), 'name' => $saved ? trim((string)$saved['name']) : ''];
         }
     }
 
@@ -146,19 +152,23 @@ final class ApInvoices
         $id = ApId::uuid();
         $lines = [];
         $prices = [];
+        $prod = [];
         $sub = 0;
         $tax = 0;
         $n = 0;
         foreach ($treatments as $t) {
             $code = trim((string)ApSettings::get('erpx.product.' . $t['rof_type'], ''));
-            $prices[$code] ??= self::priceFor($code);
+            $prod[$code] ??= self::productFor($code);
+            $prices[$code] = $prod[$code]['cents'];
+            $pname = $prod[$code]['name'];
             $rows = $db->fetchAll('SELECT tc.id, tc.result, c.container_no FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no, tc.id', [$t['id']]);
             foreach ($rows as $r) {
                 $p = $prices[$code];
                 $lt = self::taxCents($p, $rate);
                 $sub += $p; $tax += $lt;
                 $lines[] = ['id' => ApId::uuid(), 'invoice_id' => $id, 'sort_no' => ++$n, 'treatment_id' => $t['id'], 'container_id' => $r['id'],
-                    'description' => 'Methyl bromide fumigation (' . $t['rof_type'] . ') - container ' . ($r['container_no'] ?: 'n/a') . ' - ' . ($r['result'] === 'pass' ? 'passed' : 'treated'),
+                    'item_name' => $pname !== '' ? $pname : null,
+                    'description' => ($pname !== '' ? $pname : 'Methyl bromide fumigation (' . $t['rof_type'] . ')') . ' - container ' . ($r['container_no'] ?: 'n/a') . ' - ' . ($r['result'] === 'pass' ? 'passed' : 'treated'),
                     'qty' => '1.00', 'unit_price' => self::money($p), 'tax_amount' => self::money($lt), 'amount' => self::money($p + $lt)];
             }
         }
@@ -207,10 +217,13 @@ final class ApInvoices
         $lines = []; $netAll = 0; $taxAll = 0;
         foreach ($plan as [$size, $qty, $unit]) {
             $code = trim((string)ApSettings::get('erpx.product.' . $svc . ($size !== '' ? '_' . $size : ''), ''));
-            $price = self::priceFor($code);
+            $prodRow = self::productFor($code);
+            $price = $prodRow['cents'];
+            $label = $prodRow['name'] !== '' ? $prodRow['name'] : ucfirst($svc);
+            $where = $label . ' - ' . trim((string)$req['site_address']);
             $net = (int)round($price * $qty); $tax = self::taxCents($net, $rate);
             $netAll += $net; $taxAll += $tax;
-            $lines[] = ['desc' => $where . ' - ' . $fmt($qty) . ' ' . $unit . $pests, 'qty' => $qty, 'price' => $price, 'net' => $net, 'tax' => $tax];
+            $lines[] = ['item' => $prodRow['name'], 'desc' => $where . ' - ' . $fmt($qty) . ' ' . $unit . $pests, 'qty' => $qty, 'price' => $price, 'net' => $net, 'tax' => $tax];
         }
         $id = ApId::uuid();
         try {
@@ -224,7 +237,7 @@ final class ApInvoices
             return null;
         }
         foreach ($lines as $i => $l) {
-            $db->insert('ap_invoice_lines', ['id' => ApId::uuid(), 'invoice_id' => $id, 'sort_no' => $i + 1, 'description' => mb_substr($l['desc'], 0, 255), 'qty' => number_format($l['qty'], 2, '.', ''),
+            $db->insert('ap_invoice_lines', ['id' => ApId::uuid(), 'invoice_id' => $id, 'sort_no' => $i + 1, 'item_name' => $l['item'] !== '' ? mb_substr($l['item'], 0, 200) : null, 'description' => mb_substr($l['desc'], 0, 255), 'qty' => number_format($l['qty'], 2, '.', ''),
                 'unit_price' => self::money($l['price']), 'tax_amount' => self::money($l['tax']), 'amount' => self::money($l['net'] + $l['tax'])]);
         }
         ApAudit::request('invoice.drafted', $requestId, ['invoice_id' => $id]);
@@ -234,14 +247,14 @@ final class ApInvoices
     }
 
     /**
-     * Send a new invoice to ERPX straight away (invoice.mode erpx_draft = as a draft for finance to finish there; auto = posted; reviewed does nothing here). Only when a person would also
-     * be allowed to: every line priced, customer identifiable. Otherwise the draft waits for finance. ERPX being down is fine: the invoice
+     * Only the 'auto' way sends a new invoice on its own (posted to ERPX, no check). In erpx_draft and reviewed a person looks the invoice over first:
+     * it waits here as a draft, the technician or finance corrects it and presses Approve (which sends it to ERPX as a draft). Only when a person would also
+     * be allowed to: every line priced, customer identifiable. Otherwise the draft waits with the reason. ERPX being down is fine: the invoice
      * is queued and the worker finishes it.
      */
     private static function autoPost(string $invoiceId): void
     {
-        $mode = self::mode();
-        if ($mode === 'reviewed') { return; }
+        if (self::mode() !== 'auto') { return; }
         try {
             self::verify($invoiceId, 'system');
             self::post($invoiceId, 'system');
@@ -372,7 +385,7 @@ final class ApInvoices
     {
         $status = (string)($inv['status'] ?? 'draft');
         $sent = !empty($inv['sent_at']);
-        if ($status === 'draft') { return ['key' => 'check', 'step' => 1, 'title' => 'Check the invoice', 'text' => 'Look over who is billed and the charges. Change anything that is wrong, then approve it. Approving sends it to ERPX.']; }
+        if ($status === 'draft') { return ['key' => 'check', 'step' => 1, 'title' => 'Check the invoice', 'text' => 'Look over who is billed and the charges. Change anything that is wrong, then approve it. Approving sends it to ERPX' . (self::mode() === 'erpx_draft' ? ' as a draft for finance.' : '.')]; }
         if ($status === 'verified') { return ['key' => 'post', 'step' => 2, 'title' => 'Send it to ERPX', 'text' => 'The invoice is checked. Post it to ERPX so it appears in the accounts.']; }
         if (in_array($status, ['posting', 'sending'], true)) {
             if (!empty($inv['last_error'])) { return ['key' => 'fix', 'step' => 2, 'title' => 'ERPX did not accept it yet', 'text' => 'It is tried again automatically. If the message below does not clear, fix what it names (usually the customer) and try again.']; }
@@ -552,7 +565,7 @@ final class ApInvoices
         $itemName = $job ? ucfirst((string)$job['service']) : 'Methyl bromide fumigation';
         $items = [];
         foreach ($db->fetchAll('SELECT * FROM ap_invoice_lines WHERE invoice_id = ? ORDER BY sort_no', [$inv['id']]) as $l) {
-            $items[] = ['item_name' => $itemName, 'description' => $l['description'], 'qty' => (float)$l['qty'], 'unit_price' => self::dec($l['unit_price']),
+            $items[] = ['item_name' => ((string)($l['item_name'] ?? '') !== '' ? (string)$l['item_name'] : $itemName), 'description' => $l['description'], 'qty' => (float)$l['qty'], 'unit_price' => self::dec($l['unit_price']),
                 'tax_rate' => $rate, 'tax_amount' => self::dec($l['tax_amount']), 'amount' => self::dec($l['amount'])];
         }
         // A customer who came from the ERPX portal already has their ERPX id; otherwise find or create them by email / TIN.
@@ -616,7 +629,7 @@ final class ApInvoices
         } else {
             $db->delete('ap_invoice_lines', 'invoice_id = ?', [$inv['id']]);
             foreach (array_values($items) as $i => $it) {
-                $db->insert('ap_invoice_lines', ['id' => ApId::uuid(), 'invoice_id' => $inv['id'], 'sort_no' => $i + 1, 'description' => mb_substr((string)($it['description'] ?? '') !== '' ? (string)$it['description'] : (string)($it['item_name'] ?? 'Charge'), 0, 255),
+                $db->insert('ap_invoice_lines', ['id' => ApId::uuid(), 'invoice_id' => $inv['id'], 'sort_no' => $i + 1, 'item_name' => (string)($it['item_name'] ?? '') !== '' ? mb_substr((string)$it['item_name'], 0, 200) : null, 'description' => mb_substr((string)($it['description'] ?? '') !== '' ? (string)$it['description'] : (string)($it['item_name'] ?? 'Charge'), 0, 255),
                     'qty' => self::dec(($it['qty'] ?? 1)), 'unit_price' => self::dec(($it['unit_price'] ?? 0)), 'tax_amount' => self::dec(($it['tax_amount'] ?? 0)), 'amount' => self::dec(($it['amount'] ?? 0))]);
             }
         }

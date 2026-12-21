@@ -52,7 +52,8 @@ final class ApErpxClient
     }
 
     /** ERPX selling price for a product code, as a decimal string. ERPX is the only source of prices. */
-    public function productPrice(string $productCode): string
+    /** One ERPX product (product_code, name, unit, selling_price, ...). Throws when ERPX does not know it. @return array<string,mixed> */
+    public function product(string $productCode): array
     {
         // Send both filter names (ERPX versions differ) and still pick the exact row: an unfiltered list must never price the wrong product.
         $d = $this->call('GET', '/api/v1/products.php?code=' . rawurlencode($productCode) . '&product_code=' . rawurlencode($productCode));
@@ -62,7 +63,12 @@ final class ApErpxClient
         }
         if ($row === null && count((array)($d['data'] ?? [])) === 1 && !isset($d['data'][0]['product_code'])) { $row = $d['data'][0]; } // older ERPX replies omit the code
         if (!$row || !isset($row['selling_price'])) { throw new RuntimeException("ERPX product {$productCode} not found."); }
-        return (string)$row['selling_price'];
+        return $row;
+    }
+
+    public function productPrice(string $productCode): string
+    {
+        return (string)$this->product($productCode)['selling_price'];
     }
 
     /** Every product of this ERPX company. @return array<int,array<string,mixed>> */

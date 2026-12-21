@@ -30,7 +30,7 @@ $tabs = [
 $field = function (string $k, string $label, string $type): void { ?>
       <label class="ap-field"><span><?php echo htmlspecialchars($label); ?></span>
       <?php if ($type === 'mode'): ?>
-        <select data-k="<?php echo $k; ?>"><option value="erpx_draft">Into ERPX as a draft; finance posts and emails it there (recommended)</option><option value="reviewed">Checked and posted here first</option><option value="auto">Posted to ERPX automatically</option></select>
+        <select data-k="<?php echo $k; ?>"><option value="erpx_draft">Technician checks it, then it goes into ERPX as a draft; finance posts and emails it there (recommended)</option><option value="reviewed">Checked and posted here first</option><option value="auto">Posted to ERPX automatically</option></select>
       <?php elseif ($type === 'perpage'): ?>
         <select data-k="<?php echo $k; ?>"><option value="4">4 to a page (largest photos)</option><option value="6">6 to a page</option><option value="8">8 to a page</option><option value="10">10 to a page (default, smallest file)</option></select>
       <?php elseif ($type === 'emailwhen'): ?>

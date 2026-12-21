@@ -12,6 +12,7 @@ ApSchema::ensure($db);
 ApDb::set($db);
 $uid = (string)($_SESSION['nu_user_id'] ?? '');
 $isAdmin = ApAccess::can($uid, 'admin.invoices');   // finance: edit, verify, post. A technician sees, downloads and emails the invoices of their own jobs.
+$canEdit = $isAdmin || ApAccess::can($uid, 'invoice.edit');   // the technician of the job also checks, corrects and approves the draft
 if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     http_response_code(403);
     exit('<div style="padding:24px">Access denied.</div>');
@@ -59,7 +60,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
 </div>
 <script>
 (function () {
-  var ADMIN = <?php echo $isAdmin ? 'true' : 'false'; ?>;
+  var ADMIN = <?php echo $isAdmin ? 'true' : 'false'; ?>, EDIT = <?php echo $canEdit ? 'true' : 'false'; ?>;
   var api = 'api/allpest/invoices.php', msg = document.getElementById('msg'), list = document.getElementById('list'), box = document.getElementById('inv'), cur = null;
   function say(t, bad) { msg.textContent = t || ''; msg.style.color = bad ? '#b91c1c' : ''; }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -96,7 +97,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     list.innerHTML = '<div style="overflow-x:auto"><table class="ap-table" style="width:100%"><tr><th>Invoice</th><th>Date</th><th>Request</th><th>Service</th><th>Customer</th><th>Total</th><th>Stage</th><th>ERPX</th><th></th></tr>' + part.map(function (r) {
       var mail = r.sent_at ? '<span class="ap-badge mail">Emailed ' + esc(r.sent_at.slice(0, 10)) + '</span>' : '<span class="ap-badge none">Not emailed</span>';
       var erpx = r.erpx_invoice_no ? '<span class="ap-badge posted">' + esc(r.erpx_invoice_no) + '</span>' : (r.last_error ? '<span class="ap-badge err" title="' + esc(r.last_error) + '">Failed, retrying</span>' : '');
-      var edit = ADMIN && r.status === 'draft';
+      var edit = EDIT && r.status === 'draft';
       return '<tr><td><strong>' + esc(r.invoice_no) + '</strong></td><td>' + esc(r.invoice_date || '') + '</td><td>' + esc(r.reference) + '</td><td><span class="ap-badge svc ' + esc(r.job_type || 'fumigation') + '">' + esc(svcName(r)) + '</span></td><td>' + esc(r.customer_name) + '</td><td>' + money(r.total) + '</td><td>' + badge(r) + '</td><td>' + erpx +
         '</td><td><button type="button" class="ap-btn' + (edit ? '' : ' alt') + '" data-open="' + esc(r.id) + '">' + (edit ? 'Review' : 'Open') + '</button></td></tr>';
     }).join('') + '</table></div>';
@@ -124,7 +125,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
   }
   function show(inv) {
     cur = inv; picked = 0;
-    var edit = ADMIN && inv.status === 'draft', nx = inv.next || {key: 'check', step: 1, title: '', text: ''};
+    var edit = EDIT && inv.status === 'draft', nx = inv.next || {key: 'check', step: 1, title: '', text: ''};
     var rows = inv.lines.map(function (l) {
       return '<tr data-line="' + esc(l.id) + '"><td>' + (edit ? '<input class="d" style="width:100%" value="' + esc(l.description) + '">' : esc(l.description)) + '</td><td>' +
         (edit ? '<input class="q" style="width:4em" inputmode="decimal" value="' + esc(l.qty) + '">' : esc(l.qty)) + '</td><td>' +
@@ -135,7 +136,7 @@ if (!$isAdmin && !ApAccess::can($uid, 'invoice.view')) {
     var err = inv.last_error ? '<div class="iv-err"><strong>ERPX said:</strong> ' + esc(inv.last_error) + ' <span class="ap-muted">(attempt ' + esc(inv.attempts) + ', retried automatically)</span></div>' : '';
     var posted = inv.status === 'posted' || inv.status === 'in_erpx';
     var action = '';
-    if (ADMIN && nx.key === 'check') { action = '<button class="ap-btn" id="approve" type="button">Approve and send to ERPX</button>'; }
+    if (EDIT && nx.key === 'check') { action = '<button class="ap-btn" id="approve" type="button">Approve and send to ERPX</button>'; }
     else if (ADMIN && nx.key === 'post') { action = '<button class="ap-btn" id="post" type="button">Send to ERPX</button>'; }
     else if (nx.key === 'email') { action = '<button class="ap-btn" id="send" type="button">Email to ' + esc(email || 'customer') + '</button>'; }
     else if (nx.key === 'fix' && ADMIN) { action = '<button class="ap-btn" id="post" type="button">Try again now</button>'; }

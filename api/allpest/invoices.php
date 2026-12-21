@@ -81,7 +81,13 @@ try {
         echo json_encode(['invoice_id' => $iid] + ApInvoices::readiness($rid));
         exit;
     }
-    if (!$isAdmin) { http_response_code(403); echo json_encode(['error' => 'Access denied']); exit; }
+    if (!$isAdmin && in_array($action, ['update', 'remove_line', 'approve'], true) && $id !== '') {
+        // The technician of the job checks and corrects the draft before it goes to ERPX. Only a draft, only their own job.
+        ApAccess::guard('invoice.edit');
+        $row = $db->fetchOne('SELECT request_id, status FROM ap_invoices WHERE id = ?', [$id]);
+        if (!$row || !ApInvoices::visibleTo($user, (string)$row['request_id'])) { ap_deny(); }
+        if ($row['status'] !== 'draft') { http_response_code(422); echo json_encode(['error' => 'Only a draft can be changed. Finance takes it from here.']); exit; }
+    } elseif (!$isAdmin) { http_response_code(403); echo json_encode(['error' => 'Access denied']); exit; }
     if ($action === 'raise') {
         ApInvoices::raiseForRequest((string)($in['request_id'] ?? ''));
         $inv = $db->fetchOne('SELECT * FROM ap_invoices WHERE request_id = ?', [(string)($in['request_id'] ?? '')]);

@@ -22,6 +22,8 @@ final class ApInvoicesTest extends TestCase
     private bool $failNext = false;
     private bool $erpxDown = false;
     private string $price = '120.00';
+    private string $productName = '';
+    private int $productCalls = 0;
     private string $erpxStatus = 'draft';
     /** @var array<string,mixed> what ERPX returns for the invoice besides its status (totals and items), when accounts has changed it */
     private array $erpxData = [];
@@ -69,7 +71,7 @@ final class ApInvoicesTest extends TestCase
             if ($this->failNext) { $this->failNext = false; throw new RuntimeException('timeout'); }
             $b = $body !== null ? json_decode($body, true) : [];
             if (str_contains($url, 'parties.php')) { return ['status' => 201, 'body' => json_encode(['status' => 'success', 'id' => 7, 'party_code' => 'CUST-1', 'created' => true])]; }
-            if (str_contains($url, 'products.php')) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => [['product_code' => (string)($q['code'] ?? 'x'), 'selling_price' => $this->price]]])]; }
+            if (str_contains($url, 'products.php')) { parse_str((string)parse_url($url, PHP_URL_QUERY), $q); return ['status' => 200, 'body' => json_encode(['status' => 'success', 'data' => [['product_code' => (string)($q['code'] ?? 'x'), 'selling_price' => $this->price] + ($this->productName !== '' ? ['name' => $this->productName, 'unit' => 'container'] : [])]])]; }
             if ($method === 'POST' && str_contains($url, 'invoices.php')) {
                 $ref = $b['external_ref'];
                 $dup = isset($this->byRef[$ref]);
@@ -784,7 +786,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass', 'pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $inv = $this->inv();
         $this->assertSame('in_erpx', $inv['status']);
         $this->assertSame(101, (int)$inv['erpx_invoice_id']);
@@ -815,8 +817,11 @@ final class ApInvoicesTest extends TestCase
         $this->raise();
         $inv = $this->inv();
         $this->assertSame('draft', $inv['status']);
+        try { ApInvoices::approve((string)$inv['id'], [], 'u-tech'); $this->assertTrue(false, 'approve must refuse'); } catch (InvalidArgumentException $e) { $this->assertTrue(str_contains($e->getMessage(), "customer's real email address or TIN"), 'the person sees what to fix'); }
+        $this->assertSame('draft', $this->inv()['status']);
         $this->assertSame([], $this->invoicePosts());
-        $this->assertTrue(str_contains((string)$inv['last_error'], "customer's real email address or TIN"), 'finance sees what to fix');
+        ApInvoices::approve((string)$inv['id'], ['customer_email' => 'accounts@coral.example'], 'u-tech');
+        $this->assertSame('in_erpx', $this->inv()['status'], 'once the email is entered it goes');
     }
 
     public function testWhenErpxIsDownTheDraftIsQueuedAndStillGoesAsADraftLater(): void
@@ -825,7 +830,7 @@ final class ApInvoicesTest extends TestCase
         ApSettings::set('price.cache.FUM-PER', '120.00');   // the saved ERPX price list still prices it while ERPX is unreachable
         $this->erpxDown = true;
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $this->assertSame('posting', $this->inv()['status']);
         $this->erpxDown = false;
         $this->now += 7200;
@@ -840,7 +845,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $id = (string)$this->inv()['id'];
         $this->assertSame(false, ApInvoices::refreshFromErpx($id), 'still a draft in ERPX: nothing changes');
         $this->assertSame('in_erpx', $this->inv()['status']);
@@ -858,7 +863,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $this->erpxStatus = 'paid';
         $this->assertSame(1, ApInvoices::syncFromErpx());
         $this->assertSame('posted', $this->inv()['status']);
@@ -888,7 +893,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $id = (string)$this->inv()['id'];
         $this->assertSame(138.0, (float)$this->inv()['total']);
         $this->accountsAdjust();
@@ -911,7 +916,7 @@ final class ApInvoicesTest extends TestCase
     {
         $this->erpxDraftMode();
         $this->treatment('perishable', ['pass']);
-        $this->raise();
+        $this->raiseAndApprove();
         $id = (string)$this->inv()['id'];
         $this->erpxStatus = 'unpaid';
         $this->accountsAdjust();
@@ -931,5 +936,97 @@ final class ApInvoicesTest extends TestCase
     {
         $root = dirname(__DIR__, 3);
         $this->assertTrue(str_contains((string)file_get_contents($root . '/modules/allpest_invoices/allpest_invoices.php'), 'adjusted_from'));
+    }
+    private function raiseAndApprove(): void
+    {
+        $this->raise();
+        $inv = $this->inv();
+        if ($inv && $inv['status'] === 'draft') { ApInvoices::approve((string)$inv['id'], [], 'u-tech'); }
+    }
+
+    public function testTheInvoiceWaitsAsADraftForTheTechnicianAndNothingGoesToErpxUntilApproved(): void
+    {
+        $this->erpxDraftMode();
+        $this->treatment('perishable', ['pass', 'pass']);
+        $this->raise();
+        $inv = $this->inv();
+        $this->assertSame('draft', $inv['status']);
+        $this->assertSame([], $this->invoicePosts(), 'nothing is sent while it waits for a check');
+        $this->assertSame('check', ApInvoices::nextStep($inv)['key']);
+        $lines = $this->lines();
+        ApInvoices::approve((string)$inv['id'], ['lines' => [['id' => $lines[0]['id'], 'unit_price' => '100.00']]], 'u-tech');
+        $after = $this->inv();
+        $this->assertSame('in_erpx', $after['status']);
+        $posts = $this->invoicePosts();
+        $this->assertSame(1, count($posts));
+        $this->assertSame('draft', $posts[0]['status']);
+        $this->assertSame(100.0, (float)$posts[0]['items'][0]['unit_price'], 'the technician\'s change is what finance receives');
+    }
+
+    public function testTheAutoWayStillSendsWithoutACheck(): void
+    {
+        ApSettings::set('invoice.mode', 'auto');
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $this->assertSame('posted', $this->inv()['status']);
+    }
+
+    public function testATechnicianMayEditAndApproveTheDraftOfTheirOwnJobOnly(): void
+    {
+        $api = (string)file_get_contents(dirname(__DIR__, 3) . '/api/allpest/invoices.php');
+        $this->assertTrue(str_contains($api, "'invoice.edit'"), 'the API has a technician edit permission');
+        $acc = (string)file_get_contents(dirname(__DIR__, 3) . '/core/allpest/ApAccess.php');
+        $this->assertTrue(str_contains($acc, "'invoice.edit'"), 'technicians hold it');
+        $mod = (string)file_get_contents(dirname(__DIR__, 3) . '/modules/allpest_invoices/allpest_invoices.php');
+        $this->assertTrue(str_contains($mod, "'invoice.edit'"), 'the screen shows the edit and approve controls to them');
+    }
+
+
+    // ---- invoice lines and prices come from the ERPX products, with a saved local copy for when ERPX is unreachable ----
+
+    public function testLinesUseTheErpxProductNameAndPriceAndGoToErpxUnderThatName(): void
+    {
+        $this->erpxDraftMode();
+        $this->productName = 'Methyl bromide fumigation - perishable';
+        $this->treatment('perishable', ['pass', 'pass']);
+        $this->raiseAndApprove();
+        $lines = $this->lines();
+        $this->assertTrue(str_starts_with((string)$lines[0]['description'], 'Methyl bromide fumigation - perishable - container'), 'the ERPX product name leads the line');
+        $this->assertSame(120.0, (float)$lines[0]['unit_price']);
+        $posts = $this->invoicePosts();
+        $this->assertSame('Methyl bromide fumigation - perishable', $posts[0]['items'][0]['item_name'], 'ERPX shows its own product name');
+    }
+
+    public function testWhenErpxIsUnreachableTheSavedProductNameAndPriceAreUsed(): void
+    {
+        ApErpxCatalog::remember('FUM-PER', 'Perishable fumigation (saved)', '95.00', 'container');
+        $this->erpxDown = true;
+        $this->treatment('perishable', ['pass']);
+        $this->raise();
+        $l = $this->lines()[0];
+        $this->assertSame(95.0, (float)$l['unit_price']);
+        $this->assertTrue(str_starts_with((string)$l['description'], 'Perishable fumigation (saved) - container'));
+    }
+
+    public function testASavedNameIsNotWipedByAPriceOnlyRefresh(): void
+    {
+        ApErpxCatalog::remember('FUM-PER', 'Perishable fumigation', '95.00', 'container');
+        ApErpxCatalog::remember('FUM-PER', '', '99.00');
+        $p = ApErpxCatalog::product('FUM-PER');
+        $this->assertSame('Perishable fumigation', $p['name']);
+        $this->assertSame(99.0, (float)$p['selling_price']);
+    }
+
+    public function testTheProductCopyRefreshesByItselfWhenOldAndNotBefore(): void
+    {
+        $this->productName = 'Fumigation';
+        $client = new ApErpxClient('https://erp.test', 'k', $this->http());
+        $this->assertTrue(ApErpxCatalog::syncIfStale(3600, $client) !== null, 'never synced: do it');
+        $before = count($this->calls);
+        $this->assertSame(null, ApErpxCatalog::syncIfStale(3600, $client), 'fresh: leave it');
+        $this->assertSame($before, count($this->calls));
+        ApSettings::set('erpx.last_sync', gmdate('Y-m-d H:i:s', time() - 7200));
+        $this->assertTrue(ApErpxCatalog::syncIfStale(3600, $client) !== null, 'two hours old: do it');
+        $this->assertTrue(str_contains((string)file_get_contents(dirname(__DIR__, 3) . '/cron/allpest_worker.php'), 'syncIfStale'), 'the worker runs it');
     }
 }
