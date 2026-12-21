@@ -16,12 +16,33 @@
     return Promise.all([U.get('treatments.php', { id: id, live: 1 }), U.get('equipment.php'), U.get('treatments.php', { lots: 1 })]).then(function (a) { T = a[0]; EQ = a[1]; LOTS = a[2]; render(); }, U.fail);
   }
   function post(obj) { obj.treatment_id = id; return U.post('treatments.php', obj); }
+  /** The technician who started the fumigation gives it to a colleague to finish: the colleague records, closes and signs from then on. Everything already recorded stays. */
+  function handOver() {
+    U.get('treatments.php', { handover_list: 1 }).then(function (list) {
+      var others = list.filter(function (x) { return x.id !== T.technician_id; });
+      if (!others.length) { U.toast('There is no other registered technician to hand over to.', true); return; }
+      var body = document.createElement('div');
+      body.innerHTML = '<p class="ap-muted">The technician you choose records the rest of this fumigation, closes it and signs. What has been recorded so far stays as it is. You will no longer be able to change it.</p>' +
+        '<label class="ap-field"><span>Hand over to</span><select id="hoTo">' + others.map(function (x) { return '<option value="' + U.esc(x.id) + '">' + U.esc(x.full_name) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="ap-field"><span>Note for them (optional)</span><input id="hoNote" maxlength="200"></label><button type="button" class="ap-btn" id="hoGo">Hand over</button>';
+      var modal = ApModal.open({ title: 'Hand over this fumigation', body: body });
+      body.querySelector('#hoGo').onclick = function () {
+        post({ action: 'handover', to_technician_id: body.querySelector('#hoTo').value, note: body.querySelector('#hoNote').value }).then(function () {
+          U.toast('Handed over. It is now on their list.'); modal.close(); var back = $('backToList'); if (back) { back.click(); }
+        }, U.fail);
+      };
+    }, U.fail);
+  }
   function show(sec, on) { $(sec).hidden = !on; }
 
   function render() {
     var st = T.status;
     $('head').innerHTML = '<strong>' + U.esc(T.rof_type) + '</strong> fumigation &middot; <span class="ap-badge">' + U.esc(st) + '</span> &middot; version ' + U.esc(T.version) +
       '<br>' + T.containers.map(function (c) { return U.esc(tcName(c)); }).join(', ') + (st === 'closed' && !$('s_sign') ? '<br><a href="signing.php?id=' + U.esc(id) + '">Go to signing and certificates</a>' : '');
+    var tb = T.technician_name ? '<br>Technician in charge: <strong>' + U.esc(T.technician_name) + '</strong>' : '';
+    if (st !== 'closed' && !T.locked_at) { tb += ' <button type="button" class="ap-btn alt" id="handover">Hand over to another technician</button>'; }
+    $('head').innerHTML += tb;
+    if ($('handover')) { $('handover').onclick = handOver; }
     if (st === 'closed' && $('s_sign')) { show('s_sign', true); if (window.ApSigning && !ApSigning.started) { ApSigning.start(id); } }
     var locked = !!T.locked_at;
     var ib = $('invbox'), ik = st + (locked ? '!' : '');
@@ -29,7 +50,7 @@
     if (ib && ib.dataset.k !== ik) {
       ib.dataset.k = ik;
       if ((st === 'closed' || locked) && window.apInvoiceLine && T.request_id) { apInvoiceLine(ib, T.request_id); }
-      else { ib.innerHTML = '<p class="ap-muted">Last step. The invoice comes after every record of this request is closed. It is made automatically, and it shows here.</p>'; }
+      else { ib.innerHTML = '<p class="ap-muted">Last step. The invoice comes after every record of this request is closed. It is made automatically as a draft when the last record closes. You check it here, then approve it to send it to ERPX.</p>'; }
     }
     $('locked').hidden = !locked; if (locked) { $('locked').textContent = 'This record is signed and locked. Use the correction form on the signing page.'; }
     show('s_pre', !locked && (st === 'planned' || st === 'prechecked'));

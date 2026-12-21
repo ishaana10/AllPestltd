@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /**
- * Technician API for the ROF. POST action = precheck | core_temp | dose | readings | topup | ventilation | tlv | close ; GET ?id= returns the treatment.
+ * Technician API for the ROF. POST action = handover (to_technician_id, note) | precheck | core_temp | dose | readings | topup | ventilation | tlv | close ; GET ?id= returns the treatment.
  * Times arrive as ISO-8601 (the tablet sends its local time with offset) and are stored in UTC.
  */
 require_once dirname(__DIR__, 2) . '/core/module_bootstrap.php';
@@ -39,6 +39,12 @@ try {
             echo json_encode(ApRof::listRecords(ApAccess::can($uid, 'admin.treatments'), $uid, (string)($_GET['q'] ?? ''), (string)($_GET['status'] ?? ''), (int)($_GET['page'] ?? 1), (int)($_GET['per'] ?? 15), (string)($_GET['type'] ?? ''), (string)($_GET['sort'] ?? ''), (string)($_GET['origin'] ?? ''), (string)($_GET['destination'] ?? ''), (string)($_GET['from'] ?? ''), (string)($_GET['to'] ?? '')));
             exit;
         }
+        if (!empty($_GET['handover_list'])) {   // who a record can be handed to: active technicians with a registration that has not expired
+            ApAccess::guard('treatment.record');
+            $now = (new DateTimeImmutable('now', $utc))->format('Y-m-d');
+            echo json_encode($db->fetchAll("SELECT id, full_name FROM ap_technicians WHERE status = 'active' AND registration_expiry >= ? ORDER BY full_name", [$now]));
+            exit;
+        }
         if (!empty($_GET['mine'])) {
             $uid = (string)($_SESSION['nu_user_id'] ?? '');
             $admin = ApAccess::can($uid, 'admin.treatments');
@@ -65,6 +71,8 @@ try {
             if (!empty($_GET['at'])) { try { $liveAt = (new DateTimeImmutable((string)$_GET['at']))->setTimezone($utc); } catch (Throwable $e) { /* keep now */ } }
             $t['live'] = ApTreatments::liveView($t['id'], $liveAt);
         }
+        $tn = $t['technician_id'] ? $db->fetchOne('SELECT full_name FROM ap_technicians WHERE id = ?', [$t['technician_id']]) : null;
+        $t['technician_name'] = $tn['full_name'] ?? '';
         $t['containers'] = $db->fetchAll('SELECT tc.*, c.container_no, c.seal_no, c.stated_volume_m3 FROM ap_treatment_containers tc JOIN ap_consignments c ON c.id = tc.consignment_id WHERE tc.treatment_id = ? ORDER BY c.container_no', [$t['id']]);
         echo json_encode($t);
         exit;
@@ -105,6 +113,10 @@ try {
             break;
         case 'tlv':
             ApTreatments::recordTlv($tid, (string)($_POST['container_id'] ?? ''), ApNum::strict($_POST['ppm'] ?? '', 'TLV ppm'), $when('at'));
+            echo json_encode(['ok' => true]);
+            break;
+        case 'handover':   // the technician in charge (or finance) gives the record to another technician; it is audited
+            ApTreatments::handOver($tid, (string)($_POST['to_technician_id'] ?? ''), (string)($_SESSION['nu_user_id'] ?? ''), (string)($_POST['note'] ?? ''));
             echo json_encode(['ok' => true]);
             break;
         case 'close':

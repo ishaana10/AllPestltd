@@ -9,6 +9,7 @@ require_once __DIR__ . '/ApReadings.php';
 require_once __DIR__ . '/ApTemperature.php';
 require_once __DIR__ . '/ApResult.php';
 require_once __DIR__ . '/ApTechnicians.php';
+require_once __DIR__ . '/ApAccess.php';
 require_once __DIR__ . '/ApEquipment.php';
 require_once __DIR__ . '/ApStock.php';
 require_once __DIR__ . '/ApRequests.php';
@@ -489,6 +490,27 @@ final class ApTreatments
         $done = $db->fetchOne('SELECT status FROM ap_requests WHERE id = ?', [$t['request_id']]);
         if ($done && $done['status'] === 'completed' && class_exists('ApInvoices', false)) { ApInvoices::raiseForRequest((string)$t['request_id']); }
         return $res;
+    }
+
+    /**
+     * The technician in charge hands the record to another technician (or finance reassigns it): from then on only the new one records on it, closes it and sees the job's invoice.
+     * Everything already recorded stays, each reading keeps who took it, and the handover is audited with who, from whom and to whom.
+     */
+    public static function handOver(string $treatmentId, string $toTechnicianId, string $byUserId, string $note = ''): void
+    {
+        $db = ApDb::get();
+        $t = self::load($treatmentId);
+        self::assertEditable($t);
+        if ($t['status'] === 'closed') { throw new InvalidArgumentException('This record is already closed. It cannot be handed over.'); }
+        if (!ApAccess::can($byUserId, 'treatment.record', $treatmentId)) { throw new InvalidArgumentException('Only the technician in charge, or finance, can hand this record over.'); }
+        $to = $db->fetchOne('SELECT id, full_name FROM ap_technicians WHERE id = ?', [$toTechnicianId]);
+        if (!$to) { throw new InvalidArgumentException('Technician not found.'); }
+        if ((string)$t['technician_id'] === $toTechnicianId) { throw new InvalidArgumentException('Choose a different technician.'); }
+        if (!ApTechnicians::canSign($toTechnicianId, new DateTimeImmutable('now', new DateTimeZone('UTC')))) {
+            throw new InvalidArgumentException($to['full_name'] . ' cannot take this record: they must be active with a registration that has not expired.');
+        }
+        $db->update('ap_treatments', ['technician_id' => $toTechnicianId, 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = ?', [$treatmentId]);
+        self::audit('treatment.handover', $treatmentId, ['from' => $t['technician_id'], 'to' => $toTechnicianId, 'by' => $byUserId, 'status' => $t['status'], 'note' => mb_substr(trim($note), 0, 200)]);
     }
 
     /**

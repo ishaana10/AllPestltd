@@ -497,4 +497,14 @@ final class ApCertificatesTest extends TestCase
         try { ApOfficerLinks::certificatePdf($l['token'], ApId::uuid()); } catch (ApOfficerLinkInvalid $e) { $threw = true; }
         $this->assertTrue($threw);
     }
+    public function testTheCertificatePlaceDefaultsToTheRequestTownInFiji(): void
+    {
+        $req = $this->db->fetchOne('SELECT request_id FROM ap_treatments WHERE id = ?', [$this->tid])['request_id'];
+        $this->db->update('ap_requests', ['site_town' => 'Lautoka'], 'id = ?', [$req]);
+        $this->db->update('ap_treatments', ['loc_suburb' => null, 'loc_country' => null], 'id = ?', [$this->tid]);
+        ApCertificates::issueEligible($this->tid, $this->utc('2026-12-11 13:00:00'));
+        $d = ApCertificates::data($this->tcs[0]);
+        $this->assertSame('Lautoka', $d['place_parts']['suburb']);
+        $this->assertSame('Fiji', $d['place_parts']['country']);
+    }
 }
